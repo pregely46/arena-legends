@@ -200,7 +200,7 @@ test('Arquero · Salto evasivo: no hace daño, recorre la distancia y lo frenan 
   assert.ok(Math.hypot(m.fighters[A].x - c.x, m.fighters[A].y - c.y) >= c.r + 20 - 1e-6, 'no atraviesa la columna');
 });
 
-test('Arquero · Cortina de humo: detiene proyectiles enemigos, no los propios, y caduca', () => {
+test('Arquero · Cortina de humo: detiene proyectiles enemigos, no los propios, y caduca (la del Pícaro también los detiene)', () => {
   const d = abil('archer', 'a4');
   const m = duel('archer', 'mage'); place(m, A, 700, 370); place(m, B, 250, 370);
   m.fighters[A].aim = Math.PI; m.fighters[A].aimX = 250; m.fighters[A].aimY = 370;

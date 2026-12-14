@@ -824,7 +824,7 @@ export class Match {
         const f = ARENA.floor;
         if (p.x < f.x0 || p.x > f.x1 || p.y < f.y0 || p.y > f.y1) { this.killProjectile(p, 'wall'); break; }
         if (overlapsColumn(p.x, p.y, p.r * 0.6)) { this.fighters[p.owner].stats.projBlockedCol++; this.killProjectile(p, 'column'); break; }
-        if (this.smokes.some(sm => sm.kind === 'cover' && sm.owner !== p.owner && dist(p.x, p.y, sm.x, sm.y) <= sm.r)) { this.fighters[p.owner].stats.projBlockedSmoke++; this.killProjectile(p, 'smoke'); break; }
+        if (this.smokes.some(sm => sm.owner !== p.owner && dist(p.x, p.y, sm.x, sm.y) <= sm.r)) { this.fighters[p.owner].stats.projBlockedSmoke++; this.killProjectile(p, 'smoke'); break; }
         if (!foe.dead && dist(p.x, p.y, foe.x, foe.y) <= p.r + foe.cls.radius) {
           p.alive = false;
           const src = this.fighters[p.owner];

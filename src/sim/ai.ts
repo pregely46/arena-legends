@@ -1,9 +1,15 @@
-import { ARENA, Difficulty, SlotId } from './config';
-import { dist, insideFloor, makeRng, overlapsColumn, segmentBlocked } from './geometry';
+import { ARENA, ArenaId, Difficulty, SlotId } from './config';
+import { dist, distToSegment, insideFloor, makeRng, overlapsColumn, segmentBlocked } from './geometry';
 import { Fighter, Input, Match, Projectile, emptyInput } from './match';
 import { NavField } from './nav';
 
-const NAV = new NavField();
+let NAV = new NavField();
+let navArena: ArenaId = ARENA.id;
+/** El campo de navegación depende de las columnas: se reconstruye cuando cambia la arena activa. */
+function nav(): NavField { if (navArena !== ARENA.id) { NAV = new NavField(); navArena = ARENA.id; } return NAV; }
+
+/** Zona peligrosa que la IA procura no pisar (aviso de lluvia/tormenta, marcador de emboscada, trampas visibles). */
+interface Hazard { x: number; y: number; r: number; w: number }
 
 /** Rasgos de cada dificultad. Ninguna aumenta la salud ni el daño: sólo cambia cómo decide y cuánto tarda en reaccionar. */
 export interface AiProfile {
@@ -61,6 +67,9 @@ export class AiController {
   /** Qué proyectiles enemigos advirtió (decidido una vez por proyectil, no en cada paso). */
   private noticed = new Map<number, boolean>();
   private prevHp: [number, number] = [-1, -1];
+  private hazards: Hazard[] = [];
+  private smokeNow: { x: number; y: number; r: number }[] = [];
+  private seenHazard = new Map<number, boolean>();
 
   constructor(readonly side: number, readonly difficulty: Difficulty, seed = 1) {
     this.rng = makeRng(seed * 7919 + side * 31);
@@ -125,15 +134,23 @@ export class AiController {
     const threat = P.dodge ? this.threat(m, me, P.reaction) : null;
 
     // punto de mira: predicción con el retraso percibido
-    const leadT = me.cls.id === 'mage' ? d / (me.cls.abilities.a1?.speed ?? 470) : 0.12;
+    const shotSpeed = me.cls.abilities.basic?.kind === 'projectile' ? me.cls.abilities.basic.speed ?? 640 : 0;
+    const leadT = me.cls.id === 'mage' ? d / (me.cls.abilities.a1?.speed ?? 470) : shotSpeed ? d / shotSpeed : 0.12;
     this.aimX = seen.x + seen.vx * leadT * P.lead + this.noiseX;
     this.aimY = seen.y + seen.vy * leadT * P.lead + this.noiseY;
 
-    if (me.cls.id === 'warrior') this.warrior(m, me, seen, d, los, ready, press, cmd, P, threat);
-    else this.mage(m, me, seen, d, los, ready, press, cmd, P, threat);
+    this.hazards = this.collectHazards(m, me, foe, P0);
+    this.smokeNow = m.smokes.filter(sm => sm.owner !== me.idx).map(sm => ({ x: sm.x, y: sm.y, r: sm.r }));
+    switch (me.cls.id) {
+      case 'warrior': this.warrior(m, me, seen, d, los, ready, press, cmd, P, threat); break;
+      case 'assassin': this.assassin(m, me, foe, seen, d, los, ready, press, cmd, P, threat); break;
+      case 'archer': this.archer(m, me, foe, seen, d, los, ready, press, cmd, P, threat); break;
+      case 'barbarian': this.barbarian(m, me, foe, seen, d, los, ready, press, cmd, P, threat); break;
+      case 'rogue': this.rogue(m, me, foe, seen, d, los, ready, press, cmd, P, threat); break;
+      default: this.mage(m, me, seen, d, los, ready, press, cmd, P, threat);
+    }
     cmd.press = { ...cmd.press };
     this.cmd = cmd;
-    void foe;
   }
 
   /** Proyectil enemigo que va a alcanzarme (sólo los que llevan más de `reaction` segundos vivos). */
@@ -169,6 +186,7 @@ export class AiController {
       // el camino también debe estar libre
       if (segmentBlocked(me.x, me.y, x, y, me.cls.radius)) continue;
       let sc = score(x, y);
+      for (const h of this.hazards) { const dd = dist(x, y, h.x, h.y); if (dd < h.r + me.cls.radius) sc -= h.w; }
       if (i === this.prevDir) sc += 6; // inercia: evita temblar
       if (sc > best) { best = sc; bx = Math.cos(a); by = Math.sin(a); bi = i; }
     }
@@ -229,8 +247,8 @@ export class AiController {
       // persecución: va hacia donde estará el rival (intercepción) por el camino más corto que rodea las columnas
       const tt = (Math.min(0.55, d / (me.cls.speed || 250)) + P.reaction * (1 - P.track)) * P.chase;
       const ix = seen.x + seen.vx * tt, iy = seen.y + seen.vy * tt;
-      NAV.build(ix, iy);
-      this.steer(me, (x, y) => -NAV.at(x, y) * 1.0 + (segmentBlocked(x, y, ix, iy, 0) ? 0 : 10));
+      nav().build(ix, iy);
+      this.steer(me, (x, y) => -nav().at(x, y) * 1.0 + (segmentBlocked(x, y, ix, iy, 0) ? 0 : 10));
     }
     this.finishAim(cmd);
   }
@@ -259,9 +277,9 @@ export class AiController {
         const lead = rooted ? 0 : P.lead * (this.difficulty === 'hard' ? 1.25 : 0.8);
         this.aimX = seen.x + seen.vx * lead + this.noiseX; this.aimY = seen.y + seen.vy * lead + this.noiseY;
         press('ult');
-      } else if (ready('a1') && d > 160 && (rooted || P.combos || this.rng() < 0.5 + imp) && !seen.dashing) press('a1');
+      } else if (ready('a1') && d > 160 && (rooted || P.combos || this.rng() < 0.5 + imp) && !seen.dashing && !this.smokeInLine(me)) press('a1');
       // no dispara contra una columna que ve delante
-      cmd.basic = d > 90 && !segmentBlocked(me.x, me.y, this.aimX, this.aimY, 0);
+      cmd.basic = d > 90 && !segmentBlocked(me.x, me.y, this.aimX, this.aimY, 0) && !this.smokeInLine(me);
     } else cmd.basic = false;
 
     // posicionamiento: distancia de combate, línea de visión y columnas
@@ -283,6 +301,196 @@ export class AiController {
       sc -= Math.max(0, 70 - Math.min(x - f.x0, f.x1 - x, y - f.y0, f.y1 - y)) * 0.4;
       return sc;
     });
+    if (threat) this.sidestep(me, threat);
+    this.finishAim(cmd);
+  }
+
+  /** Zonas que la IA ve y evita. Sólo las "nota" con la probabilidad de atención de su dificultad (y tras su tiempo de reacción). */
+  private collectHazards(m: Match, me: Fighter, foe: Fighter, P: AiProfile): Hazard[] {
+    const hs: Hazard[] = [];
+    const notice = (id: number, p: number): boolean => {
+      let v = this.seenHazard.get(id);
+      if (v === undefined) { v = this.rng() < p; this.seenHazard.set(id, v); if (this.seenHazard.size > 64) this.seenHazard.delete(this.seenHazard.keys().next().value as number); }
+      return v;
+    };
+    for (const z of m.zones) if (z.owner !== me.idx && z.t >= P.reaction && notice(z.id, Math.min(1, P.attention + 0.25))) hs.push({ x: z.x, y: z.y, r: z.r + 12, w: 90 });
+    for (const t of m.traps) if (t.owner !== me.idx && notice(t.id, Math.min(1, P.attention + 0.35))) hs.push({ x: t.x, y: t.y, r: t.r + 14, w: 70 });
+    const fc = foe.cast;
+    if (fc && fc.def.kind === 'ambush' && fc.t >= P.reaction && notice(-fc.slot.length - Math.floor(fc.tx), Math.min(1, P.attention + 0.25))) hs.push({ x: fc.tx, y: fc.ty, r: (fc.def.radius ?? 100) + 25, w: 90 });
+    for (const sm of m.smokes) if (sm.owner !== me.idx && sm.kind === 'choke') hs.push({ x: sm.x, y: sm.y, r: sm.r, w: 25 });
+    return hs;
+  }
+
+  /** ¿Una nube de humo rival cubre la línea de tiro hacia el punto de mira? (los proyectiles morirían en ella) */
+  private smokeInLine(me: Fighter): boolean {
+    for (const sm of this.smokeNow) if (distToSegment(sm.x, sm.y, me.x, me.y, this.aimX, this.aimY) < sm.r) return true;
+    return false;
+  }
+
+  /** Telegrafía enemiga que hay que esquivar rodando (ataques de preparación larga cerca de mí). */
+  private telegraph(me: Fighter, foe: Fighter, seen: Snap, d: number): boolean {
+    const c = foe.cast;
+    if (!c || seen.castSlot === null) return false;
+    const def = c.def;
+    if (def.windup < 0.4) return false;
+    if (def.kind === 'melee' || def.kind === 'fury' || def.kind === 'nova') return d < (def.radius ?? def.range ?? 110) + me.cls.radius + 20;
+    return false;
+  }
+
+  /** Mueve hacia el rival por el camino más corto (rodea columnas) con intercepción. */
+  private chase(me: Fighter, seen: Snap, d: number, P: AiProfile): void {
+    const tt = (Math.min(0.55, d / (me.cls.speed || 250)) + P.reaction * (1 - P.track)) * P.chase;
+    const ix = seen.x + seen.vx * tt, iy = seen.y + seen.vy * tt;
+    nav().build(ix, iy);
+    this.steer(me, (x, y) => -nav().at(x, y) * 1.0 + (segmentBlocked(x, y, ix, iy, 0) ? 0 : 10));
+  }
+
+  /** Rodea a un rival cuerpo a cuerpo a la distancia `want`, alternando el sentido. */
+  private orbit(m: Match, me: Fighter, seen: Snap, want: number, bias = 0.06): void {
+    if (m.time > this.strafeUntil) { this.strafe = this.rng() < 0.5 ? -1 : 1; this.strafeUntil = m.time + 0.8 + this.rng() * 0.9; }
+    this.steer(me, (x, y) => {
+      let sc = -Math.abs(dist(x, y, seen.x, seen.y) - want) * 1.0;
+      const tx = -(seen.y - me.y), ty = seen.x - me.x, tl = Math.hypot(tx, ty) || 1;
+      sc += ((x - me.x) * tx + (y - me.y) * ty) / tl * bias * this.strafe;
+      return sc;
+    });
+  }
+
+  private assassin(m: Match, me: Fighter, foe: Fighter, seen: Snap, d: number, los: boolean, ready: (s: SlotId) => boolean, press: (s: SlotId) => void, cmd: Input, P: AiProfile, threat: Threat | null): void {
+    const hpPct = me.hp / me.maxHp;
+    const imp = this.impatience(m.time);
+    const vuln = seen.stun || seen.root || seen.castSlot !== null;
+    // defensa: proyectiles fuertes, telegrafías y poca vida
+    if (threat && threat.proj.damage >= 70 && threat.tHit < 0.35 && ready('a4')) press('a4');
+    else if (threat && ready('dodge') && threat.tHit < 0.3 && P.cover) { this.aimXY(me, threat); press('dodge'); }
+    if (this.telegraph(me, foe, seen, d) && P.dodge) {
+      if (ready('a4') && hpPct < 0.8) press('a4');
+      else if (ready('dodge')) { const a = Math.atan2(me.y - seen.y, me.x - seen.x) + Math.PI / 2; this.moveDir = { x: Math.cos(a), y: Math.sin(a) }; press('dodge'); }
+    }
+    if (hpPct < 0.35 && d < 150 && ready('a4')) press('a4');
+
+    // entrar: Paso sombrío (se aparece detrás), luego Puñalada letal con el rival "vulnerable"
+    if (d > 130 && d < 360 && los && ready('a2') && (P.combos || this.rng() < 0.4) && !seen.dashing) { this.aimX = seen.x; this.aimY = seen.y; press('a2'); }
+    if (d <= 112 && los) {
+      cmd.basic = true;
+      if (ready('ult') && (vuln || hpPct > 0.4) && (P.combos || this.rng() < 0.3) && (this.rng() < 0.5 * this.persona.ult + imp * 0.5 + (seen.stun || seen.root ? 0.6 : 0)) && !(foe.guardT > 0 && foe.guardRed >= 0.5)) press('ult');
+      else if (ready('a1') && vuln) press('a1');
+      else if (ready('a3') && !seen.stun && (P.combos || this.rng() < 0.3)) press('a3');
+      else if (ready('a1') && this.rng() < 0.25) press('a1');
+      this.orbit(m, me, seen, 56);
+    } else if (d <= 360 && los && ready('ult') && (P.combos && (seen.stun || seen.root) || (this.difficulty === 'normal' && this.rng() < 0.12))) { this.aimX = seen.x; this.aimY = seen.y; press('ult'); cmd.basic = false; this.chase(me, seen, d, P); }
+    else { cmd.basic = false; if (d > 200 && ready('dodge') && P.combos && los) press('dodge'); this.chase(me, seen, d, P); }
+    this.finishAim(cmd);
+  }
+
+  private archer(m: Match, me: Fighter, foe: Fighter, seen: Snap, d: number, los: boolean, ready: (s: SlotId) => boolean, press: (s: SlotId) => void, cmd: Input, P: AiProfile, threat: Threat | null): void {
+    const hpPct = me.hp / me.maxHp;
+    const imp = this.impatience(m.time);
+    const pref = (this.difficulty === 'easy' ? 330 : 390) + this.persona.pref - imp * 200;
+    const foeRanged = foe.cls.abilities.basic?.kind === 'projectile';
+    const incoming = m.projectiles.some(p => p.owner !== me.idx) || (seen.castSlot !== null && foeRanged);
+
+    // defensa: humo contra proyectiles; salto/rodada contra los que ya vienen
+    if (ready('a4') && P.dodge && foeRanged && los && d > 120 && (incoming || hpPct < 0.5)) { this.aimX = seen.x; this.aimY = seen.y; press('a4'); }
+    if (threat && ready('dodge') && threat.tHit < 0.3 && P.cover) { this.aimXY(me, threat); press('dodge'); }
+
+    // demasiado cerca: salto evasivo hacia atrás, flecha inmovilizadora para ganar espacio
+    if (d < 170 && !seen.stun) {
+      if (ready('a3') && los && !seen.root) { press('a3'); }
+      else if (ready('a2') && P.combos) { this.aimAwayFrom(me, seen); press('a2'); }
+      else if (ready('dodge')) { this.aimAwayFrom(me, seen); const a = Math.atan2(me.y - seen.y, me.x - seen.x); this.moveDir = { x: Math.cos(a), y: Math.sin(a) }; press('dodge'); }
+    }
+    if (this.telegraph(me, foe, seen, d) && P.dodge && ready('dodge')) { const a = Math.atan2(me.y - seen.y, me.x - seen.x) + Math.PI / 2; this.moveDir = { x: Math.cos(a), y: Math.sin(a) }; press('dodge'); }
+
+    if (los && d < 700) {
+      const held = seen.root || seen.stun;
+      // la lluvia se marca hacia donde estará el rival (1 s de aviso): sobre un rival inmovilizado no falla
+      if (ready('ult') && (held || (P.combos && d > 160 && this.rng() < 0.35 * this.persona.ult + imp * 0.5) || (this.difficulty === 'normal' && this.rng() < 0.18))) {
+        const lead = held ? 0 : Math.min(1, P.lead) * 0.5;
+        this.aimX = seen.x + seen.vx * lead + this.noiseX; this.aimY = seen.y + seen.vy * lead + this.noiseY; press('ult');
+      } else if (ready('a1') && d > 140 && (held || foe.guardT > 0 || foe.shield > 0 || P.combos || this.rng() < 0.4 + imp) && !this.smokeInLine(me)) press('a1');
+      else if (ready('a3') && d > 170 && d < 520 && !seen.root && (P.combos || this.rng() < 0.4) && !this.smokeInLine(me)) press('a3');
+      cmd.basic = d > 90 && !segmentBlocked(me.x, me.y, this.aimX, this.aimY, 0) && !this.smokeInLine(me);
+    } else cmd.basic = false;
+
+    if (m.time > this.strafeUntil) { this.strafe = this.rng() < 0.5 ? -1 : 1; this.strafeUntil = m.time + 0.9 + this.rng(); }
+    const fx = seen.x, fy = seen.y, fleeing = d < pref - 70;
+    this.steer(me, (x, y) => {
+      const dd = dist(x, y, fx, fy);
+      let sc = -Math.abs(dd - pref) * 0.45;
+      const vis = !segmentBlocked(x, y, fx, fy, 0);
+      sc += vis ? (fleeing ? 0 : 14) : (fleeing && P.cover ? 22 : -14);
+      const tx = -(fy - me.y), ty = fx - me.x, tl = Math.hypot(tx, ty) || 1;
+      sc += ((x - me.x) * tx + (y - me.y) * ty) / tl * 0.08 * this.strafe;
+      const f = ARENA.floor;
+      sc -= Math.max(0, 70 - Math.min(x - f.x0, f.x1 - x, y - f.y0, f.y1 - y)) * 0.5;
+      return sc;
+    });
+    if (threat) this.sidestep(me, threat);
+    this.finishAim(cmd);
+  }
+
+  private barbarian(m: Match, me: Fighter, foe: Fighter, seen: Snap, d: number, los: boolean, ready: (s: SlotId) => boolean, press: (s: SlotId) => void, cmd: Input, P: AiProfile, threat: Threat | null): void {
+    const hpPct = me.hp / me.maxHp;
+    const imp = this.impatience(m.time);
+    const foeCasting = seen.castSlot !== null && (foe.cast?.def.windup ?? 0) >= 0.25;
+    const held = seen.stun || seen.root;
+    if (threat && threat.proj.damage >= 100) {
+      if (ready('a4') && threat.tHit < 0.5 && hpPct < 0.9) press('a4');
+      else if (ready('dodge') && threat.tHit < 0.32 && P.cover) { this.aimXY(me, threat); press('dodge'); }
+      this.sidestep(me, threat);
+    }
+    // el Golpe devastador del rival (o su furia) se ve venir: rodar fuera del arco
+    if (this.telegraph(me, foe, seen, d) && P.dodge) {
+      if (ready('dodge')) { const a = Math.atan2(me.y - seen.y, me.x - seen.x) + Math.PI / 2; this.moveDir = { x: Math.cos(a), y: Math.sin(a) }; press('dodge'); }
+      else if (ready('a4') && hpPct < 0.95) press('a4');
+    }
+    if (hpPct < 0.45 && ready('a4') && d < 230) press('a4');
+
+    if (d <= 118 && los) {
+      cmd.basic = true;
+      if (ready('ult') && !me.buff && (P.combos || this.rng() < 0.4)) press('ult');
+      else if (foeCasting && ready('a3') && d <= 150 && (P.combos || this.rng() < 0.4)) press('a3');
+      else if (ready('a1') && (held || seen.castSlot === null && this.rng() < 0.3 + imp * 0.4) && !(foe.guardT > 0)) press('a1');
+      else if (ready('a3') && !seen.stun && me.rage > 25 && this.rng() < 0.2) press('a3');
+      this.steer(me, (x, y) => -Math.abs(dist(x, y, seen.x, seen.y) - 66));
+    } else {
+      cmd.basic = false;
+      // salto de guerra para cerrar distancia (aterriza a 290 px: sólo cuando el rival está a esa distancia aproximada)
+      if (ready('a2') && los && d > 170 / this.persona.aggr && d < 330 && !seen.dashing) { this.aimX = seen.x + seen.vx * 0.25; this.aimY = seen.y + seen.vy * 0.25; press('a2'); }
+      else if (d > 330 && ready('dodge') && P.combos && los) press('dodge');
+      if (d > 200 && ready('ult') && !me.buff && P.combos && hpPct < 0.9 && (m.projectiles.some(p => p.owner !== me.idx) || seen.castSlot)) press('ult');
+      this.chase(me, seen, d, P);
+    }
+    this.finishAim(cmd);
+  }
+
+  private rogue(m: Match, me: Fighter, foe: Fighter, seen: Snap, d: number, los: boolean, ready: (s: SlotId) => boolean, press: (s: SlotId) => void, cmd: Input, P: AiProfile, threat: Threat | null): void {
+    const hpPct = me.hp / me.maxHp;
+    const imp = this.impatience(m.time);
+    const stacks = foe.poison.stacks;
+    const held = seen.stun || seen.root;
+    if (threat && threat.proj.damage >= 70 && threat.tHit < 0.4 && ready('a4') && hpPct < 0.9) press('a4');
+    else if (threat && ready('dodge') && threat.tHit < 0.3 && P.cover) { this.aimXY(me, threat); press('dodge'); }
+    if (this.telegraph(me, foe, seen, d) && P.dodge && ready('dodge')) { const a = Math.atan2(me.y - seen.y, me.x - seen.x) + Math.PI / 2; this.moveDir = { x: Math.cos(a), y: Math.sin(a) }; press('dodge'); }
+    if (hpPct < 0.5 && d < 190 && ready('a4')) press('a4');
+
+    // Emboscada: cobra el veneno acumulado (o sobre un rival inmovilizado, donde no falla)
+    if (ready('ult') && los && d < 430 && (stacks >= 3 || (held && stacks >= 1)) && (P.combos || this.rng() < 0.4)) {
+      const lead = held ? 0 : P.lead * 0.5;
+      this.aimX = seen.x + seen.vx * lead + this.noiseX; this.aimY = seen.y + seen.vy * lead + this.noiseY; press('ult');
+    }
+    // trampa en el camino del rival; retirada para ganar espacio cuando se acerca
+    if (ready('a3') && d > 100 && d < 300 && los && (P.combos || this.rng() < 0.35)) { this.aimX = seen.x; this.aimY = seen.y; press('a3'); }
+    if (d < 95 && ready('a2') && (hpPct < 0.7 || (foe.cls.speed > 0 && stacks >= 2) || imp < 0.2) && !held && (P.combos || this.rng() < 0.3)) { press('a2'); }
+
+    if (los && d > 130 && d < 520 && ready('a1') && (P.combos || this.rng() < 0.5) && !this.smokeInLine(me)) press('a1');
+    cmd.basic = d <= 100 && los;
+    // posición: contra tiradores cierra la distancia (es más rápido que ellos); contra cuerpo a cuerpo mantiene media distancia
+    const foeRanged = foe.cls.abilities.basic?.kind === 'projectile';
+    const want = held || foeRanged || (seen.vx === 0 && seen.vy === 0 && d < 160) ? 58 : 190 - imp * 100;
+    if ((d > 260 || (foeRanged && d > 100)) && !(held && d < 150)) this.chase(me, seen, d, P);
+    else this.orbit(m, me, seen, want, 0.05);
     if (threat) this.sidestep(me, threat);
     this.finishAim(cmd);
   }
