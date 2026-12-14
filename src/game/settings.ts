@@ -1,0 +1,128 @@
+import { Difficulty } from '../sim/config';
+import { ClassId, KV, MatchInput, Outcome, PendingMatch, Profile, applyResult, clearPending, loadProfile, newProfile, resolvePending, savePending, saveProfile } from './profile';
+
+/** Preferencias y estadísticas locales (LocalStorage). Nada sale del navegador. */
+/** Acciones que se pueden reasignar. */
+export type Action = 'up' | 'down' | 'left' | 'right' | 'basic' | 'a1' | 'a2' | 'a3' | 'a4' | 'ult' | 'dodge' | 'lock';
+export const ACTIONS: Action[] = ['up', 'down', 'left', 'right', 'basic', 'a1', 'a2', 'a3', 'a4', 'ult', 'dodge', 'lock'];
+export const ACTION_LABEL: Record<Action, string> = {
+  up: 'Mover arriba', down: 'Mover abajo', left: 'Mover a la izquierda', right: 'Mover a la derecha',
+  basic: 'Ataque básico (mantener)', a1: 'Habilidad ofensiva', a2: 'Habilidad de movilidad', a3: 'Habilidad de control',
+  a4: 'Habilidad defensiva', ult: 'Habilidad definitiva', dodge: 'Esquivar', lock: 'Fijar / liberar objetivo',
+};
+export const DEFAULT_KEYS: Record<Action, string> = {
+  up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
+  basic: 'KeyA', a1: 'KeyS', a2: 'KeyD', a3: 'KeyF', a4: 'KeyQ', ult: 'KeyR', dodge: 'Space', lock: 'Tab',
+};
+/** Teclas que no se pueden asignar: ESC, ENTER y las de navegación del sistema. */
+export const RESERVED_KEYS = ['Escape', 'Enter', 'NumpadEnter', 'F5', 'F11', 'F12'];
+
+export interface Settings {
+  master: number; music: number; sfx: number;
+  shake: boolean; flashes: boolean; damageNumbers: boolean; hitPause: boolean;
+  /** Intensidad de partículas (0.25 a 1) y calidad gráfica. */
+  particles: number; quality: 'high' | 'low';
+  /** 'keyboard' (predeterminado): sólo teclado. 'mouse': apunta y ataca con el ratón. */
+  controlMode: 'keyboard' | 'mouse';
+  /** Controles táctiles en pantalla: automático (se muestran en pantallas táctiles), siempre o nunca. */
+  touch: 'auto' | 'on' | 'off';
+  touchLayout: 'arc' | 'compact';
+  /** Escala de los botones táctiles (0,8 a 1,3) y su opacidad (0,35 a 1). */
+  touchScale: number; touchOpacity: number;
+  /** Diagnóstico táctil (desactivado por defecto): muestra dedos, centro del joystick, vector y botones apretados. */
+  touchDebug: boolean;
+  keys: Record<Action, string>;
+  difficulty: Difficulty;
+  playerClass: ClassId; rivalClass: ClassId;
+}
+/**
+ * Perfiles de prueba: con `?profile=nombre` en la URL TODO se guarda con otro prefijo y el perfil real no se toca.
+ * Las pruebas automáticas usan siempre este modo. Sin el parámetro se usan las claves normales.
+ */
+export const TEST_NS: string | null = (() => {
+  try { const v = new URLSearchParams(location.search).get('profile'); return v && /^[a-z0-9_-]{1,24}$/i.test(v) ? v : null; } catch { return null; }
+})();
+export const storageKey = (k: string): string => (TEST_NS ? k.replace('arenaLegends.', `arenaLegends.test.${TEST_NS}.`) : k);
+const SK = storageKey('arenaLegends.settings.v1');
+
+export const DEFAULT_SETTINGS: Settings = {
+  master: 0.9, music: 0.5, sfx: 0.8, shake: true, flashes: true, damageNumbers: true, hitPause: true,
+  particles: 1, quality: 'high', controlMode: 'keyboard', touch: 'auto', touchLayout: 'arc', touchScale: 1, touchOpacity: 0.7, touchDebug: false, keys: { ...DEFAULT_KEYS },
+  difficulty: 'normal', playerClass: 'warrior', rivalClass: 'mage',
+};
+function load<T>(key: string, def: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return def;
+    const v = JSON.parse(raw);
+    return typeof v === 'object' && v && !Array.isArray(v) ? { ...def, ...v } : def;
+  } catch { return def; }
+}
+/** Valida preferencias leídas: cualquier valor dañado vuelve a su valor por defecto. */
+export function sanitizeSettings(s: Settings): Settings {
+  const d = DEFAULT_SETTINGS;
+  const num = (v: unknown, def: number, lo = 0, hi = 1): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
+  const bool = (v: unknown, def: boolean): boolean => (typeof v === 'boolean' ? v : def);
+  s.master = num(s.master, d.master); s.music = num(s.music, d.music); s.sfx = num(s.sfx, d.sfx); s.particles = num(s.particles, d.particles, 0.25, 1);
+  s.touchDebug = bool(s.touchDebug, d.touchDebug);
+  s.shake = bool(s.shake, d.shake); s.flashes = bool(s.flashes, d.flashes); s.damageNumbers = bool(s.damageNumbers, d.damageNumbers); s.hitPause = bool(s.hitPause, d.hitPause);
+  if (s.quality !== 'high' && s.quality !== 'low') s.quality = d.quality;
+  if (s.controlMode !== 'keyboard' && s.controlMode !== 'mouse') s.controlMode = d.controlMode;
+  if (!['auto', 'on', 'off'].includes(s.touch)) s.touch = d.touch;
+  if (s.touchLayout !== 'arc' && s.touchLayout !== 'compact') s.touchLayout = d.touchLayout;
+  s.touchScale = num(s.touchScale, d.touchScale, 0.8, 1.3); s.touchOpacity = num(s.touchOpacity, d.touchOpacity, 0.35, 1);
+  if (!['easy', 'normal', 'hard'].includes(s.difficulty)) s.difficulty = d.difficulty;
+  if (!['warrior', 'mage'].includes(s.playerClass)) s.playerClass = d.playerClass;
+  if (!['warrior', 'mage'].includes(s.rivalClass)) s.rivalClass = d.rivalClass;
+  const keys = { ...DEFAULT_KEYS };
+  const raw = (s.keys ?? {}) as Record<string, unknown>;
+  for (const a of ACTIONS) { const k = raw[a]; if (typeof k === 'string' && k.length > 0 && k.length < 24 && !RESERVED_KEYS.includes(k)) keys[a] = k; }
+  // si el guardado tiene teclas repetidas, se restauran las de fábrica
+  if (new Set(Object.values(keys)).size !== ACTIONS.length) Object.assign(keys, DEFAULT_KEYS);
+  s.keys = keys;
+  return s;
+}
+
+/** Acción que ya usa esa tecla (para evitar conflictos al reasignar). */
+export function findConflict(keys: Record<Action, string>, action: Action, code: string): Action | null {
+  for (const a of ACTIONS) if (a !== action && keys[a] === code) return a;
+  return null;
+}
+export function keyLabel(code: string): string {
+  const map: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'ESPACIO', Tab: 'TAB', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT', ControlLeft: 'CTRL', ControlRight: 'CTRL', Enter: 'ENTER', Escape: 'ESC', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\' };
+  if (map[code]) return map[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'NUM' + code.slice(6);
+  return code.toUpperCase();
+}
+function save(key: string, v: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* sin almacenamiento: se sigue funcionando */ }
+}
+
+export const settings: Settings = sanitizeSettings(load(SK, { ...DEFAULT_SETTINGS, keys: { ...DEFAULT_KEYS } }));
+const store: KV | null = (() => {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const ls = localStorage;
+    return { getItem: (k: string) => ls.getItem(storageKey(k)), setItem: (k: string, v: string) => ls.setItem(storageKey(k), v) };
+  } catch { return null; }
+})();
+/** Perfil local (ranking + estadísticas). */
+export let profile: Profile = loadProfile(store);
+
+export const saveSettings = (): void => save(SK, settings);
+export const restoreKeys = (): void => { settings.keys = { ...DEFAULT_KEYS }; saveSettings(); };
+export const resetProfile = (): void => { profile = newProfile(); saveProfile(store, profile); };
+/** Registra una partida (clasificatoria o amistosa). Nunca dos veces el mismo id. El entrenamiento no se registra. */
+export function recordMatch(m: MatchInput): Outcome {
+  const o = applyResult(profile, m);
+  if (!o.duplicate) saveProfile(store, profile);
+  return o;
+}
+/** Una clasificatoria empezó a jugarse: si no termina bien, contará como derrota. */
+export const markRankedStarted = (p: PendingMatch): void => savePending(store, p);
+export const clearRankedPending = (): void => clearPending(store);
+/** Resultado de una clasificatoria que quedó sin terminar en la sesión anterior (se muestra una vez en el menú). */
+export let staleRankedNotice: Outcome | null = resolvePending(store, profile);
+export const takeStaleNotice = (): Outcome | null => { const o = staleRankedNotice; staleRankedNotice = null; return o; };

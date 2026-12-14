@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>sprite bake</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body style="margin:0;background:#888">
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+/**
+ * Generador de sprites (herramienta de desarrollo, NO forma parte del juego).
+ * Carga un personaje GLB, le suma animaciones de otros GLB (mismos nombres de huesos), le acopla armas a los
+ * huesos handslot, y lo renderiza con cámara ortográfica inclinada desde 8 direcciones sobre fondo transparente.
+ */
+const loader = new GLTFLoader();
+const cache = new Map();
+const load = (url) => { if (!cache.has(url)) cache.set(url, loader.loadAsync(url)); return cache.get(url); };
+
+let R = null; // { renderer, scene, cam, lights }
+function setup(cfg) {
+  const W = cfg.cell, H = cfg.cell;               // celda final
+  const SS = cfg.supersample || 2;
+  const canvas = document.getElementById('c');
+  canvas.width = W * SS; canvas.height = H * SS;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
+  renderer.setPixelRatio(1); renderer.setSize(W * SS, H * SS, false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  const scene = new THREE.Scene();
+  R = { renderer, scene, W, H, SS, cfg };
+  // iluminación: hemisférica + luz principal (arriba-izquierda-delante) + relleno frío + luz de borde tenue
+  const L = cfg.light || {};
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x6a6480, L.hemi ?? 1.5));
+  const key = new THREE.DirectionalLight(0xfff0d8, L.key ?? 2.6); key.position.set(-3, 5, 4); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xa8c0ff, L.fill ?? 0.8); fill.position.set(4, 2, 2); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffffff, L.rim ?? 0.7); rim.position.set(0, 3, -5); scene.add(rim);
+  // cámara ortográfica inclinada; el origen del mundo (pies) cae siempre en el mismo píxel (anclaje)
+  const el = (cfg.elevation ?? 30) * Math.PI / 180, d = 20;
+  const worldH = cfg.worldHeight;                  // alto del recuadro en unidades de mundo
+  const aspect = W / H, anchorY = cfg.anchorY;     // anchorY: fracción desde abajo donde queda el pie
+  const cam = new THREE.OrthographicCamera(-worldH * aspect / 2, worldH * aspect / 2, worldH * (1 - anchorY), -worldH * anchorY, 0.1, 100);
+  cam.position.set(0, d * Math.sin(el), d * Math.cos(el)); cam.lookAt(0, 0, 0);
+  R.cam = cam;
+  return R;
+}
+
+async function buildCharacter(job) {
+  const g = await load(job.model);
+  // clon con esqueleto propio (SkeletonUtils)
+  const { clone } = await import('three/addons/utils/SkeletonUtils.js');
+  const root = clone(g.scene);
+  root.traverse(o => {
+    if (o.isMesh) {
+      o.frustumCulled = false;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) { if (m.metalness !== undefined) m.metalness = Math.min(m.metalness, job.metalness ?? 0.15); if (job.roughness !== undefined) m.roughness = job.roughness; m.side = THREE.DoubleSide; if (m.map) m.map.anisotropy = 4; }
+    }
+  });
+  let tipObj = null;
+  const bones = {};
+  root.traverse(o => { if (o.isBone) { bones[o.name] = o; bones[o.userData.name || o.name] = o; } });
+  // accesorios en los huesos de las manos
+  for (const a of job.attach || []) {
+    const gl = await load(a.file);
+    const obj = clone(gl.scene);
+    obj.traverse(o => { if (o.isMesh) { o.frustumCulled = false; const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { m.metalness = Math.min(m.metalness ?? 0, 0.15); m.side = THREE.DoubleSide; } } });
+    const bone = bones[a.bone]; if (!bone) throw new Error('hueso no encontrado: ' + a.bone);
+    if (a.rot) obj.rotation.set(...a.rot.map(v => v * Math.PI / 180));
+    if (a.pos) obj.position.set(...a.pos);
+    if (a.scale) obj.scale.setScalar(a.scale);
+    bone.add(obj);
+    if (a.tip) {
+      // vértice del arma más alejado del agarre = punta de la espada / orbe del bastón (en espacio local del arma)
+      let best = -1, bv = new THREE.Vector3(); const v = new THREE.Vector3();
+      obj.updateMatrixWorld(true);
+      obj.traverse(o => { if (o.isMesh) { const pos = o.geometry.attributes.position; for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrix); const d = v.length(); if (d > best) { best = d; bv.copy(v); } } } });
+      tipObj = { obj, local: bv.clone() };
+    }
+  }
+  // animaciones externas (mismos nombres de huesos)
+  const clips = {};
+  for (const f of job.animFiles) { const a = await load(f); for (const c of a.animations) clips[c.name] = c; }
+  return { root, bones, clips, tipObj };
+}
+
+/** Quita el desplazamiento horizontal de root/hips (el movimiento lo controla la simulación). */
+function inPlace(clip, bones, keepY = true) {
+  const c = clip.clone();
+  for (const t of c.tracks) {
+    const m = /^(root|hips)\.position$/.exec(t.name);
+    if (!m) continue;
+    const base = bones[m[1]] ? bones[m[1]].position : null;
+    for (let i = 0; i < t.values.length; i += 3) { if (base) { t.values[i] = base.x; t.values[i + 2] = base.z; } }
+  }
+  return c;
+}
+
+const pose = new Map();
+window.bakeInit = async (cfg) => { setup(cfg); return true; };
+
+window.bakeLoad = async (job) => {
+  const ch = await buildCharacter(job);
+  R.ch = ch; R.scene.add(ch.root);
+  R.mixer = new THREE.AnimationMixer(ch.root);
+  return Object.keys(ch.clips);
+};
+
+/** Información de un clip: duración y de los huesos de las manos (velocidad máxima → instante de impacto). */
+window.bakeClipInfo = (name, handBone) => {
+  const ch = R.ch, clip = inPlace(ch.clips[name], ch.bones);
+  const mixer = R.mixer; const action = mixer.clipAction(clip); action.play();
+  const N = 120, dur = clip.duration, p = new THREE.Vector3(), prev = new THREE.Vector3();
+  let best = 0, bt = 0; const speeds = [];
+  for (let i = 0; i <= N; i++) {
+    const t = dur * i / N; mixer.setTime(t); ch.root.updateMatrixWorld(true);
+    ch.bones[handBone].getWorldPosition(p);
+    if (i) { const s = p.distanceTo(prev) / (dur / N); speeds.push(s); if (s > best) { best = s; bt = t; } }
+    prev.copy(p);
+  }
+  action.stop(); mixer.uncacheAction(clip);
+  return { duration: dur, peakT: bt, peakSpeed: best };
+};
+
+/** Mide la caja envolvente de varias poses para fijar la escala del mundo. */
+window.bakeBounds = (name, samples = 6) => {
+  const ch = R.ch, clip = inPlace(ch.clips[name], ch.bones);
+  const a = R.mixer.clipAction(clip); a.play();
+  const box = new THREE.Box3(), b2 = new THREE.Box3();
+  for (let i = 0; i < samples; i++) { R.mixer.setTime(clip.duration * i / samples); ch.root.updateMatrixWorld(true); b2.setFromObject(ch.root, true); box.union(b2); }
+  a.stop(); R.mixer.uncacheAction(clip);
+  return { min: box.min.toArray(), max: box.max.toArray() };
+};
+
+/**
+ * Renderiza `frames` cuadros de un clip desde `dirs` direcciones. t0..t1 en segundos del clip; si `loop`, el último cuadro
+ * no repite el primero. Devuelve PNGs (base64) del tamaño de celda final.
+ */
+window.bakeAnim = (spec) => {
+  const { clip: name, t0 = 0, t1, frames, loop, dirs = 8, rotOffset = 0 } = spec;
+  if (!R.ch.clips[name]) throw new Error('clip inexistente: ' + name);
+  const ch = R.ch, clip = inPlace(ch.clips[name], ch.bones);
+  const T1 = t1 ?? clip.duration;
+  const action = R.mixer.clipAction(clip); action.play();
+  const out = [];
+  const tmp = document.createElement('canvas'); tmp.width = R.W; tmp.height = R.H;
+  const ctx = tmp.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  for (let d = 0; d < dirs; d++) {
+    // 0=N,1=NE,2=E,3=SE,4=S,5=SO,6=O,7=NO  (pantalla: arriba = norte). El sur mira a la cámara (+Z).
+    const names = ['N','NE','E','SE','S','SW','W','NW'];
+    const ang = [ -Math.PI/2, -Math.PI/4, 0, Math.PI/4, Math.PI/2, 3*Math.PI/4, Math.PI, -3*Math.PI/4 ][d]; // ángulo de pantalla (x derecha, y abajo)
+    const fx = Math.cos(ang), fz = Math.sin(ang);
+    ch.root.rotation.y = Math.atan2(fx, fz) + rotOffset;
+    const row = [];
+    for (let f = 0; f < frames; f++) {
+      const u = loop ? f / frames : (frames > 1 ? f / (frames - 1) : 0);
+      R.mixer.setTime(Math.min(clip.duration - 1e-3, t0 + (T1 - t0) * u));
+      ch.root.updateMatrixWorld(true);
+      R.renderer.render(R.scene, R.cam);
+      ctx.clearRect(0, 0, R.W, R.H);
+      ctx.drawImage(R.renderer.domElement, 0, 0, R.W, R.H);
+      const proj = (v) => { const p = v.clone().project(R.cam); return [(p.x * 0.5 + 0.5) * R.W, (1 - (p.y * 0.5 + 0.5)) * R.H]; };
+      const hv = new THREE.Vector3(); ch.bones[spec.handBone || 'handslot.r'].getWorldPosition(hv);
+      let tv = null; if (ch.tipObj) tv = ch.tipObj.obj.localToWorld(ch.tipObj.local.clone());
+      row.push({ png: tmp.toDataURL('image/png').split(',')[1], hand: proj(hv), tip: tv ? proj(tv) : proj(hv) });
+    }
+    out.push({ dir: names[d], frames: row });
+  }
+  action.stop(); R.mixer.uncacheAction(clip);
+  return out;
+};
+window.bakeReady = true;
+</script></body></html>

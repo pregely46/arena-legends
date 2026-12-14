@@ -1,0 +1,187 @@
+{
+  "id": "mage",
+  "model": "characters/Mage.glb",
+  "attach": [
+    {
+      "file": "weapons/staff.gltf",
+      "bone": "handslot.r",
+      "tip": true
+    },
+    {
+      "file": "weapons/spellbook_closed.gltf",
+      "bone": "handslot.l"
+    }
+  ],
+  "animFiles": [
+    "General",
+    "MovementBasic",
+    "MovementAdvanced",
+    "CombatMelee",
+    "CombatRanged",
+    "Simulation"
+  ],
+  "render": {
+    "cell": 224,
+    "elevation": 22,
+    "pxPerUnit": 56,
+    "anchorY": 0.14,
+    "supersample": 2
+  },
+  "anims": {
+    "idle": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Idle_A",
+          "t0": 0,
+          "t1": 1.0667,
+          "frames": 6
+        }
+      ]
+    },
+    "run": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Running_A",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 12
+        }
+      ]
+    },
+    "basic": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Magic_Shoot",
+          "t0": 0.0,
+          "t1": 0.75,
+          "frames": 7
+        }
+      ],
+      "hitT": 0.25
+    },
+    "fireball": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Magic_Raise",
+          "t0": 0.0,
+          "t1": 1.1,
+          "frames": 9
+        }
+      ],
+      "hitT": 0.65
+    },
+    "blink": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Magic_Raise",
+          "t0": 0.0,
+          "t1": 0.5,
+          "frames": 5
+        }
+      ],
+      "hitT": 0.2
+    },
+    "nova": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Magic_Spellcasting",
+          "t0": 0.0,
+          "t1": 0.66,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.3
+    },
+    "barrier": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_Blocking",
+          "t0": 0.0,
+          "t1": 1.0667,
+          "frames": 5
+        }
+      ],
+      "hitT": 0.0
+    },
+    "storm": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Magic_Spellcasting_Long",
+          "t0": 0.0,
+          "t1": 1.5,
+          "frames": 9
+        }
+      ],
+      "hitT": 0.35
+    },
+    "dodge": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Dodge_Forward",
+          "t0": 0.0,
+          "t1": 0.4,
+          "frames": 6
+        }
+      ]
+    },
+    "hurt": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Hit_A",
+          "t0": 0.0,
+          "t1": 0.5,
+          "frames": 4
+        }
+      ]
+    },
+    "stun": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Hit_B",
+          "t0": 0.1,
+          "t1": 0.87,
+          "frames": 5
+        }
+      ]
+    },
+    "death": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Death_A",
+          "t0": 0.0,
+          "t1": 0.8,
+          "frames": 8
+        }
+      ]
+    },
+    "victory": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Cheering",
+          "t0": 0.0,
+          "t1": 1.6667,
+          "frames": 8
+        }
+      ]
+    }
+  },
+  "portrait": {
+    "cell": 192,
+    "pxPerUnit": 100,
+    "headY": 1.6,
+    "dir": 3
+  }
+}

@@ -1,0 +1,25 @@
+Benchmoth Free Sprite Pack: licence
+
+The sprites in this pack (every .png image, and the .json, .tres and .tscn files that describe them) are
+dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+You may use, change, share and sell them in any project, free or commercial, without asking and without credit.
+
+They are renders of 3D models that their authors released under CC0 1.0:
+
+  Quaternius, https://quaternius.com
+    Models and animations from: Universal Base Characters, Modular Character Outfits: Fantasy, Fantasy Props MegaKit, Universal Animation Library
+    Characters in this pack: Peasant, woman, sword; Peasant, man, axe; Peasant, man, beard, pickaxe; Ranger, man, sword and shield; Ranger, woman, moss, sword; Ranger, woman
+
+  Kay Lousberg (KayKit), https://www.kaylousberg.com
+    Models and animations from: KayKit Character Pack: Adventurers 2.0, KayKit Character Pack: Skeletons 1.1, KayKit Character Animations 1.1
+    Characters in this pack: Knight; Barbarian; Mage; Rogue; Skeleton warrior; Skeleton mage
+
+  Kenney, https://www.kenney.nl
+    Models and animations from: Mini Characters 2.0
+    Characters in this pack: Soldier; Robot; Alien; Zombie
+
+Crediting the model authors and Benchmoth is appreciated, not required.
+
+Rendered with Benchmoth Sprite Maker, https://benchmoth.itch.io/sprite-maker

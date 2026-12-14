@@ -1,0 +1,27 @@
+Partidas por celda: 120 (posiciones de salida alternadas, semillas 1..120)
+
+Pareja        Dif A/B        Gana A  Gana B  Empate  Dur.media  Dmg A  Dmg B  Tiempo agotado
+Gue-Gue       easy/easy        54%     46%      0%      35.0s   1105   1081      0%
+Gue-Gue       normal/normal    45%     54%      1%      15.9s   1109   1126      0%
+Gue-Gue       hard/hard        52%     48%      0%      15.7s   1103   1107      0%
+Mag-Mag       easy/easy        62%     38%      0%      60.6s    796    751      0%
+Mag-Mag       normal/normal    52%     48%      0%      54.5s    788    761      0%
+Mag-Mag       hard/hard        58%     42%      0%     108.2s    781    716      2%
+Gue-Mag       easy/easy         8%     92%      0%      43.7s    556   1178      0%
+Gue-Mag       normal/normal    35%     65%      0%      29.4s    744   1103      0%
+Gue-Mag       hard/hard        59%     41%      0%      30.9s    803   1038      0%
+
+Uso medio de habilidades por partida (Guerrero vs Mago, Normal):
+  basic  G: 22.82   M: 29.93
+  a1     G:  5.29   M:  5.91
+  a2     G:  2.78   M:  2.88
+  a3     G:  2.79   M:  2.69
+  a4     G:  1.54   M:  1.79
+  ult    G:  1.00   M:  1.00
+  dodge  G:  2.73   M:  5.12
+
+Guerrero (A) vs Mago (B) entre dificultades distintas — % de victorias del Guerrero:
+            Mago fácil  Mago normal  Mago difícil
+G easy              8%           1%           3%
+G normal           95%          35%          32%
+G hard            100%          67%          59%
