@@ -1,2 +1,43 @@
-node_modules
-dist
+# Dependencias y compilación (se regeneran: npm ci && npm run build)
+node_modules/
+dist/
+dist-web/
+
+# Python (pipeline de sprites y pruebas de navegador)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secretos y configuración local: NUNCA al repositorio
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.jks
+*.p12
+google-services.json
+.claude/settings.local.json
+
+# Android/Capacitor (aún no existe; cuando se cree, no versionar lo generado)
+android/build/
+android/.gradle/
+android/app/build/
+local.properties
+
+# Salidas temporales de pruebas, capturas y GIFs generados al vuelo
+test-results/
+playwright-report/
+coverage/
+tmp/
+*.log
+*.tmp
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

@@ -1,9 +1,9 @@
 """Mide el coste de CPU (JavaScript) por fotograma del bucle de combate en Chrome headless.
 OJO: no mide FPS reales (headless usa render por software, sin GPU); sólo sirve para ver el coste de la lógica + dibujo en CPU.
 Uso: python3 -I tests/browser/perf.py [ruta/index.html]"""
-import sys, json
+import os, sys, json
 from playwright.sync_api import sync_playwright
-PATH = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/arena-legends/dist/index.html'
+PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dist', 'index.html')
 ARGS = ["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist","--enable-webgl","--no-sandbox","--autoplay-policy=no-user-gesture-required"]
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)

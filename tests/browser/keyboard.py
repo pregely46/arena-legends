@@ -1,10 +1,10 @@
 """Prueba de navegador: partida completa sólo con teclado, del menú a la revancha.
 Uso: python3 -I tests/browser/keyboard.py [ruta/index.html]
 El ratón sólo se mueve para comprobar que NO influye. Nunca se hace clic."""
-import sys, json
+import os, sys, json
 from playwright.sync_api import sync_playwright
 
-PATH = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/arena-legends/dist/index.html'
+PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dist', 'index.html')
 res = []
 def check(name, ok, info=''):
     res.append((name, bool(ok), info)); print(('OK   ' if ok else 'FALLA'), name, info)

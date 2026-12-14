@@ -1,9 +1,9 @@
 """Prueba de navegador (PRUEBA AISLADA de la capa de skins): carga una hoja de sprites SINTÉTICA, registra un
 paquete para el Guerrero y comprueba que el combate real usa SpriteSkin y que las animaciones siguen al estado.
 No usa arte de terceros. Uso: python3 -I tests/browser/skin.py [ruta/index.html]"""
-import sys
+import os, sys
 from playwright.sync_api import sync_playwright
-PATH = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/arena-legends/dist/index.html'
+PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dist', 'index.html')
 res = []
 def check(name, ok, info=''):
     res.append(bool(ok)); print(('OK   ' if ok else 'FALLA'), name, info)

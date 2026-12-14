@@ -1,8 +1,8 @@
 """Prueba de navegador: abandono de clasificatorias (no se puede evitar una derrota), amistosas libres, perfil de prueba aislado.
 Uso: python3 -I tests/browser/ranked.py [ruta/index.html]"""
-import sys, json
+import os, sys, json
 from playwright.sync_api import sync_playwright
-PATH = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/arena-legends/dist/index.html'
+PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dist', 'index.html')
 URL = "file://" + PATH
 res = []
 def check(name, ok, info=''):

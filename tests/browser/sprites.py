@@ -4,7 +4,7 @@ Uso: python3 -I tests/browser/sprites.py [ruta/index.html]   (necesita una compi
 import sys, json, os, io
 from playwright.sync_api import sync_playwright
 from PIL import Image
-ROOT = '/home/claude/arena-legends'
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 PATH = sys.argv[1] if len(sys.argv) > 1 else ROOT + '/dist/index.html'
 URL = "file://" + PATH
 res = []

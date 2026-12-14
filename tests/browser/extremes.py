@@ -1,9 +1,9 @@
 """Pruebas de navegador: reasignación de teclas, persistencia, datos dañados, casos extremos.
 Uso: python3 -I tests/browser/extremes.py [ruta/index.html]"""
-import sys, json, math
+import os, sys, json, math
 from playwright.sync_api import sync_playwright
 
-PATH = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/arena-legends/dist/index.html'
+PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'dist', 'index.html')
 URL = "file://" + PATH
 res = []
 def check(name, ok, info=''):
