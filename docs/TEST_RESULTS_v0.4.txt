@@ -1,0 +1,16 @@
+RESULTADOS DE PRUEBAS — ARENA LEGENDS v0.4 (2026-12-14), compilación de producción ARENA-LEGENDS-v0.4.html
+Entorno: Chrome real sin GPU (WebGL por software), 2 núcleos. Todo automático; nada de esto reemplaza jugarlo en un celular o con un teclado reales.
+
+npx tsc --noEmit ............................ sin errores
+npx tsx --test tests/*.test.ts .............. 129/129
+tests/browser/keyboard.py ................... 30/30
+tests/browser/extremes.py ................... 24/24
+tests/browser/skin.py ....................... 11/11
+tests/browser/ranked.py ..................... 23/23
+tests/browser/touch.py ...................... 45/45  (toques simulados por CDP; incluye joystick en el borde, tap sin mover, cancelaciones, diagnóstico)
+tests/browser/sprites.py .................... 52/52  (compilación de desarrollo, necesita window.__ATLAS)
+
+Partidas naturales con teclado (tools/capture/natural.py y natural_chase.py): se juegan completas sólo con teclas; no se modifica vida, posición, recargas ni resultado. Los jugadores son bots simples; sus capturas están en capturas/combates/.
+Balance IA vs IA (120 partidas por celda): docs/BALANCE_RESULTS_v0.4.txt.
+
+REQUIERE UNA PERSONA: fluidez y sensación de manejo, audio, táctil en celular real, FPS y memoria en dispositivo, legibilidad visual en pantalla real, balance humano.

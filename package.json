@@ -1,0 +1,22 @@
+{
+  "name": "arena-legends",
+  "version": "0.4.0",
+  "private": true,
+  "description": "ARENA LEGENDS: combate de arenas 1 contra 1 en el navegador (Phaser 3 + TypeScript).",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "tsx --test tests/*.test.ts",
+    "build": "node scripts/build.cjs",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "three": "^0.170.0",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2"
+  }
+}

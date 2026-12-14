@@ -1,0 +1,267 @@
+import Phaser from 'phaser';
+import { CLASSES, ClassId, SlotId } from '../sim/config';
+import { Fighter, Match } from '../sim/match';
+import { Action, keyLabel, settings } from './settings';
+import { CLASS_COL, GOLD, text } from './ui';
+
+const BAR_W = 380, BAR_H = 24;
+const SLOT_ORDER: SlotId[] = ['basic', 'a1', 'a2', 'a3', 'a4', 'ult', 'dodge'];
+const SLOT = 62, GAP = 10;
+
+interface SlotView {
+  slot: SlotId; icon: Phaser.GameObjects.Image; frame: Phaser.GameObjects.Graphics; cd: Phaser.GameObjects.Graphics;
+  num: Phaser.GameObjects.Text; key: Phaser.GameObjects.Text; glow: Phaser.GameObjects.Image; x: number; y: number; wasReady: boolean; shake: number;
+}
+
+/** Interfaz de combate: retratos, barras de vida, cronómetro, barra de habilidades con cuenta atrás y descripciones. */
+export class Hud {
+  private g: Phaser.GameObjects.Graphics;
+  private names: Phaser.GameObjects.Text[] = [];
+  private hpTexts: Phaser.GameObjects.Text[] = [];
+  private timer: Phaser.GameObjects.Text;
+  private roundTxt: Phaser.GameObjects.Text;
+  private slots: SlotView[] = [];
+  private tip: Phaser.GameObjects.Container;
+  private tipName: Phaser.GameObjects.Text; private tipDesc: Phaser.GameObjects.Text; private tipBg: Phaser.GameObjects.Graphics; private tipMeta: Phaser.GameObjects.Text;
+  private ghost: [number, number] = [1, 1];
+  private pulse = 0;
+  private fxIcons: Phaser.GameObjects.Image[][] = [[], []];
+  private fxTexts: Phaser.GameObjects.Text[][] = [[], []];
+  private small: Phaser.GameObjects.Graphics;
+  private statusIcons: Phaser.GameObjects.Image[][] = [[], []];
+  private castTxt: Phaser.GameObjects.Text[] = [];
+  private intT = [0, 0];
+  private lastCast: (string | null)[] = [null, null];
+  /** Se activa mientras el puntero está encima de algún botón de la interfaz (evita ataques accidentales). */
+  overUi = false;
+  hidden = false;
+  private objs: Phaser.GameObjects.GameObject[] = [];
+
+  constructor(private scene: Phaser.Scene, private player: ClassId, rival: ClassId, private training: boolean, private onPress: (s: SlotId) => void) {
+    const D = 10000;
+    this.g = scene.add.graphics().setDepth(D);
+    this.small = scene.add.graphics().setDepth(D - 100);
+    const ids = [player, rival];
+    for (let i = 0; i < 2; i++) {
+      const left = i === 0;
+      const px = left ? 60 : 1220;
+      if (ids[i] !== 'dummy') this.objs.push(scene.add.image(px, 58, `port_${ids[i]}`).setDepth(D + 2).setScale(0.82));
+      else this.objs.push(scene.add.image(px, 58, 'port_dummy').setDepth(D + 2).setScale(0.82));
+      const name = text(scene, left ? 112 : 1168, 22, CLASSES[ids[i]].name.toUpperCase() + (i === 0 ? '  ·  TÚ' : training ? '' : '  ·  RIVAL'), 17, (CLASS_COL[ids[i]] ?? CLASS_COL.dummy).css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(left ? 0 : 1, 0).setDepth(D + 2);
+      const hp = text(scene, left ? 112 + BAR_W / 2 : 1168 - BAR_W / 2, 58, '', 16, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D + 3);
+      this.names.push(name); this.hpTexts.push(hp);
+      this.objs.push(name, hp);
+      for (let k = 0; k < 4; k++) { const ic = scene.add.image(0, 0, 'star').setVisible(false).setDepth(D - 90).setScale(0.8); this.statusIcons[i].push(ic); this.objs.push(ic); }
+      for (let k = 0; k < 4; k++) {
+        const ic = scene.add.image(0, 0, 'star').setVisible(false).setDepth(D + 2); const tx = text(scene, 0, 0, '', 15, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setVisible(false).setDepth(D + 2);
+        this.fxIcons[i].push(ic); this.fxTexts[i].push(tx); this.objs.push(ic, tx);
+      }
+    }
+    for (let i = 0; i < 2; i++) { const ct = text(scene, 0, 0, '', 13, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(D - 80); this.castTxt.push(ct); this.objs.push(ct); }
+    this.timer = text(scene, 640, 24, '3:00', 40, '#fff0c8', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5, 0).setDepth(D + 2);
+    this.roundTxt = text(scene, 640, 76, training ? 'ENTRENAMIENTO' : 'RONDA 1 · COMBATE ÚNICO', 14, '#d9b45a', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(D + 2);
+    this.objs.push(this.timer, this.roundTxt);
+
+    // barra de habilidades
+    const def = CLASSES[player];
+    const total = SLOT_ORDER.length * SLOT + (SLOT_ORDER.length - 1) * GAP;
+    const x0 = 640 - total / 2 + SLOT / 2, y = 672;
+    this.tipBg = scene.add.graphics();
+    this.tipName = text(scene, 0, 0, '', 20, '#ffe9a0', { fontStyle: 'bold' });
+    this.tipMeta = text(scene, 0, 0, '', 14, '#c8b890');
+    this.tipDesc = text(scene, 0, 0, '', 15, '#f4ead6', { wordWrap: { width: 330 } });
+    this.tip = scene.add.container(0, 0, [this.tipBg, this.tipName, this.tipMeta, this.tipDesc]).setDepth(D + 20).setVisible(false);
+    SLOT_ORDER.forEach((slot, i) => {
+      const ab = def.abilities[slot];
+      const x = x0 + i * (SLOT + GAP);
+      const frame = scene.add.graphics().setDepth(D + 1);
+      const icon = scene.add.image(x, y, `icon_${ab ? ab.id : 'dodge'}`).setDepth(D + 1).setDisplaySize(SLOT - 6, SLOT - 6);
+      const cd = scene.add.graphics().setDepth(D + 2);
+      const num = text(scene, x, y, '', 24, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(D + 3);
+      const label = slot === 'basic' ? (settings.controlMode === 'mouse' ? 'CLIC' : keyLabel(settings.keys.basic)) : keyLabel(settings.keys[slot as Action]);
+      const key = text(scene, x - SLOT / 2 + 5, y + SLOT / 2 - 2, label, label.length > 2 ? 10 : 15, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0, 1).setDepth(D + 3);
+      const glow = scene.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(D + 4).setAlpha(0).setScale(0.9);
+      const hit = scene.add.zone(x, y, SLOT, SLOT).setInteractive({ useHandCursor: true }).setDepth(D + 5);
+      hit.on('pointerover', () => { this.overUi = true; this.showTip(slot, x); });
+      hit.on('pointerout', () => { this.overUi = false; this.tip.setVisible(false); });
+      hit.on('pointerdown', () => { this.overUi = true; this.onPress(slot); });
+      this.slots.push({ slot, icon, frame, cd, num, key, glow, x, y, wasReady: true, shake: 0 });
+      this.objs.push(frame, icon, cd, num, key, glow, hit);
+      this.slotObjs.push(frame, icon, cd, num, key, glow, hit);
+    });
+    this.objs.push(this.g, this.small, this.tip);
+  }
+
+  private slotObjs: Phaser.GameObjects.GameObject[] = [];
+  private slotsHidden = false;
+  /** Con controles táctiles se ocultan las ranuras de abajo (los botones de la derecha las reemplazan). */
+  setSlotsVisible(v: boolean): void {
+    this.slotsHidden = !v;
+    for (const o of this.slotObjs) { (o as unknown as { setVisible(v: boolean): void }).setVisible(v); if (o.input) o.input.enabled = v; }
+    this.tip.setVisible(false);
+  }
+  setHidden(v: boolean): void { this.hidden = v; for (const o of this.objs) (o as unknown as { setVisible(v: boolean): void }).setVisible(!v); if (this.slotsHidden) this.setSlotsVisible(false); this.tip.setVisible(false); }
+
+  private showTip(slot: SlotId, x: number): void {
+    const ab = CLASSES[this.player].abilities[slot]!;
+    this.tipName.setText(ab.name);
+    this.tipMeta.setText(`${slot === 'basic' ? (settings.controlMode === 'mouse' ? 'Clic izq.' : keyLabel(settings.keys.basic)) : keyLabel(settings.keys[slot as Action])}  ·  Reutilización ${ab.cooldown >= 1 ? ab.cooldown + ' s' : ab.cooldown.toFixed(2) + ' s'}`);
+    this.tipDesc.setText(ab.desc);
+    const w = 358, h = 28 + 22 + this.tipDesc.height + 18;
+    this.tipName.setPosition(14, 10); this.tipMeta.setPosition(14, 34); this.tipDesc.setPosition(14, 58);
+    this.tipBg.clear().fillStyle(0x120a06, 0.95).fillRoundedRect(0, 0, w, h, 10).lineStyle(2, GOLD, 1).strokeRoundedRect(0, 0, w, h, 10);
+    this.tip.setPosition(Math.min(1280 - w - 10, Math.max(10, x - w / 2)), 640 - h - 6).setVisible(true);
+  }
+
+  /** El hechizo de ese luchador fue interrumpido: la barra se vuelve roja un instante. */
+  interrupted(i: number): void { this.intT[i] = 0.7; }
+
+  denied(slot: SlotId): void { const s = this.slots.find(v => v.slot === slot); if (s) s.shake = 0.25; }
+
+  update(m: Match, dt: number): void {
+    if (this.hidden) return;
+    const g = this.g; g.clear();
+    // placa central achaflanada: cronómetro y ronda
+    const plate = (dx: number, dy: number, grow = 0): Phaser.Math.Vector2[] => [[-76, 0], [76, 0], [76, 58], [54, 92], [-54, 92], [-76, 58]].map(([px, py]) => new Phaser.Math.Vector2(640 + px * (1 + grow) + dx, 8 + py + dy));
+    g.fillStyle(0x000000, 0.55); g.fillPoints(plate(2, 5), true);
+    g.fillStyle(0x1a0f08, 0.96); g.fillPoints(plate(0, 0), true);
+    g.fillStyle(0x2a1c12, 1); g.fillPoints(plate(0, 0).map(p => new Phaser.Math.Vector2(p.x, Math.min(p.y, 52))), true);
+    g.lineStyle(3, GOLD, 1); g.strokePoints(plate(0, 0), true, true);
+    g.lineStyle(1.5, 0xffffff, 0.14); g.strokePoints(plate(0, 3).map(p => new Phaser.Math.Vector2(640 + (p.x - 640) * 0.93, p.y)), true, true);
+    for (let i = 0; i < 2; i++) this.bar(i, m.fighters[i], dt);
+    const left = Math.ceil(m.timeLeft);
+    this.timer.setText(this.training ? '∞' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    this.timer.setColor(!this.training && left <= 10 ? '#ff7a5a' : '#fff0c8');
+    this.skills(m, dt);
+    this.overheads(m);
+    this.effects(m);
+  }
+
+  /** Paralelogramo (barra angular): `skew` desplaza el borde superior. Anclado a la izquierda o a la derecha. */
+  private para(x: number, y: number, w: number, h: number, skew: number, anchorRight: boolean): Phaser.Math.Vector2[] {
+    const V = (px: number, py: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(px, py);
+    return anchorRight
+      ? [V(x - skew, y), V(x + w - skew, y), V(x + w, y + h), V(x, y + h)]
+      : [V(x + skew, y), V(x + w + skew, y), V(x + w, y + h), V(x, y + h)];
+  }
+
+  private bar(i: number, f: Fighter, dt: number): void {
+    const g = this.g, left = i === 0;
+    const col = CLASS_COL[f.cls.id] ?? CLASS_COL.dummy;
+    const x = left ? 112 : 1168 - BAR_W, y = 46, SK = 14;
+    const frac = Math.max(0, f.hp / f.maxHp);
+    this.ghost[i] += (frac - this.ghost[i]) * (1 - Math.exp(-3.2 * dt));
+    if (this.ghost[i] < frac) this.ghost[i] = frac;
+    this.pulse += dt / 2;
+    // marco y fondo (el borde superior se inclina hacia el centro de la pantalla)
+    const outer = this.para(x - 4, y - 4, BAR_W + 8, BAR_H + 8, SK, !left);
+    g.fillStyle(0x000000, 0.65); g.fillPoints(outer, true);
+    g.fillStyle(col.dark, 1); g.fillPoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true);
+    // el relleno se ancla en el lado del retrato y se vacía hacia el centro
+    const fillPart = (w: number, c1: number, c2: number, alpha = 1): void => {
+      if (w <= 0.5) return;
+      const wx = left ? x : x + BAR_W - w, sg = left ? 1 : -1, V = (px: number, py: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(px, py);
+      g.fillStyle(c2, alpha); g.fillPoints(this.para(wx, y, w, BAR_H, SK, !left), true);
+      g.fillStyle(c1, alpha); g.fillPoints([V(wx + sg * SK, y), V(wx + w + sg * SK, y), V(wx + w + sg * SK / 2, y + BAR_H / 2), V(wx + sg * SK / 2, y + BAR_H / 2)], true);
+    };
+    fillPart(BAR_W * this.ghost[i], 0xfff0b0, 0xd9a83a);
+    const low = frac <= 0.25 && f.hp > 0;
+    const flash = low ? 0.55 + 0.45 * Math.sin(this.pulse * 14) : 0;
+    const c1 = low ? 0xff5a3a : col.light, c2 = low ? 0xa81c0a : col.main;
+    fillPart(BAR_W * frac, c1, c2);
+    if (low) { g.fillStyle(0xff2a1a, 0.25 * flash); g.fillPoints(outer, true); }
+    if (f.shield > 0) fillPart(Math.min(BAR_W, BAR_W * (f.shield / f.maxHp)), 0xeee8ff, 0x9a86ff, 0.9);
+    // marcas cada 20 % de la vida (leer el daño de un vistazo)
+    g.lineStyle(1, 0x000000, 0.4);
+    for (let k = 1; k < 5; k++) { const tx = x + (BAR_W * k) / 5; g.lineBetween(tx + (left ? SK * 0.5 : -SK * 0.5), y, tx - (left ? SK * 0.0 : 0), y + BAR_H); }
+    g.lineStyle(2.5, GOLD, 1); g.strokePoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true, true);
+    g.lineStyle(2, col.main, 1); g.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
+    this.hpTexts[i].setText(`${Math.ceil(f.hp)} / ${f.maxHp}` + (f.shield > 0 ? `  (+${Math.ceil(f.shield)})` : ''));
+  }
+
+  /** Indicadores de estados bajo cada barra: icono + segundos que quedan (aturdido, inmovilizado, defensa, escudo). */
+  private effects(m: Match): void {
+    for (let i = 0; i < 2; i++) {
+      const f = m.fighters[i], left = i === 0;
+      const list: { tex: string; t: number; col: string }[] = [];
+      if (f.stunT > 0) list.push({ tex: 'icon_stun', t: f.stunT, col: '#ffe36a' });
+      if (f.rootT > 0) list.push({ tex: 'icon_nova', t: f.rootT, col: '#9ad8ff' });
+      if (f.guardT > 0) list.push({ tex: 'icon_guard', t: f.guardT, col: '#ffc890' });
+      if (f.shield > 0) list.push({ tex: 'icon_barrier', t: -1, col: '#d8ccff' });
+      this.fxIcons[i].forEach((ic, k) => {
+        const tx = this.fxTexts[i][k];
+        if (k < list.length) {
+          const e = list[k], px = left ? 124 + k * 66 : 1156 - k * 66;
+          ic.setVisible(!this.hidden).setTexture(e.tex).setDisplaySize(26, 26).setPosition(px, 94);
+          tx.setVisible(!this.hidden).setText(e.t < 0 ? '' : e.t.toFixed(1)).setColor(e.col).setPosition(px + (left ? 18 : -18), 94).setOrigin(left ? 0 : 1, 0.5);
+        } else { ic.setVisible(false); tx.setVisible(false); }
+      });
+    }
+  }
+
+  private skills(m: Match, dt: number): void {
+    const me = m.fighters[0];
+    for (const s of this.slots) {
+      const def = me.cls.abilities[s.slot]!;
+      const cd = me.cd[s.slot];
+      const total = s.slot === 'ult' && cd > def.cooldown ? def.cooldown : def.cooldown;
+      const ready = cd <= 0;
+      const casting = me.cast && me.cast.slot === s.slot;
+      s.frame.clear();
+      s.frame.fillStyle(0x000000, 0.6); s.frame.fillRoundedRect(s.x - SLOT / 2 - 2, s.y - SLOT / 2 - 2 + 3, SLOT + 4, SLOT + 4, 10);
+      s.frame.lineStyle(3, casting ? 0xffffff : ready ? GOLD : 0x6a5a40, 1); s.frame.strokeRoundedRect(s.x - SLOT / 2, s.y - SLOT / 2, SLOT, SLOT, 9);
+      s.cd.clear();
+      if (!ready) {
+        const frac = Math.min(1, cd / total);
+        s.cd.fillStyle(0x000000, 0.62); s.cd.fillRoundedRect(s.x - SLOT / 2 + 2, s.y - SLOT / 2 + 2, SLOT - 4, SLOT - 4, 8);
+        s.cd.fillStyle(0x000000, 0.35); s.cd.slice(s.x, s.y, SLOT * 0.72, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, false); s.cd.fillPath();
+        s.num.setText(cd >= 10 ? String(Math.ceil(cd)) : cd.toFixed(1));
+      } else s.num.setText('');
+      s.icon.setTint(ready ? 0xffffff : 0x8a8a8a);
+      if (ready && !s.wasReady) { s.glow.setAlpha(1).setScale(0.6); this.scene.tweens.add({ targets: s.glow, alpha: 0, scale: 1.5, duration: 420, ease: 'Quad.easeOut' }); this.scene.tweens.add({ targets: s.icon, scale: { from: 1.25, to: 1 }, duration: 260, ease: 'Back.easeOut' }); }
+      s.wasReady = ready;
+      s.shake = Math.max(0, s.shake - dt);
+      const sx = s.shake > 0 ? Math.sin(s.shake * 90) * 4 : 0;
+      s.icon.x = s.x + sx;
+    }
+  }
+
+  /** Barras pequeñas y estados sobre cada personaje. */
+  private overheads(m: Match): void {
+    const g = this.small; g.clear();
+    for (let i = 0; i < 2; i++) {
+      const f = m.fighters[i];
+      if (f.dead && m.state === 'ended') { this.castTxt[i].setVisible(false); continue; }
+      const x = f.x, y = f.y - (f.cls.id === 'mage' ? 146 : f.cls.id === 'warrior' ? 126 : 104);
+      const w = 54, h = 7, frac = f.hp / f.maxHp;
+      g.fillStyle(0x000000, 0.65); g.fillRoundedRect(x - w / 2 - 1.5, y - 1.5, w + 3, h + 3, 3);
+      g.fillStyle(0x3a1008, 1); g.fillRect(x - w / 2, y, w, h);
+      g.fillStyle(i === 0 ? 0x5ad65c : 0xe8523a, 1); g.fillRect(x - w / 2, y, w * frac, h);
+      if (f.shield > 0) { g.fillStyle(0xcfc2ff, 0.95); g.fillRect(x - w / 2, y - 3.5, Math.min(w, w * (f.shield / f.maxHp)), 3); }
+      g.lineStyle(1, i === 0 ? 0x8ff090 : 0xffa090, 0.9); g.strokeRect(x - w / 2, y, w, h);
+      // barra de lanzamiento
+      const ct = this.castTxt[i];
+      const cast = f.cast && f.cast.total >= 0.25 ? f.cast : null;
+      this.intT[i] = Math.max(0, this.intT[i] - 1 / 60);
+      if (cast || this.intT[i] > 0) {
+        const cw = 76, ch = 9, cy = y - 38, cxl = x - cw / 2;
+        const frac = cast ? Math.min(1, cast.t / cast.total) : 1;
+        g.fillStyle(0x000000, 0.75); g.fillRoundedRect(cxl - 2, cy - 2, cw + 4, ch + 4, 4);
+        g.fillStyle(cast ? (i === 0 ? 0xffd25a : 0xff7a4a) : 0xff3a2a, 1); g.fillRect(cxl, cy, cw * frac, ch);
+        g.lineStyle(1.5, 0xffffff, 0.9); g.strokeRect(cxl, cy, cw, ch);
+        if (cast) { this.lastCast[i] = cast.def.name; ct.setText(`${cast.def.name} ${Math.max(0, cast.total - cast.t).toFixed(1)}s`).setColor('#ffffff'); }
+        else ct.setText('¡INTERRUMPIDO!').setColor('#ff9a8a');
+        ct.setPosition(x, cy - 3).setVisible(true);
+      } else ct.setVisible(false);
+      // iconos de estado
+      const st: string[] = [];
+      if (f.stunT > 0) st.push('icon_stun'); if (f.rootT > 0) st.push('icon_nova'); if (f.guardT > 0) st.push('icon_guard'); if (f.shield > 0) st.push('icon_barrier');
+      this.statusIcons[i].forEach((ic, k) => {
+        if (k < st.length) ic.setVisible(true).setTexture(st[k]).setDisplaySize(18, 18).setPosition(x - ((st.length - 1) * 11) + k * 22, y - 14).setTint(0xffffff);
+        else ic.setVisible(false);
+      });
+    }
+  }
+
+  destroy(): void { for (const o of this.objs) o.destroy(); this.tip.destroy(); }
+}

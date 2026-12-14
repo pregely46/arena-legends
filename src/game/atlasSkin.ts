@@ -1,0 +1,220 @@
+import Phaser from 'phaser';
+import { CLASSES, ClassId, SlotId } from '../sim/config';
+import { ViewState } from './fighterView';
+import type { CharacterSkin } from './skin';
+import { LoadedPack, frameName } from './spritePacks';
+
+const TAU = Math.PI * 2;
+const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+
+/** Animación de cada habilidad según la clase (nombres del manifiesto del paquete). */
+const SLOT_ANIM: Record<string, Partial<Record<SlotId, string>>> = {
+  warrior: { basic: 'basic', a1: 'heavy', a2: 'charge', a3: 'bash', a4: 'guard', ult: 'fury', dodge: 'dodge' },
+  mage: { basic: 'basic', a1: 'fireball', a2: 'blink', a3: 'nova', a4: 'barrier', ult: 'storm', dodge: 'dodge' },
+};
+
+/** Dirección (0..7: N, NE, E, SE, S, SO, O, NO) más cercana a un ángulo de pantalla (0 = este, +π/2 = sur). */
+export function dirIndex(angle: number): number {
+  return (((Math.round(angle / (Math.PI / 4)) + 2) % 8) + 8) % 8;
+}
+/** Centro angular de una dirección. */
+export function dirAngle(d: number): number { return (d - 2) * (Math.PI / 4); }
+const angDiff = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/**
+ * Skin con sprites de 8 direcciones generados a partir de modelos 3D. Sólo lee `ViewState` (datos de la simulación) y
+ * los eventos que le manda la escena; nunca decide daño, movimiento ni tiempos de combate.
+ * Sincronía: durante la preparación (windup) los cuadros previos al golpe se reparten según el progreso real del lanzamiento,
+ * de modo que el cuadro de impacto coincide con el instante en que la simulación resuelve el golpe; después se reproduce
+ * la recuperación en la duración que indica la escena.
+ */
+export class AtlasSkin implements CharacterSkin {
+  private spr: Phaser.GameObjects.Image;
+  private shadow: Phaser.GameObjects.Ellipse;
+  private fx: Phaser.GameObjects.Graphics;
+  private dir = 4;
+  private anim = 'idle'; private t = 0;
+  private one: { anim: string; t: number; dur: number; from: number } | null = null;
+  private lastCastAnim = '';
+  private running = false; private prevShield = 0; private rollT = 0; private dashT = 0; private time = 0;
+  private trail: { x: number; y: number; t: number }[] = [];
+  private blinkT = 9; private flashT = 0; private scaleK = 1; private vis = true;
+  private readonly slotAnim: Partial<Record<SlotId, string>>;
+  private readonly refSpeed: number;
+  headS = { x: 0, y: 0 };
+  /** Estado visible para las pruebas de navegador. */
+  debug = { anim: 'idle', frame: 0, dir: 4 };
+
+  constructor(readonly scene: Phaser.Scene, readonly cls: ClassId, readonly side: number, private pack: LoadedPack) {
+    this.slotAnim = SLOT_ANIM[cls] ?? {};
+    this.refSpeed = CLASSES[cls].speed;
+    this.shadow = scene.add.ellipse(0, 0, 70, 24, 0x000000, 0.38);
+    this.spr = scene.add.image(0, 0, pack.texKeys[0], frameName('idle', 4, 0));
+    this.fx = scene.add.graphics();
+    // la dirección inicial mira al rival (los dos arrancan enfrentados)
+    this.dir = side === 0 ? 2 : 6;
+  }
+
+  private get k(): number { return this.scaleK / this.pack.m.scale; }
+  setPreviewScale(k: number): void { this.scaleK = k; }
+  setVisible(v: boolean): void { this.vis = v; this.spr.setVisible(v); this.shadow.setVisible(v); this.fx.setVisible(v); }
+  destroy(): void { this.spr.destroy(); this.shadow.destroy(); this.fx.destroy(); }
+  flash(): void { this.flashT = 0.07; }
+  triggerSpin(): void { /* el giro está en la propia animación de la furia */ }
+  triggerSwing(heavy: boolean, dur: number): void { this.start(heavy ? 'a1' : 'basic', dur); }
+  triggerAction(slot: SlotId, dur: number): void { this.start(slot, dur); }
+  triggerBlink(): void { this.blinkT = 0; if (this.pack.m.anims.blink) this.one = { anim: 'blink', t: 0, dur: 0.32, from: 0 }; }
+
+  private start(slot: SlotId, dur: number): void {
+    const a = this.slotAnim[slot]; const def = a ? this.pack.m.anims[a] : undefined;
+    if (!a || !def || a === 'guard') return;
+    // continúa justo después del cuadro de impacto (si el lanzamiento tuvo preparación) o desde el principio
+    const hit = def.hitFrame ?? 0;
+    const from = this.lastCastAnim === a ? Math.min(def.frames - 1, hit + 1) : 0;
+    this.one = { anim: a, t: 0, dur: Math.max(0.08, dur), from };
+  }
+
+  private tipAt(anim: string, i: number): number[] | undefined { return this.pack.m.tips[anim]?.[this.dir]?.[i]; }
+  tipWorld(): { x: number; y: number } {
+    const p = this.tipAt(this.debug.anim, this.debug.frame); const S = this.pack.m.scale * this.k;
+    return p ? { x: this.spr.x + p[0] * S, y: this.spr.y + p[1] * S } : { x: this.spr.x, y: this.spr.y - 40 };
+  }
+  handWorld(): { x: number; y: number } {
+    const p = this.tipAt(this.debug.anim, this.debug.frame); const S = this.pack.m.scale * this.k;
+    return p ? { x: this.spr.x + p[2] * S, y: this.spr.y + p[3] * S } : { x: this.spr.x, y: this.spr.y - 40 };
+  }
+
+  update(s: ViewState, dt: number, reduceFlash: boolean): void {
+    this.time += dt; this.blinkT += dt;
+    const P = this.pack, A = P.m.anims;
+    const speed = Math.hypot(s.vx, s.vy);
+    const acting = !!s.castSlot || !!this.one || s.dashing || s.rolling || s.guard || s.stun || s.dead || s.victory;
+    // ---- qué animación toca (prioridad: muerte > victoria > aturdido > esquiva/carga > lanzamiento > recuperación > guardia > golpe > movimiento)
+    let anim = 'idle'; let frame = 0; let play = true;
+    const nf = (n: string): number => A[n]?.frames ?? 1;
+    if (this.one) { this.one.t += dt; if (this.one.t >= this.one.dur) this.one = null; }
+    if (s.rolling) this.rollT += dt; else this.rollT = 0;
+    if (s.dashing) this.dashT += dt; else this.dashT = 0;
+    if (s.dead && A.death) { anim = 'death'; frame = Math.min(nf('death') - 1, Math.floor(this.deathT(s) / (A.death.dur / nf('death')))); }
+    else if (s.victory && A.victory) { anim = 'victory'; frame = Math.floor((this.time * nf('victory')) / A.victory.dur) % nf('victory'); }
+    else if (s.stun && A.stun) { anim = 'stun'; frame = Math.floor((this.time * nf('stun')) / A.stun.dur) % nf('stun'); this.one = null; }
+    else if (s.rolling && A.dodge) { anim = 'dodge'; frame = clamp(Math.floor((this.rollT / 0.2) * nf('dodge')), 0, nf('dodge') - 1); this.one = null; }
+    else if (s.dashing && A.charge) { anim = 'charge'; frame = clamp(Math.floor((this.dashT / 0.26) * nf('charge')), 0, nf('charge') - 1); this.one = null; }
+    else if (s.castSlot && this.slotAnim[s.castSlot] && A[this.slotAnim[s.castSlot]!]) {
+      anim = this.slotAnim[s.castSlot]!; const d = A[anim]; const hit = d.hitFrame ?? d.frames - 1;
+      frame = clamp(Math.round(s.castProgress * hit), 0, hit); this.lastCastAnim = anim; this.one = null;
+    } else if (this.one) {
+      anim = this.one.anim; const d = A[anim]; const span = d.frames - 1 - this.one.from;
+      frame = clamp(this.one.from + Math.round((this.one.t / this.one.dur) * span), 0, d.frames - 1);
+    } else if (s.guard && A.guard) { anim = 'guard'; frame = Math.floor((this.time * nf('guard')) / A.guard.dur) % nf('guard'); this.lastCastAnim = ''; }
+    else if (s.shieldFrac > 0 && this.prevShield === 0 && A.barrier) { this.one = { anim: 'barrier', t: 0, dur: 0.45, from: 0 }; anim = 'barrier'; frame = 0; }
+    else if (s.lastHitAgo >= 0 && s.lastHitAgo < 0.3 && A.hurt && !s.ended) { anim = 'hurt'; frame = clamp(Math.floor((s.lastHitAgo / 0.3) * nf('hurt')), 0, nf('hurt') - 1); }
+    else {
+      this.lastCastAnim = '';
+      if (this.running ? speed < 14 : speed > 30) this.running = !this.running;
+      if (this.running && A.run) {
+        anim = 'run';
+        if (this.anim !== 'run') this.t = 0;
+        this.t += dt * clamp(speed / this.refSpeed, 0.5, 1.35);
+        frame = Math.floor((this.t * nf('run')) / A.run.dur) % nf('run');
+      } else { anim = 'idle'; frame = Math.floor((this.time * nf('idle')) / A.idle.dur) % nf('idle'); }
+    }
+    this.prevShield = s.shieldFrac;
+    if (anim !== 'run') this.t = 0;
+    // ---- dirección: quieto o en acción mira hacia donde indica la simulación; corriendo, hacia donde se mueve (nunca corre de espaldas)
+    const heading = this.running && !acting && speed > 14 ? Math.atan2(s.vy, s.vx) : s.face;
+    if (angDiff(heading, dirAngle(this.dir)) > Math.PI / 4 * 0.62) this.dir = dirIndex(heading);
+    this.anim = anim;
+    // ---- dibujo
+    let name = frameName(anim, this.dir, frame);
+    if (!P.texOf.has(name)) name = frameName('idle', this.dir, 0);
+    const fr = P.m.frames[name];
+    this.spr.setTexture(P.texKeys[fr[0]], name);
+    const sc = this.k;
+    this.spr.setScale(sc).setOrigin((P.ax - fr[5]) / fr[3], (P.ay - fr[6]) / fr[4]);
+    this.flashT = Math.max(0, this.flashT - dt);
+    if (this.flashT > 0 && !reduceFlash) this.spr.setTintFill(0xffffff); else this.spr.clearTint();
+    this.spr.setAlpha(this.blinkT < 0.16 ? 0.25 + this.blinkT * 4 : 1);
+    this.spr.setPosition(s.x, s.y).setDepth(s.y + 0.1);
+    this.shadow.setPosition(s.x, s.y + 2).setScale(sc * P.m.scale).setDepth(70).setAlpha(s.dead ? 0.25 : 1);
+    this.fx.setPosition(0, 0).setDepth(s.y + 0.2);
+    this.headS = { x: s.x, y: s.y - 2.55 * P.m.pxPerUnit * P.m.scale * sc };
+    this.debug = { anim, frame, dir: this.dir };
+    this.updateTrail(s, anim, frame);
+    if (play) this.drawAuras(s);
+  }
+
+  /** Estela del arma (espada) y destello del bastón durante los ataques y hechizos: se apoya en la posición real de la punta del arma. */
+  private updateTrail(s: ViewState, anim: string, frame: number): void {
+    const A = this.pack.m.anims[anim];
+    const attack = ['basic', 'heavy', 'bash', 'fury', 'charge'].includes(anim) && this.cls === 'warrior';
+    const hit = A?.hitFrame ?? 0;
+    // la estela sólo se dibuja desde un poco antes del impacto: es el golpe, no la preparación
+    const live = attack && frame >= Math.max(0, hit - 2) && !s.dead && !s.stun;
+    const p = this.tipWorld();
+    if (live) this.trail.push({ x: p.x, y: p.y, t: this.time });
+    while (this.trail.length && (this.time - this.trail[0].t > 0.16 || (!live && this.trail.length > 0 && this.time - this.trail[this.trail.length - 1].t > 0.03))) this.trail.shift();
+    if (this.trail.length > 14) this.trail.shift();
+  }
+
+  private drawTrail(g: Phaser.GameObjects.Graphics, heavy: boolean): void {
+    const T = this.trail; if (T.length < 2) return;
+    for (let i = 1; i < T.length; i++) {
+      const a = (i / T.length) * (1 - (this.time - T[i].t) / 0.16);
+      g.lineStyle((heavy ? 9 : 6) * a + 1, heavy ? 0xffb050 : 0xeaf4ff, Math.max(0, a) * 0.9); g.lineBetween(T[i - 1].x, T[i - 1].y, T[i].x, T[i].y);
+    }
+  }
+  private deadAt = -1;
+  private deathT(s: ViewState): number { if (this.deadAt < 0) this.deadAt = this.time; void s; return this.time - this.deadAt; }
+
+  private drawAuras(s: ViewState): void {
+    const g = this.fx; g.clear();
+    if (!this.vis || s.dead) return;
+    const ox = s.x, oy = s.y, t = this.time, k = 1.5 * this.scaleK;
+    this.drawTrail(g, this.anim === 'heavy' || this.anim === 'fury');
+    if (this.cls === 'mage' && (s.castSlot || this.one) && this.anim !== 'barrier') {
+      // el bastón se enciende mientras prepara un hechizo: más grande y más cálido cuanto más poderoso es
+      const big = this.anim === 'fireball' || this.anim === 'storm', tip = this.tipWorld();
+      const col = this.anim === 'fireball' ? 0xff8a2a : this.anim === 'storm' ? 0xc080ff : this.anim === 'nova' ? 0x9ce4ff : 0x8fd6ff;
+      const pr = s.castSlot ? s.castProgress : 1;
+      g.fillStyle(col, 0.18 + 0.3 * pr); g.fillCircle(tip.x, tip.y, (big ? 26 : 16) * (0.6 + pr * 0.6) * this.scaleK);
+      g.fillStyle(0xffffff, 0.5 + 0.4 * pr); g.fillCircle(tip.x, tip.y, (big ? 9 : 6) * this.scaleK);
+    }
+    if (s.stun) {
+      for (let i = 0; i < 3; i++) {
+        const a = t * 5 + (i * TAU) / 3;
+        g.fillStyle(0xffe680, 0.95); this.star(g, ox + Math.cos(a) * 18 * k, oy - 82 * k + Math.sin(a) * 6 * k, 5 * k);
+      }
+    }
+    if (s.root) {
+      g.lineStyle(2, 0xdff6ff, 0.9);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU + 0.3, r = 22 * k, bx = ox + Math.cos(a) * r, by = oy + 4 * k + Math.sin(a) * r * 0.45, hh = (14 + (i % 3) * 5) * k;
+        g.fillStyle(0x9fe0ff, 0.55); g.fillTriangle(bx - 3.5 * k, by, bx + 3.5 * k, by, bx + Math.cos(a) * 3 * k, by - hh);
+        g.strokeTriangle(bx - 3.5 * k, by, bx + 3.5 * k, by, bx + Math.cos(a) * 3 * k, by - hh);
+      }
+      g.fillStyle(0x8ad8ff, 0.2); g.fillEllipse(ox, oy + 4 * k, 52 * k, 24 * k);
+    } else if (s.slow) { g.lineStyle(2.5, 0x9fe0ff, 0.6 + 0.2 * Math.sin(t * 8)); g.strokeEllipse(ox, oy + 4 * k, 48 * k, 22 * k); }
+    if (s.guard) {
+      const p = 0.5 + 0.5 * Math.sin(t * 9);
+      g.lineStyle(3, 0xcfe0ff, 0.35 + 0.25 * p); g.strokeEllipse(ox, oy - 38 * k, 60 * k, 92 * k);
+      g.fillStyle(0xcfe0ff, 0.06 + 0.05 * p); g.fillEllipse(ox, oy - 38 * k, 60 * k, 92 * k);
+    }
+    if (s.shieldFrac > 0) {
+      const p = 0.5 + 0.5 * Math.sin(t * 7);
+      g.fillStyle(0xa488ff, 0.12 + 0.08 * p * s.shieldFrac); g.fillEllipse(ox, oy - 40 * k, 70 * k, 98 * k);
+      g.lineStyle(3, 0xd8ccff, (0.4 + 0.3 * p) * (0.4 + 0.6 * s.shieldFrac)); g.strokeEllipse(ox, oy - 40 * k, 70 * k, 98 * k);
+      g.lineStyle(1.5, 0xffffff, 0.35); g.strokeEllipse(ox - 6 * k, oy - 50 * k, 24 * k, 36 * k);
+    }
+    if (this.blinkT < 0.3) {
+      const a = 1 - this.blinkT / 0.3;
+      g.lineStyle(3, 0xc9a8ff, a); g.strokeEllipse(ox, oy - 34 * k, (30 + this.blinkT * 220) * k, (50 + this.blinkT * 260) * k);
+    }
+  }
+
+  private star(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {
+    const pts: Phaser.Math.Vector2[] = [];
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * rr, y + Math.sin(a) * rr)); }
+    g.fillPoints(pts, true);
+  }
+}

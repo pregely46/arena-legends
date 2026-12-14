@@ -1,0 +1,64 @@
+RESULTADOS DE BALANCE — ARENA LEGENDS v0.3
+==========================================
+Reproducir: npx tsx tests/balance.ts 120      (IA contra IA, mismas reglas, posiciones de salida y semillas alternadas)
+Línea base v0.2: docs/BALANCE_RESULTS.txt (misma herramienta, mismas semillas).
+
+QUÉ SE ENCONTRÓ (causas, medido con tests/balance_diag.ts)
+- Duración corta del espejo Guerrero (15,9 s): con 1200 de vida y 45 de daño básico se moría en ≈27 golpes; casi toda la partida era
+  intercambio continuo de golpes sin decisiones. La vida efectiva del Guerrero era demasiado baja respecto de su ritmo de ataque.
+- Duración larga del espejo Mago difícil (108 s, 2 % por tiempo): cada mago lanzaba ≈250 proyectiles por partida y sólo ≈11 % daba;
+  muchos se disparaban contra columnas/paredes (la IA no comprobaba la línea de tiro) y la distancia preferida hacía que ninguno cediera.
+- Guerrero vs Mago: la IA del Guerrero (fácil/normal) no lograba cerrar distancia con un mago que se mantiene lejos (sólo 28–43 % del tiempo
+  dentro de alcance cuerpo a cuerpo); en difícil sí. Esto es una debilidad de la IA, no de los números de la clase.
+
+CAMBIOS (todos aplican a jugadores y a la IA por igual; sin ventajas ocultas)
+- Guerrero: vida 1200→1700, ataque básico 45→26, Corte potente 110→95, Furia 200→180.   Mago: vida 900→1000.
+- IA: el mago no dispara si hay una columna en la línea de tiro; distancia preferida del mago 310 (fácil 270); el Guerrero carga sólo
+  a menos de 340 y apunta al rival; esquiva o se cubre si el rival lanza la definitiva a menos de 150; nueva "atención" por dificultad
+  (fácil 0, normal 0,5, difícil 0,7) para notar proyectiles.
+- No se forzó ningún porcentaje de victorias ni una duración exacta. El objetivo de 45–90 s se trató como una referencia experimental.
+
+RESUMEN ANTES → DESPUÉS (duración media / % victorias del Guerrero en Guerrero–Mago)
+                         v0.2                v0.3
+  Gue-Gue normal         15,9 s              33,2 s
+  Gue-Gue difícil        15,7 s              32,2 s
+  Mag-Mag difícil        108,2 s (2 % t.a.)  75,8 s (0 % t.a.)
+  Gue-Mag fácil          43,7 s   8 %        65,6 s   8 %
+  Gue-Mag normal         29,4 s  35 %        43,5 s  27 %
+  Gue-Mag difícil        30,9 s  59 %        46,1 s  61 %
+
+LÍMITES HONESTOS
+- Siguen por debajo de 45 s: Guerrero espejo normal/difícil (≈33 s). No se alargó más para no volver el Guerrero esponjoso.
+- Guerrero vs Mago en fácil y normal sigue inclinado al Mago (8 % y 27 %), porque la IA del Guerrero no alcanza a un mago que se aleja.
+  Contra una persona jugando al Guerrero esto no aplica igual: lo que se mide aquí es IA contra IA.
+- 120 partidas por celda dan ±4–9 puntos de margen de ruido: diferencias de pocos puntos no son significativas.
+
+SALIDA COMPLETA DE tests/balance.ts 120 (v0.3)
+------------------------------------------------
+Partidas por celda: 120 (posiciones de salida alternadas, semillas 1..120)
+
+Pareja        Dif A/B        Gana A  Gana B  Empate  Dur.media  Dmg A  Dmg B  Tiempo agotado
+Gue-Gue       easy/easy        48%     52%      0%      68.2s   1589   1574      0%
+Gue-Gue       normal/normal    53%     48%      0%      33.2s   1631   1610      0%
+Gue-Gue       hard/hard        50%     50%      0%      32.2s   1633   1639      0%
+Mag-Mag       easy/easy        49%     51%      0%      70.5s    866    884      0%
+Mag-Mag       normal/normal    48%     52%      0%      56.7s    880    895      0%
+Mag-Mag       hard/hard        53%     48%      0%      75.8s    869    851      0%
+Gue-Mag       easy/easy         8%     93%      0%      65.6s    633   1680      0%
+Gue-Mag       normal/normal    27%     73%      0%      43.5s    823   1630      0%
+Gue-Mag       hard/hard        61%     39%      0%      46.1s    916   1457      0%
+
+Uso medio de habilidades por partida (Guerrero vs Mago, Normal):
+  basic  G: 36.06   M: 44.05
+  a1     G:  7.83   M:  8.21
+  a2     G:  3.75   M:  4.20
+  a3     G:  3.88   M:  3.79
+  a4     G:  2.06   M:  2.49
+  ult    G:  1.02   M:  1.04
+  dodge  G:  4.24   M:  8.03
+
+Guerrero (A) vs Mago (B) entre dificultades distintas — % de victorias del Guerrero:
+            Mago fácil  Mago normal  Mago difícil
+G easy              8%           0%           0%
+G normal           93%          27%          17%
+G hard            100%          63%          61%
