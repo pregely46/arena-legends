@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { CLASSES, ClassId, Difficulty, SLOTS } from '../../sim/config';
+import { ARENAS, ARENA_IDS, ArenaId, CLASSES, ClassId, Difficulty, FIGHTER_IDS, SLOTS } from '../../sim/config';
+import { ensurePacks } from '../spritePacks';
+import { startWithPacks } from '../loader';
 import { audio } from '../audio';
 import { CharacterSkin, createSkin } from '../skin';
 import { Nav, Row, btnRow } from '../nav';
@@ -10,31 +12,30 @@ import { idleState } from './menu';
 import { applyViewport } from '../layout';
 
 export type PlayMode = 'casual' | 'ranked' | 'training';
-type Playable = 'warrior' | 'mage';
-const PLAYABLE: Playable[] = ['warrior', 'mage'];
+type Playable = Exclude<ClassId, 'dummy'>;
+const PLAYABLE: Playable[] = [...FIGHTER_IDS];
 const DIFFS: { id: Difficulty; label: string; desc: string }[] = [
   { id: 'easy', label: 'FÁCIL', desc: 'Reacciona lento, apunta mal y duda al usar habilidades.' },
   { id: 'normal', label: 'NORMAL', desc: 'Esquiva, cubre sus golpes y combina habilidades.' },
   { id: 'hard', label: 'DIFÍCIL', desc: 'Reacciona rápido, usa las columnas y castiga errores.' },
 ];
-const RECOMMEND: Record<Playable, string> = {
-  warrior: 'Cerrá la distancia con Carga, castigá con Golpe poderoso y reservá el Impacto aturdidor para cortar hechizos.',
-  mage: 'Mantené la distancia, usá las columnas como cobertura, inmovilizá con Nova de hielo y escapá con Teletransportación.',
-};
 const SIDE_X = [250, 1030];
 
 export class SelectScene extends Phaser.Scene {
   private mode: PlayMode = 'casual';
   private pick: [Playable, Playable] = ['warrior', 'mage'];
   private diff: Difficulty = 'normal';
+  private arena: ArenaId = 'coliseum';
+  private tok = [0, 0];
   private views: (CharacterSkin | null)[] = [null, null];
   private info: Phaser.GameObjects.GameObject[][] = [[], []];
   private diffDesc!: Phaser.GameObjects.Text;
   private note!: Phaser.GameObjects.Text;
   private valueTexts: Phaser.GameObjects.Text[] = [];
+  private arenaIdx = 0;
   constructor() { super('select'); }
 
-  init(d: { mode?: PlayMode }): void { this.mode = d?.mode ?? 'casual'; this.views = [null, null]; this.info = [[], []]; this.valueTexts = []; }
+  init(d: { mode?: PlayMode }): void { this.mode = d?.mode ?? 'casual'; this.views = [null, null]; this.info = [[], []]; this.valueTexts = []; this.tok = [0, 0]; }
 
   create(): void {
     applyViewport(this);
@@ -43,6 +44,7 @@ export class SelectScene extends Phaser.Scene {
     const training = this.mode === 'training';
     this.pick = [settings.playerClass as Playable, settings.rivalClass as Playable];
     this.diff = settings.difficulty;
+    this.arena = settings.arena;
     title(this, 640, 44, this.mode === 'ranked' ? 'CLASIFICATORIA CONTRA IA' : this.mode === 'training' ? 'ENTRENAMIENTO' : 'ELEGÍ TU LUCHADOR', 42);
     for (let side = 0; side < 2; side++) {
       panel(this, SIDE_X[side], 372, 440, 570, 0.78);
@@ -70,21 +72,25 @@ export class SelectScene extends Phaser.Scene {
       draw(false);
       return { focus: draw, left, right, enter: right, hover: box };
     };
-    let y = 150;
+    let y = 140;
+    const SP = 74;
     rows.push(sel(y, 'TU LUCHADOR', () => CLASSES[this.pick[0]].name.toUpperCase(), () => this.step(0, -1), () => this.step(0, 1)));
     if (!training) {
-      y += 82; rows.push(sel(y, 'RIVAL', () => CLASSES[this.pick[1]].name.toUpperCase(), () => this.step(1, -1), () => this.step(1, 1)));
-      y += 82; rows.push(sel(y, 'DIFICULTAD DE LA IA', () => DIFFS.find(d => d.id === this.diff)!.label, () => this.stepDiff(-1), () => this.stepDiff(1)));
+      y += SP; rows.push(sel(y, 'RIVAL', () => CLASSES[this.pick[1]].name.toUpperCase(), () => this.step(1, -1), () => this.step(1, 1)));
+      y += SP; rows.push(sel(y, 'DIFICULTAD DE LA IA', () => DIFFS.find(d => d.id === this.diff)!.label, () => this.stepDiff(-1), () => this.stepDiff(1)));
     }
-    this.diffDesc = text(this, 640, y + 46, '', 14, '#f4ead6', { align: 'center', wordWrap: { width: 300 } }).setOrigin(0.5, 0);
-    this.note = text(this, 640, y + 112, '', 14, '#ffe9a0', { align: 'center', wordWrap: { width: 310 }, fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0);
+    y += SP; rows.push(sel(y, 'ARENA', () => ARENAS[this.arena].name.toUpperCase(), () => this.stepArena(-1), () => this.stepArena(1)));
+    this.arenaIdx = rows.length - 1;
+    this.diffDesc = text(this, 640, y + 42, '', 13, '#f4ead6', { align: 'center', wordWrap: { width: 310 } }).setOrigin(0.5, 0);
+    this.note = text(this, 640, y + 112, '', 13, '#ffe9a0', { align: 'center', wordWrap: { width: 310 }, fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0);
     const start = (): void => {
       settings.playerClass = this.pick[0]; settings.rivalClass = this.pick[1]; settings.difficulty = this.diff; saveSettings();
       audio.unlock();
-      this.scene.start('fight', { player: this.pick[0], rival: training ? 'dummy' : this.pick[1], difficulty: this.diff, mode: training ? 'training' : 'duel', ranked: this.mode === 'ranked' });
+      settings.arena = this.arena; saveSettings();
+      startWithPacks(this, 'fight', { player: this.pick[0], rival: training ? 'dummy' : this.pick[1], difficulty: this.diff, mode: training ? 'training' : 'duel', ranked: this.mode === 'ranked', arena: this.arena }, [this.pick[0], this.pick[1]]);
     };
-    const fightBtn = button(this, 640, 586, this.mode === 'training' ? 'ENTRENAR' : 'COMBATIR', start, { w: 300, h: 56, size: 26, primary: true });
-    const backBtn = button(this, 640, 656, 'VOLVER', () => this.scene.start('menu'), { w: 220, h: 44, size: 18 });
+    const fightBtn = button(this, 640, 598, this.mode === 'training' ? 'ENTRENAR' : 'COMBATIR', start, { w: 300, h: 54, size: 26, primary: true });
+    const backBtn = button(this, 640, 656, 'VOLVER', () => this.scene.start('menu'), { w: 220, h: 40, size: 18 });
     rows.push(btnRow(fightBtn), btnRow(backBtn));
     // ENTER en cualquier fila de selección empieza el combate (inicio rápido); en las filas de botones, hace lo suyo
     const nav = new Nav(this, rows, { back: () => this.scene.start('menu'), start: rows.length - 2 });
@@ -106,9 +112,17 @@ export class SelectScene extends Phaser.Scene {
     audio.play('click'); this.valueTexts[2]?.setText(DIFFS.find(d => d.id === this.diff)!.label);
     this.refreshCenter();
   }
+  private stepArena(dir: number): void {
+    const i = ARENA_IDS.indexOf(this.arena);
+    this.arena = ARENA_IDS[(i + dir + ARENA_IDS.length) % ARENA_IDS.length];
+    audio.play('click'); this.valueTexts[this.arenaIdx]?.setText(ARENAS[this.arena].name.toUpperCase());
+    this.refreshCenter();
+  }
   private refreshCenter(): void {
-    if (this.mode === 'training') { this.diffDesc.setText('Un muñeco inmóvil con mucha vida.\nProbá movimiento, orientación, objetivo, alcances y reutilizaciones.'); this.note.setText('El entrenamiento no cuenta para el ranking ni las estadísticas.'); return; }
-    this.diffDesc.setText(DIFFS.find(d => d.id === this.diff)!.desc + '\nMisma vida, daño y reutilizaciones en todas.');
+    const A = ARENAS[this.arena];
+    const arenaLine = `Arena: ${A.tagline}.`;
+    if (this.mode === 'training') { this.diffDesc.setText(`Un muñeco inmóvil con mucha vida.\nProbá movimiento, orientación, objetivo, alcances y reutilizaciones.\n${arenaLine}`); this.note.setText('El entrenamiento no cuenta para el ranking ni las estadísticas.'); return; }
+    this.diffDesc.setText(DIFFS.find(d => d.id === this.diff)!.desc + ' Misma vida, daño y reutilizaciones en todas.\n' + arenaLine);
     if (this.mode === 'ranked') {
       const [w, l] = previewDelta(profile.rating, this.diff);
       const r = rankOf(profile.rating), nx = nextRank(profile.rating);
@@ -119,37 +133,44 @@ export class SelectScene extends Phaser.Scene {
   private fillSide(side: number): void {
     for (const o of this.info[side]) o.destroy();
     this.info[side] = [];
-    this.views[side]?.destroy();
+    this.views[side]?.destroy(); this.views[side] = null;
     const training = this.mode === 'training';
     const id: ClassId = side === 1 && training ? 'dummy' : this.pick[side];
     const cx = SIDE_X[side];
-    const v = createSkin(this, id, side); v.setPreviewScale(0.95);
-    this.views[side] = v;
+    // el sprite animado se crea cuando el paquete está cargado (los no residentes se cargan a demanda)
+    const my = ++this.tok[side];
+    void ensurePacks(this, [this.pick[0], this.pick[1]]).catch(() => false).then(() => {
+      if (!this.sys.isActive() || my !== this.tok[side]) return;
+      const v = createSkin(this, id, side); v.setPreviewScale(0.95);
+      this.views[side] = v;
+    });
     const d = CLASSES[id];
     const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => { this.info[side].push(o); return o; };
     const cc = CLASS_COL[id] ?? CLASS_COL.dummy;
     add(this.add.image(cx, 250, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(cc.main).setAlpha(0.5).setScale(2.4).setDepth(-1));
     add(this.add.image(cx - 168, 196, `port_${id}`).setScale(0.66));
-    add(text(this, cx, 298, d.name.toUpperCase() + (id === 'dummy' ? '' : ' · ' + d.tagline.toUpperCase()), 20, cc.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5));
-    add(text(this, cx, 326, id === 'dummy' ? 'Vida: 3000 (se recupera)' : `Vida ${d.hp} · velocidad ${d.speed}`, 15, '#c8b890').setOrigin(0.5));
-    add(text(this, cx, 350, d.style, 14, '#f4ead6', { align: 'center', wordWrap: { width: 390 } }).setOrigin(0.5, 0));
+    add(text(this, cx, 298, d.name.toUpperCase() + (id === 'dummy' ? '' : ' · ' + (d.role ?? d.tagline).toUpperCase()), 19, cc.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5));
+    add(text(this, cx, 322, id === 'dummy' ? 'Vida: 3000 (se recupera)' : `Vida ${d.hp} · velocidad ${d.speed}`, 14, '#c8b890').setOrigin(0.5));
+    add(text(this, cx, 340, d.style, 13, '#f4ead6', { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5, 0));
     if (id === 'dummy') return;
     const rate = (label: string, val: number, yy: number): void => {
-      add(text(this, cx - 190, yy, label, 14, '#e9d6a6', { fontStyle: 'bold' }).setOrigin(0, 0.5));
+      add(text(this, cx - 190, yy, label, 13, '#e9d6a6', { fontStyle: 'bold' }).setOrigin(0, 0.5));
       const g = add(this.add.graphics());
-      for (let i = 0; i < 5; i++) { g.fillStyle(i < val ? cc.main : 0x3a2a1e, 1); g.fillRoundedRect(cx - 70 + i * 44, yy - 7, 40, 14, 4); }
-      add(text(this, cx + 190, yy, `${val}/5`, 13, '#c8b890').setOrigin(1, 0.5));
+      for (let i = 0; i < 5; i++) { g.fillStyle(i < val ? cc.main : 0x3a2a1e, 1); g.fillRoundedRect(cx - 70 + i * 44, yy - 6, 40, 12, 4); }
+      add(text(this, cx + 190, yy, `${val}/5`, 12, '#c8b890').setOrigin(1, 0.5));
     };
-    rate('MOVILIDAD', d.ratings.movilidad, 414); rate('DAÑO', d.ratings.dano, 438); rate('DEFENSA', d.ratings.defensa, 462);
-    add(text(this, cx, 488, 'RECOMENDADO: ' + RECOMMEND[id as Playable], 13, '#d8c9a2', { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5, 0));
+    rate('MOVILIDAD', d.ratings.movilidad, 412); rate('DAÑO', d.ratings.dano, 432); rate('DEFENSA', d.ratings.defensa, 452);
+    add(text(this, cx - 190, 470, '+ ' + (d.strengths?.[0] ?? ''), 12, '#a8e8a0', { wordWrap: { width: 385 } }).setOrigin(0, 0));
+    add(text(this, cx - 190, 502, '− ' + (d.weaknesses?.[0] ?? ''), 12, '#f0a090', { wordWrap: { width: 385 } }).setOrigin(0, 0));
+    add(text(this, cx - 190, 528, 'Consejo: ' + (d.tips?.[0] ?? ''), 11, '#d8c9a2', { wordWrap: { width: 385 } }).setOrigin(0, 0));
     const keys: Record<string, string> = { basic: keyLabel(settings.keys.basic), a1: keyLabel(settings.keys.a1), a2: keyLabel(settings.keys.a2), a3: keyLabel(settings.keys.a3), a4: keyLabel(settings.keys.a4), ult: keyLabel(settings.keys.ult) };
     void ACTION_LABEL;
     SLOTS.filter(s => s !== 'dodge').forEach((s, i) => {
       const ab = d.abilities[s]!;
       const ix = cx - 175 + i * 70;
-      add(this.add.image(ix, 566, `icon_${ab.id}`).setDisplaySize(50, 50));
-      add(text(this, ix, 596, ab.name.split(' ')[0], 11, '#c8b890').setOrigin(0.5));
-      if (side === 0) add(text(this, ix - 22, 586, keys[s] ?? '', 12, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0, 1));
+      add(this.add.image(ix, 584, `icon_${ab.id}`).setDisplaySize(46, 46));
+      add(text(this, ix, 614, ab.name.split(' ')[0], 11, '#c8b890').setOrigin(0.5));
+      if (side === 0) add(text(this, ix - 21, 604, keys[s] ?? '', 12, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0, 1));
     });
   }
 

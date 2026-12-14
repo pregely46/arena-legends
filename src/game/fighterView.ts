@@ -15,6 +15,12 @@ export interface ViewState {
   /** Hechizo de zona en curso (definitiva del Mago preparándose). */
   zonePending: boolean;
   lastHitAgo: number; dead: boolean; victory: boolean; ended: boolean; hpFrac: number;
+  /** v0.5: estados y movimientos nuevos (todos opcionales para no romper los llamadores antiguos). */
+  /** Espacio de la habilidad que mueve al luchador ahora (salto, retirada, esquiva…), o null. */
+  dashSlot?: SlotId | null; leaping?: boolean;
+  /** Habilidad en ráfaga/canalización (Danza de las sombras). */
+  channelSlot?: SlotId | null;
+  poison?: number; weaken?: boolean; haste?: boolean; buff?: boolean; rage?: number;
 }
 
 export function viewState(f: Fighter, m: Match, alpha: number): ViewState {
@@ -29,6 +35,8 @@ export function viewState(f: Fighter, m: Match, alpha: number): ViewState {
     zonePending: m.zones.some(z => z.owner === f.idx),
     lastHitAgo: m.time - f.lastHitT, dead: m.state === 'ended' && f.hp <= 0, victory: m.state === 'ended' && won,
     ended: m.state === 'ended', hpFrac: f.hp / f.maxHp,
+    dashSlot: f.dash ? f.dash.slot : null, leaping: !!f.dash && f.dash.kind === 'leap', channelSlot: f.channel ? f.channel.slot : null,
+    poison: f.poison.stacks, weaken: f.weakT > 0, haste: f.hasteT > 0, buff: f.buffT > 0, rage: f.cls.rage ? f.rage / 100 : 0,
   };
 }
 

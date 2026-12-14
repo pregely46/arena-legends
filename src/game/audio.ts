@@ -120,6 +120,46 @@ class AudioEngine {
       case 'rankup': [392, 523, 659, 784, 1046, 1318, 1568].forEach((f, i) => { this.tone(f, 0.7, 'triangle', 0.2, { delay: i * 0.09 }); this.tone(f / 2, 0.7, 'sine', 0.12, { delay: i * 0.09 }); }); this.noise(0.9, 0.25, 3000, 9000, 1, 'highpass', 0.5); break;
       case 'rankdown': [392, 330, 262].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.14, { delay: i * 0.15, slide: 0.9 })); break;
       case 'ko': this.tone(70, 0.9, 'sine', 0.9, { slide: 0.3 }); this.noise(0.9, 0.6, 1500, 80, 0.7, 'lowpass'); break;
+      // ---- v0.5: sonidos propios de cada clase (todo sintetizado)
+      case 'daggerSwing': this.noise(0.1, 0.3, 2400, 6000, 1.2, 'bandpass'); this.tone(900, 0.07, 'triangle', 0.05, { slide: 1.8 }); break;
+      case 'stab': this.noise(0.12, 0.4, 3000, 800, 1, 'bandpass'); this.tone(420, 0.1, 'sawtooth', 0.1, { slide: 0.4 }); this.tone(2200, 0.05, 'square', 0.05); break;
+      case 'stabCharge': this.tone(500, 0.28, 'triangle', 0.08, { slide: 2.2, attack: 0.2 }); break;
+      case 'shadow': this.tone(260, 0.25, 'sine', 0.3, { slide: 0.3 }); this.noise(0.3, 0.3, 4000, 300, 1.2, 'bandpass'); this.tone(90, 0.3, 'sine', 0.3, { slide: 0.5, delay: 0.05 }); break;
+      case 'evade': this.noise(0.4, 0.3, 500, 4000, 1, 'bandpass'); this.tone(700, 0.35, 'sine', 0.12, { slide: 2 }); this.tone(1050, 0.3, 'sine', 0.08, { slide: 1.8, delay: 0.05 }); break;
+      case 'shadowCharge': this.noise(0.3, 0.3, 300, 3000, 1.2, 'bandpass'); this.tone(140, 0.3, 'sawtooth', 0.08, { slide: 2.5, attack: 0.2 }); break;
+      case 'flurryStart': this.noise(0.25, 0.4, 600, 5000, 1, 'bandpass'); this.tone(200, 0.25, 'sawtooth', 0.12, { slide: 2 }); break;
+      case 'flurryHit': this.noise(0.06, 0.45, 4200, 900, 1.5, 'bandpass'); this.tone(1300 + Math.random() * 500, 0.06, 'square', 0.08); break;
+      case 'bowShot': this.tone(180, 0.09, 'triangle', 0.3, { slide: 0.4 }); this.noise(0.12, 0.25, 2500, 5000, 1, 'bandpass'); this.tone(1400, 0.1, 'sine', 0.06, { slide: 0.5 }); break;
+      case 'bowHeavy': this.tone(120, 0.18, 'triangle', 0.5, { slide: 0.35 }); this.noise(0.25, 0.4, 1800, 6000, 0.8, 'bandpass'); this.tone(900, 0.2, 'sawtooth', 0.07, { slide: 0.4 }); break;
+      case 'bowSnare': this.tone(150, 0.12, 'triangle', 0.35, { slide: 0.4 }); this.noise(0.18, 0.28, 2000, 7000, 1, 'bandpass'); this.tone(1800, 0.2, 'sine', 0.08, { slide: 0.6, delay: 0.04 }); break;
+      case 'bowDraw': this.noise(0.4, 0.14, 400, 1400, 3, 'bandpass'); this.tone(110, 0.45, 'triangle', 0.08, { slide: 1.6, attack: 0.3 }); break;
+      case 'arrowStick': this.tone(260, 0.05, 'square', 0.12, { slide: 0.6 }); this.noise(0.05, 0.2, 1500, 400, 1, 'lowpass'); break;
+      case 'snare': this.tone(1568, 0.25, 'sine', 0.14, { slide: 0.6 }); this.tone(2093, 0.3, 'triangle', 0.1, { slide: 0.5, delay: 0.05 }); this.noise(0.2, 0.3, 5000, 1500, 2, 'highpass'); break;
+      case 'leapHop': this.noise(0.14, 0.22, 800, 2600, 0.8, 'bandpass'); this.tone(320, 0.14, 'sine', 0.12, { slide: 1.8 }); break;
+      case 'leapLand': this.noise(0.08, 0.18, 600, 200, 1, 'lowpass'); this.tone(110, 0.1, 'sine', 0.2, { slide: 0.6 }); break;
+      case 'smokePuff': this.noise(0.5, 0.4, 1800, 300, 0.6, 'lowpass'); this.tone(130, 0.3, 'sine', 0.15, { slide: 0.5 }); this.noise(0.25, 0.25, 4000, 1500, 1, 'highpass', 0.02); break;
+      case 'smokeHit': this.noise(0.14, 0.25, 900, 250, 1, 'lowpass'); break;
+      case 'rainWarn': this.tone(520, 0.9, 'triangle', 0.1, { slide: 1.8, attack: 0.5 }); this.noise(0.9, 0.2, 800, 4000, 1.5, 'bandpass'); break;
+      case 'rainHit': this.noise(0.3, 0.5, 4500, 800, 0.8, 'bandpass'); for (let i = 0; i < 4; i++) this.tone(300 + i * 90, 0.06, 'square', 0.06, { delay: i * 0.04 }); this.tone(80, 0.2, 'sine', 0.3, { slide: 0.5 }); break;
+      case 'axeSwing': this.noise(0.22, 0.4, 500, 2200, 0.7, 'bandpass'); this.tone(130, 0.18, 'sawtooth', 0.09, { slide: 0.5 }); break;
+      case 'axeHeavy': this.noise(0.34, 0.55, 350, 2400, 0.6, 'bandpass'); this.tone(80, 0.3, 'sawtooth', 0.16, { slide: 0.4 }); this.tone(60, 0.25, 'sine', 0.4, { slide: 0.6 }); break;
+      case 'axeCharge': this.noise(0.55, 0.3, 200, 1600, 1.2, 'bandpass'); this.tone(75, 0.55, 'sawtooth', 0.12, { slide: 2.5, attack: 0.4 }); break;
+      case 'warLeap': this.noise(0.3, 0.45, 300, 2000, 0.8, 'bandpass'); this.tone(90, 0.3, 'sawtooth', 0.2, { slide: 2.2 }); break;
+      case 'warLand': this.noise(0.5, 0.8, 1500, 80, 0.6, 'lowpass'); this.tone(52, 0.5, 'sine', 0.95, { slide: 0.5 }); this.tone(130, 0.3, 'square', 0.1, { slide: 0.4 }); break;
+      case 'roarCharge': this.tone(80, 0.3, 'sawtooth', 0.1, { slide: 1.6, attack: 0.2 }); this.noise(0.3, 0.2, 200, 900, 2, 'bandpass'); break;
+      case 'roar': this.tone(95, 0.7, 'sawtooth', 0.4, { slide: 0.55 }); this.tone(142, 0.7, 'square', 0.12, { slide: 0.5 }); this.noise(0.65, 0.5, 700, 150, 1.3, 'bandpass'); this.tone(48, 0.6, 'sine', 0.6, { slide: 0.6 }); break;
+      case 'resist': this.tone(110, 0.4, 'sawtooth', 0.14, { slide: 1.3 }); this.noise(0.25, 0.3, 1800, 500, 2, 'bandpass'); this.tone(70, 0.4, 'sine', 0.35, { slide: 0.7 }); break;
+      case 'frenzyCharge': this.noise(0.4, 0.35, 150, 2500, 1, 'bandpass'); this.tone(65, 0.4, 'sawtooth', 0.18, { slide: 3, attack: 0.3 }); break;
+      case 'frenzy': this.tone(70, 0.8, 'sawtooth', 0.35, { slide: 0.5 }); this.noise(0.7, 0.6, 2500, 100, 0.7, 'lowpass'); [220, 330, 440].forEach((f, i) => this.tone(f, 0.5, 'square', 0.08, { delay: i * 0.05, slide: 0.7 })); break;
+      case 'poisonApply': this.tone(240, 0.18, 'sine', 0.14, { slide: 0.5 }); this.noise(0.12, 0.14, 1200, 400, 2, 'bandpass'); break;
+      case 'cleanse': [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.09, { delay: i * 0.05 })); break;
+      case 'daggerThrow': this.noise(0.14, 0.3, 1500, 4500, 1, 'bandpass'); this.tone(600, 0.12, 'triangle', 0.1, { slide: 1.5 }); break;
+      case 'trapPlace': this.tone(200, 0.08, 'square', 0.14, { slide: 0.5 }); this.tone(140, 0.12, 'square', 0.1, { delay: 0.06, slide: 0.6 }); this.noise(0.1, 0.15, 3000, 1000, 2, 'bandpass', 0.05); break;
+      case 'trapSnap': this.tone(1400, 0.08, 'square', 0.2, { slide: 0.3 }); this.noise(0.18, 0.55, 5000, 600, 1, 'highpass'); this.tone(110, 0.25, 'sine', 0.4, { slide: 0.5 }); this.tone(700, 0.2, 'triangle', 0.1, { slide: 0.4, delay: 0.03 }); break;
+      case 'ambushCharge': this.tone(200, 0.55, 'sine', 0.1, { slide: 3.5, attack: 0.4 }); this.noise(0.55, 0.18, 300, 2800, 1.5, 'bandpass'); break;
+      case 'ambushHit': this.noise(0.25, 0.7, 3500, 300, 1, 'lowpass'); this.tone(100, 0.3, 'sine', 0.7, { slide: 0.3 }); this.tone(1700, 0.1, 'square', 0.14); this.tone(2200, 0.12, 'square', 0.08, { delay: 0.04 }); break;
+      case 'ambushMiss': this.tone(300, 0.2, 'sine', 0.16, { slide: 0.4 }); this.noise(0.18, 0.2, 2000, 300, 1, 'bandpass'); break;
+      case 'trapSet': this.tone(300, 0.2, 'triangle', 0.06, { slide: 1.5, attack: 0.1 }); break;
       default: break;
     }
   }

@@ -70,11 +70,54 @@ export async function registerPack(scene: Phaser.Scene, cls: string, data: PackD
   }
 }
 
-/** Carga todos los paquetes incluidos en el HTML. */
+/** Identificadores de los paquetes incluidos en el HTML. */
+export function bundledIds(): string[] { return typeof __SPRITE_PACKS__ !== 'undefined' && __SPRITE_PACKS__ ? Object.keys(__SPRITE_PACKS__) : []; }
+
+/** Siempre residentes: el menú y el arte de respaldo los usan (los demás se cargan a demanda). */
+export const RESIDENT: readonly string[] = ['warrior', 'mage'];
+/** Máximo de paquetes no residentes cargados a la vez: acota la memoria de texturas (≈16–20 MB cada uno). */
+const MAX_EXTRA = 2;
+
+/** Registra sólo el retrato de un paquete (barato: una imagen pequeña). */
+async function registerPortrait(scene: Phaser.Scene, cls: string, src: string): Promise<void> {
+  const pk = `px_${cls}_portrait`; if (scene.textures.exists(pk)) return;
+  try { scene.textures.addImage(pk, await loadImage(src)); } catch (e) { console.warn('retrato no disponible', cls, e); }
+}
+
+/** Arranque: paquetes residentes completos y retratos de todos. */
 export async function loadBundledPacks(scene: Phaser.Scene): Promise<void> {
   const all = typeof __SPRITE_PACKS__ !== 'undefined' ? __SPRITE_PACKS__ : undefined;
   if (!all) return;
-  for (const [cls, d] of Object.entries(all)) await registerPack(scene, cls, d);
+  for (const [cls, d] of Object.entries(all)) {
+    if (RESIDENT.includes(cls)) await registerPack(scene, cls, d);
+    else if (d.portrait) await registerPortrait(scene, cls, d.portrait);
+  }
+}
+
+/** Orden de uso (el más reciente al final) de los paquetes no residentes cargados. */
+const lru: string[] = [];
+
+/**
+ * Garantiza que los paquetes de `ids` estén cargados (los carga a demanda desde los datos incrustados) y descarta
+ * los no residentes sobrantes, dejando como máximo MAX_EXTRA además de los residentes. Los de `ids` nunca se descartan.
+ * Devuelve false si algún paquete pedido no se pudo cargar (el juego cae al arte procedural).
+ */
+export async function ensurePacks(scene: Phaser.Scene, ids: readonly string[]): Promise<boolean> {
+  const all = typeof __SPRITE_PACKS__ !== 'undefined' ? __SPRITE_PACKS__ : undefined;
+  let ok = true;
+  for (const id of ids) {
+    if (packs.has(id)) { const k = lru.indexOf(id); if (k >= 0) { lru.splice(k, 1); lru.push(id); } continue; }
+    const d = all?.[id];
+    if (!d) continue; // sin datos: arte procedural, no es un error
+    if (await registerPack(scene, id, d)) { if (!RESIDENT.includes(id)) lru.push(id); } else ok = false;
+  }
+  // descarta los menos recientes que no se piden ahora
+  while (lru.length > MAX_EXTRA) {
+    const victim = lru.find(id => !ids.includes(id));
+    if (!victim) break;
+    lru.splice(lru.indexOf(victim), 1); unloadPack(scene, victim);
+  }
+  return ok;
 }
 
 /** Libera las texturas de un paquete (para las pruebas de estabilidad). */

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ARENA } from '../sim/config';
 import { makeRng } from '../sim/geometry';
 import { Ctx, circle, linear, make, radial, rrect } from './canvasUtil';
+import { NEW_ICON_IDS, drawNewIcon } from './icons';
 import { drawArena, drawBanner, drawColumn, drawRays, drawTorch, drawVignette } from './arenaArt';
 
 /**
@@ -49,6 +50,19 @@ function drawIceShard(g: Ctx, w: number, h: number): void {
   g.strokeStyle = 'rgba(40,90,170,0.8)'; g.lineWidth = 1.4; g.stroke();
   g.strokeStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.moveTo(0, -h * 0.4); g.lineTo(0, h * 0.3); g.stroke();
   g.restore();
+}
+function drawArrow(g: Ctx, w: number, h: number): void {
+  // flecha horizontal apuntando a +x: astil, punta metálica y plumas
+  const c = h / 2;
+  g.strokeStyle = '#d8b878'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(6, c); g.lineTo(w - 10, c); g.stroke();
+  g.fillStyle = '#f4f8ff'; g.beginPath(); g.moveTo(w - 1, c); g.lineTo(w - 12, c - 4.5); g.lineTo(w - 9, c); g.lineTo(w - 12, c + 4.5); g.closePath(); g.fill();
+  g.fillStyle = '#e8e0d0'; for (const k of [0, 5]) { g.beginPath(); g.moveTo(3 + k, c); g.lineTo(9 + k, c - 4.5); g.lineTo(11 + k, c - 4.5); g.lineTo(8 + k, c); g.lineTo(11 + k, c + 4.5); g.lineTo(9 + k, c + 4.5); g.closePath(); g.fill(); }
+}
+function drawThrowDagger(g: Ctx, w: number, h: number): void {
+  const c = h / 2;
+  g.fillStyle = '#d6e6d0'; g.beginPath(); g.moveTo(w - 1, c); g.lineTo(11, c - 3.2); g.lineTo(11, c + 3.2); g.closePath(); g.fill();
+  g.strokeStyle = '#3a6a1a'; g.lineWidth = 1; g.stroke();
+  g.fillStyle = '#e9b04c'; g.fillRect(8, c - 5, 3.5, 10); g.fillStyle = '#4a3a22'; g.fillRect(1, c - 2, 7.5, 4);
 }
 function drawPixel(g: Ctx, w: number, h: number): void { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); }
 function drawAim(g: Ctx, w: number, h: number): void {
@@ -104,9 +118,12 @@ export function generateArt(scene: Phaser.Scene): void {
   make(scene, 'ring', 256, 256, drawRing);
   make(scene, 'star', 24, 24, drawStar);
   make(scene, 'ice', 20, 34, drawIceShard);
+  make(scene, 'arrow', 46, 12, drawArrow);
+  make(scene, 'dagger', 30, 12, drawThrowDagger);
   make(scene, 'px', 4, 4, drawPixel);
   make(scene, 'aim', 40, 40, drawAim);
   for (const id of ['cut', 'power', 'charge', 'stun', 'guard', 'fury', 'missile', 'fireball', 'blink', 'nova', 'barrier', 'storm', 'dodge']) {
     make(scene, `icon_${id}`, 56, 56, (g, w) => drawIcon(g, w, id));
   }
+  for (const id of NEW_ICON_IDS) make(scene, `icon_${id}`, 56, 56, (g, w) => { drawNewIcon(g, w, id); });
 }

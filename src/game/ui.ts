@@ -8,8 +8,14 @@ export const GOLD = 0xd9b45a;
 export const CLASS_COL: Record<string, { main: number; dark: number; light: number; css: string }> = {
   warrior: { main: 0xd9482f, dark: 0x4a120c, light: 0xff9a7a, css: '#ff8a6a' },
   mage: { main: 0x4f7dff, dark: 0x101a5a, light: 0xa6c0ff, css: '#9cb8ff' },
+  assassin: { main: 0x9a58e8, dark: 0x24103e, light: 0xd3b0ff, css: '#c9a0ff' },
+  archer: { main: 0x4fb862, dark: 0x0e2a14, light: 0xa8f0b0, css: '#8fe09a' },
+  barbarian: { main: 0xe0762a, dark: 0x3a1606, light: 0xffc08a, css: '#ffa860' },
+  rogue: { main: 0x7acb2a, dark: 0x16280a, light: 0xc4f58a, css: '#b0e870' },
   dummy: { main: 0xb59a5a, dark: 0x2a2418, light: 0xe6d6a0, css: '#e6d6a0' },
 };
+/** Altura aproximada de la cabeza sobre los pies (px del mundo): para barras de vida, marcas y textos flotantes. */
+export const HEAD_Y: Record<string, number> = { warrior: 126, mage: 146, assassin: 110, archer: 114, barbarian: 128, rogue: 108, dummy: 104 };
 /** Polígono hexagonal de punta arriba (para retratos y marcos). */
 export const hexPoints = (cx: number, cy: number, r: number): Phaser.Math.Vector2[] =>
   [0, 1, 2, 3, 4, 5].map(i => new Phaser.Math.Vector2(cx + r * Math.sin((i * Math.PI) / 3), cy - r * Math.cos((i * Math.PI) / 3)));
