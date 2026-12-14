@@ -3,7 +3,7 @@
 Instrucciones permanentes para Claude Code. Estado actual y próximos pasos: `HANDOFF.md`. **Leelo primero en cada conversación nueva.**
 
 ## Qué es
-Videojuego independiente de combate de arena 1 vs 1 (PC y Android a futuro). Hoy: Guerrero vs Mago, local, sin conexión, un único `dist/index.html`. Objetivo a largo plazo: ARENA LEGENDS **y** una base tecnológica reutilizable para futuros juegos móviles independientes (por eso: simulación desacoplada del motor, pipeline de sprites genérico, configuración de balance centralizada).
+Videojuego independiente de combate de arena 1 vs 1 (PC y Android a futuro). Hoy (v0.5): seis luchadores (Guerrero, Mago, Asesino, Arquero, Bárbaro, Pícaro) y tres arenas, local, sin conexión, un único `dist/index.html`. Objetivo a largo plazo: ARENA LEGENDS **y** una base tecnológica reutilizable para futuros juegos móviles independientes (por eso: simulación desacoplada del motor, pipeline de sprites genérico, configuración de balance centralizada).
 
 ## Stack (no cambiar sin autorización explícita)
 - **Phaser 3.90.0 + TypeScript** (2D). three.js sólo es herramienta de generación de sprites; nunca va dentro del juego.
@@ -14,7 +14,7 @@ Videojuego independiente de combate de arena 1 vs 1 (PC y Android a futuro). Hoy
 ```bash
 npm ci                          # instalar (usar el lockfile)
 npm run typecheck               # tsc --noEmit
-npm test                        # 129 pruebas unitarias (≈25 s)
+npm test                        # 173 pruebas unitarias (≈26 s)
 npm run build                   # dist/index.html (minificado) y regenera THIRD_PARTY_LICENSES.txt
 node scripts/build.cjs --dev    # sin minificar; expone window.__ATLAS con ?debug=1 (lo necesita sprites.py)
 npm run check                   # typecheck + test + build
@@ -22,7 +22,7 @@ python3 -I tests/browser/<keyboard|extremes|skin|ranked|touch>.py   # sobre dist
 python3 -I tests/browser/sprites.py                                  # sobre dist/ de --dev
 ```
 Pruebas de navegador: `pip install playwright pillow`; usan `/usr/bin/google-chrome` (en este entorno existe). Siempre con `python3 -I`. Reconstruí `dist/` con el modo correcto antes de cada una.
-**Línea base v0.4 (debe mantenerse): tsc limpio · 129/129 unitarias · keyboard 30 · extremes 24 · skin 11 · ranked 23 · touch 45 · sprites 52.**
+**Línea base v0.5 (debe mantenerse): tsc limpio · 173/173 unitarias · keyboard 30 · extremes 24 · skin 11 · ranked 23 · touch 45 · sprites 52 · roster 46** (roster.py y sprites.py sobre `--dev`; `docs/TEST_RESULTS_v0.5.txt`). Equilibrio: `npx tsx tests/matrix.ts <partidas> <easy|normal|hard> <coliseum|ruins|sanctuary> --write`.
 
 ## Arquitectura (leer sólo lo que haga falta)
 - `src/sim/` — **simulación pura, sin Phaser ni DOM** (determinista, paso fijo 1/60 s): `config.ts` (TODO el balance/reglas/clases/arena), `match.ts` (reglas y combate), `ai.ts` + `nav.ts` (IA con campo de navegación), `runner.ts` (paso fijo), `geometry.ts`. Nada de `import 'phaser'` aquí: las pruebas y las simulaciones de balance dependen de ello.

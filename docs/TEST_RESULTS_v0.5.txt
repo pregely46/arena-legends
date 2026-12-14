@@ -1,0 +1,18 @@
+ARENA LEGENDS v0.5 — Resultados de pruebas (2026-12-14, Claude Code Web, Chrome real con WebGL por software)
+
+npx tsc --noEmit ............................ sin errores
+npm test (node:test vía tsx) ................ 173/173 (129 de v0.4 + clases nuevas 35 + plantel 9)
+Navegador, compilación de producción:
+  keyboard .................................. 30/30
+  extremes .................................. 24/24
+  skin ...................................... 11/11
+  ranked .................................... 23/23
+  touch ..................................... 45/45
+Navegador, compilación --dev (expone window.__ATLAS / __arena):
+  sprites ................................... 52/52
+  roster (seis luchadores, 3 arenas) ........ 46/46
+Equilibrio IA vs IA (36 combinaciones): docs/BALANCE_RESULTS_v0.5_*.txt|json
+  normal-coliseo 60 part./celda; normal-ruinas, normal-santuario, difícil-coliseo, fácil-coliseo 40 part./celda.
+
+NO verificado: FPS/GPU reales, táctil en celular real, audio, balance con humanos, APK (SDK Android no disponible),
+Safari/iOS, ejecución de Blender.

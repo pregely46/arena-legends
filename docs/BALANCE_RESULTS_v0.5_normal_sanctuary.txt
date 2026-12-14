@@ -1,0 +1,59 @@
+MATRIZ DE EQUILIBRIO v0.5 — IA normal, arena sanctuary, 40 partidas por celda (semillas 1..40), 36 combinaciones ordenadas
+A = salida izquierda, B = salida derecha. Celda = % de victorias de la FILA (A) / % de empates. Tiempo de cálculo 70 s.
+
+Fila \ Col    Guerrero      Mago   Asesino   Arquero   Bárbaro    Pícaro
+Guerrero      40%      57%      65%      85%      38%      33%     
+Mago          40%      43%      28%      20%      63%      80%     
+Asesino       35%      63%      43%      98%      20%      10%     
+Arquero       13%      80%       3%      43%      18%      30%     
+Bárbaro       53%/3    43%      75%      73%      43%      18%     
+Pícaro        57%      30%      80%      63%      75%      45%     
+
+Duración media (s) por celda:
+Guerrero            36        46        25        57        30        52
+Mago                44        60        31        75        41        33
+Asesino             25        31        19        42        22        32
+Arquero             52        71        43       114        50        43
+Bárbaro             30        42        22        51        29        51
+Pícaro              50        33        33        46        49       136
+
+RESUMEN POR CLASE (contra las 6, ambas posiciones, incluidos espejos)
+Clase        Victoria  Empate  Dur.(s)  Daño/part  Cobertura(s)  Recorrido(px)  CC sufrido(s)  Veneno  Interr.
+Guerrero         56%      0%      40       1207          1.3           8199            1.9       0    0.32
+Mago             46%      0%      47       1125          2.3           8535            3.2       0    0.00
+Asesino          48%      0%      29       1181          1.1           6377            0.8       0    0.22
+Arquero          34%      0%      63       1041          2.5          13385            1.8       0    0.00
+Bárbaro          54%      0%      37       1187          1.4           7134            1.1       0    0.23
+Pícaro           61%      0%      58       1162          3.9          13038            0.7     670    0.00
+
+Enfrentamientos más desparejos (distintas clases):
+  Asesino vs Arquero: 98% - 3%
+  Arquero vs Asesino: 3% - 98%
+  Asesino vs Pícaro: 10% - 90%
+  Arquero vs Guerrero: 13% - 88%
+  Guerrero vs Arquero: 85% - 15%
+
+ESPEJOS (sesgo de posición: gana la salida izquierda):
+  Guerrero   izq 40%  der 60%  empate 0%  36 s
+  Mago       izq 43%  der 57%  empate 0%  60 s
+  Asesino    izq 43%  der 57%  empate 0%  19 s
+  Arquero    izq 43%  der 57%  empate 0%  114 s
+  Bárbaro    izq 43%  der 57%  empate 0%  29 s
+  Pícaro     izq 45%  der 55%  empate 0%  136 s
+
+USO MEDIO DE HABILIDADES POR PARTIDA (contra las 6 clases, ambos lados)
+Clase         basic     a1     a2     a3     a4    ult  dodge
+Guerrero       37.9    7.2    2.2    3.6    1.7    1.1    2.8
+Mago           48.0    8.7    2.5    2.2    1.7    1.3    4.9
+Asesino        33.2    5.1    2.3    2.5    1.0    1.0    2.4
+Arquero        62.6    8.3    4.3    5.1    1.7    1.7    6.8
+Bárbaro        31.6    4.0    2.3    2.4    1.2    1.1    1.3
+Pícaro         23.0    9.1    4.7    5.5    1.8    1.2    0.6
+
+Aprovechamiento de obstáculos (proyectiles propios detenidos por columnas por partida; segundos con cobertura entre ambos):
+  Guerrero   flechas/hechizos contra columnas 0.00  detenidos por humo rival 0.00  trampas activadas 0.00
+  Mago       flechas/hechizos contra columnas 6.32  detenidos por humo rival 0.90  trampas activadas 0.00
+  Asesino    flechas/hechizos contra columnas 0.00  detenidos por humo rival 0.00  trampas activadas 0.00
+  Arquero    flechas/hechizos contra columnas 10.89  detenidos por humo rival 1.31  trampas activadas 0.00
+  Bárbaro    flechas/hechizos contra columnas 0.00  detenidos por humo rival 0.00  trampas activadas 0.00
+  Pícaro     flechas/hechizos contra columnas 1.21  detenidos por humo rival 0.07  trampas activadas 0.86

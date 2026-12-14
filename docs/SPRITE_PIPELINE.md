@@ -47,7 +47,8 @@ Separados: **animación** (sólo visual), **movimiento real** (simulación), **h
 ## Agregar una clase nueva (Asesino, Arquero, Bárbaro…)
 1. Copiar `specs/warrior.json` a `specs/<clase>.json` y cambiar `model` (`characters/Rogue.glb`, `Rogue_Hooded.glb`, `Ranger.glb`, `Barbarian.glb`), `attach` (armas de `assets-src/kaykit/weapons/`) y la lista `anims` (clips de `animations/`).
 2. `python3 -I tools/sprites/bake_char.py tools/sprites/specs/<clase>.json --scale 0.75` y `--portrait`.
-3. Añadir `SLOT_ANIM.<clase>` en `src/game/atlasSkin.ts` (qué animación usa cada habilidad) y la clase en `src/sim/config.ts`. **No se agregó ninguna clase nueva en v0.4**: sólo está preparada la estructura (la clasificatoria sigue siendo Guerrero y Mago).
+3. Añadir `SLOT_ANIM.<clase>` en `src/game/atlasSkin.ts` (qué animación usa cada habilidad) y la clase en `src/sim/config.ts`. 
+   **v0.5:** así se agregaron Asesino (`Rogue`, tinte violeta), Pícaro (`Rogue_Hooded`, tinte verde), Arquero (`Ranger`) y Bárbaro (`Barbarian`), horneados de a uno con `--scale 0.75 --quality 80`. `bake.html` admite un tinte de rango de matiz por spec para distinguir modelos que comparten base. Además hay que registrar la clase en `src/game/spritePacks.ts` (carga a demanda), íconos (`icons.ts`), estela (`TRAILS`) y sonidos. Ver `docs/ARQUITECTURA_BASE_REUTILIZABLE.md`.
 
 ## Blender (alternativa para la Mac del usuario)
 `tools/sprites/blender_bake.py` hace el mismo render con Blender. **No se probó** (en el entorno de desarrollo no había Blender); es un punto de partida, no un recurso verificado.

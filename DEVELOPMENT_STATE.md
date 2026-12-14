@@ -1,3 +1,5 @@
+> **Nota v0.5:** este archivo es la foto histórica de v0.4. El estado vigente está en `HANDOFF.md`, `CHANGELOG.md` y `docs/V04_VS_V05.md`.
+
 # DEVELOPMENT_STATE — ARENA LEGENDS v0.4
 
 Última actualización: 2026-12-14. Para retomar sin repetir instrucciones.
