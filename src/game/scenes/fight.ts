@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { ArenaId, CLASSES, ClassId, Difficulty, SlotId, useArena } from '../../sim/config';
 import { buildScenery } from '../arenaScene';
+import { startWithPacks } from '../loader';
+import { bundledIds, packFor } from '../spritePacks';
 import { AiController } from '../../sim/ai';
 import { Input, Match, MatchMode, SimEvent, emptyInput } from '../../sim/match';
 import { MatchRunner } from '../../sim/runner';
@@ -61,6 +63,7 @@ export class FightScene extends Phaser.Scene {
 
   init(d: FightData): void {
     this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
+    (this as { runner?: MatchRunner }).runner = undefined; (this as { match?: Match }).match = undefined;
     this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0];
   }
 
@@ -68,6 +71,11 @@ export class FightScene extends Phaser.Scene {
     applyViewport(this);
     const d = this.data0;
     const training = d.mode === 'training';
+    // cualquier camino que llegue aquí sin los atlas cargados (p. ej. un reinicio tras descargarlos) pasa antes por la carga a demanda
+    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id))) {
+      startWithPacks(this, 'fight', this.data0, [d.player, d.rival]);
+      return;
+    }
     this.cameras.main.setBackgroundColor('#000');
     this.input.setDefaultCursor(settings.controlMode === 'mouse' ? 'none' : 'default');
 
@@ -167,9 +175,11 @@ export class FightScene extends Phaser.Scene {
         ? [`Mover: ${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}   ·   Apuntar: ratón   ·   Ataque: clic o ${kl('basic')}`, `Habilidades: ${kl('a1')} ${kl('a2')} ${kl('a3')} ${kl('a4')}   ·   Definitiva: ${kl('ult')}   ·   Esquivar: ${kl('dodge')}`]
         : [`Mover y orientar: ${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}   ·   Ataque básico (mantener): ${kl('basic')}`, `Habilidades: ${kl('a1')} ${kl('a2')} ${kl('a3')} ${kl('a4')}   ·   Definitiva: ${kl('ult')}   ·   Esquivar: ${kl('dodge')}`, `Fijar / liberar objetivo: ${kl('lock')}   ·   Pausa: ESC`];
       const h = text(this, 640, 430, lines.join('\n') + '\nLos tiempos y reutilizaciones están detenidos.', 14, '#d8c9a2', { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0).setDepth(30002);
-      const hint = text(this, 640, 548, '↑ ↓ elegir     ENTER aceptar     ESC continuar', 13, '#a89878').setOrigin(0.5).setDepth(30002);
+      const tips = CLASSES[this.data0.player].tips ?? [];
+      const tipT = tips.length ? text(this, 640, 546, `Consejo (${CLASSES[this.data0.player].name}): ${tips[Math.floor(this.time.now / 1000) % tips.length]}`, 13, '#ffe9a0', { align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5, 0).setDepth(30002) : null;
+      const hint = text(this, 640, 600, '↑ ↓ elegir     ENTER aceptar     ESC continuar', 13, '#a89878').setOrigin(0.5).setDepth(30002);
       this.pauseNav = new Nav(this, [b1, b2, b3].filter((b): b is NonNullable<typeof b> => !!b).map(btnRow), { start: 0 });
-      this.pauseUi = [bg, pn, t, b1, ...(b2 ? [b2] : []), b3, h, hint];
+      this.pauseUi = [bg, pn, t, b1, ...(b2 ? [b2] : []), b3, h, hint, ...(tipT ? [tipT] : [])];
     } else {
       for (const o of this.pauseUi) o.destroy();
       this.pauseUi = []; this.pauseNav?.destroy(); this.pauseNav = null;
@@ -241,6 +251,7 @@ export class FightScene extends Phaser.Scene {
   // ------------------------------------------------------------------ bucle
 
   override update(_t: number, dtMs: number): void {
+    if (!this.runner || !this.match) return; // esperando la carga a demanda de los atlas
     const real = Math.min(0.1, dtMs / 1000);
     const p = this.input.activePointer;
     if (settings.controlMode === 'mouse') this.crosshair.setPosition(p.worldX, p.worldY).setAlpha(this.hud.overUi || p.y > 636 ? 0.25 : 0.95);

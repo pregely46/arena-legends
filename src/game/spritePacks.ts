@@ -96,6 +96,7 @@ export async function loadBundledPacks(scene: Phaser.Scene): Promise<void> {
 
 /** Orden de uso (el más reciente al final) de los paquetes no residentes cargados. */
 const lru: string[] = [];
+const inflight = new Map<string, Promise<boolean>>();
 
 /**
  * Garantiza que los paquetes de `ids` estén cargados (los carga a demanda desde los datos incrustados) y descarta
@@ -109,7 +110,10 @@ export async function ensurePacks(scene: Phaser.Scene, ids: readonly string[]): 
     if (packs.has(id)) { const k = lru.indexOf(id); if (k >= 0) { lru.splice(k, 1); lru.push(id); } continue; }
     const d = all?.[id];
     if (!d) continue; // sin datos: arte procedural, no es un error
-    if (await registerPack(scene, id, d)) { if (!RESIDENT.includes(id)) lru.push(id); } else ok = false;
+    // dos pedidos simultáneos del mismo paquete comparten la misma carga (evita registrar la textura dos veces)
+    let job = inflight.get(id);
+    if (!job) { job = registerPack(scene, id, d).finally(() => inflight.delete(id)); inflight.set(id, job); }
+    if (await job) { if (!RESIDENT.includes(id) && !lru.includes(id)) lru.push(id); } else ok = false;
   }
   // descarta los menos recientes que no se piden ahora
   while (lru.length > MAX_EXTRA) {

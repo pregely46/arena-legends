@@ -57,7 +57,7 @@ export class SelectScene extends Phaser.Scene {
     const sel = (y: number, label: string, getText: () => string, left: () => void, right: () => void): Row => {
       const g = this.add.graphics();
       text(this, 640, y - 22, label, 14, '#d9b45a', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
-      const v = text(this, 640, y + 6, getText(), 24, '#fff6df', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5);
+      const v = text(this, 640, y + 6, getText(), label === 'ARENA' ? 19 : 24, '#fff6df', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5);
       this.valueTexts.push(v);
       const box = this.add.zone(640, y, 330, 70).setInteractive({ useHandCursor: true });
       const arrowL = text(this, 500, y + 6, '◀', 26, '#ffe9a0', { fontStyle: 'bold' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
@@ -72,8 +72,8 @@ export class SelectScene extends Phaser.Scene {
       draw(false);
       return { focus: draw, left, right, enter: right, hover: box };
     };
-    let y = 140;
-    const SP = 74;
+    let y = 134;
+    const SP = 72;
     rows.push(sel(y, 'TU LUCHADOR', () => CLASSES[this.pick[0]].name.toUpperCase(), () => this.step(0, -1), () => this.step(0, 1)));
     if (!training) {
       y += SP; rows.push(sel(y, 'RIVAL', () => CLASSES[this.pick[1]].name.toUpperCase(), () => this.step(1, -1), () => this.step(1, 1)));
@@ -82,7 +82,7 @@ export class SelectScene extends Phaser.Scene {
     y += SP; rows.push(sel(y, 'ARENA', () => ARENAS[this.arena].name.toUpperCase(), () => this.stepArena(-1), () => this.stepArena(1)));
     this.arenaIdx = rows.length - 1;
     this.diffDesc = text(this, 640, y + 42, '', 13, '#f4ead6', { align: 'center', wordWrap: { width: 310 } }).setOrigin(0.5, 0);
-    this.note = text(this, 640, y + 112, '', 13, '#ffe9a0', { align: 'center', wordWrap: { width: 310 }, fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0);
+    this.note = text(this, 640, y + 104, '', 13, '#ffe9a0', { align: 'center', wordWrap: { width: 310 }, fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0);
     const start = (): void => {
       settings.playerClass = this.pick[0]; settings.rivalClass = this.pick[1]; settings.difficulty = this.diff; saveSettings();
       audio.unlock();
