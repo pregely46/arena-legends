@@ -1,0 +1,193 @@
+{
+  "id": "archer",
+  "model": "characters/Ranger.glb",
+  "attach": [
+    {
+      "file": "weapons/bow_withString.gltf",
+      "bone": "handslot.l",
+      "tip": true
+    }
+  ],
+  "animFiles": [
+    "General",
+    "MovementBasic",
+    "MovementAdvanced",
+    "CombatRanged",
+    "Simulation"
+  ],
+  "render": {
+    "cell": 224,
+    "elevation": 22,
+    "pxPerUnit": 56,
+    "anchorY": 0.14,
+    "supersample": 2
+  },
+  "anims": {
+    "idle": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Ranged_Bow_Idle",
+          "t0": 0,
+          "t1": 1.5,
+          "frames": 5
+        }
+      ]
+    },
+    "run": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Running_HoldingBow",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 8
+        }
+      ]
+    },
+    "dodge": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Dodge_Forward",
+          "t0": 0,
+          "t1": 0.4,
+          "frames": 5
+        }
+      ]
+    },
+    "hurt": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Hit_A",
+          "t0": 0,
+          "t1": 0.5,
+          "frames": 4
+        }
+      ]
+    },
+    "stun": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Hit_B",
+          "t0": 0.1,
+          "t1": 0.87,
+          "frames": 5
+        }
+      ]
+    },
+    "death": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Death_A",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 7
+        }
+      ]
+    },
+    "victory": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Cheering",
+          "t0": 0,
+          "t1": 1.6667,
+          "frames": 6
+        }
+      ]
+    },
+    "basic": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Bow_Release",
+          "t0": 0.25,
+          "t1": 1.0,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.35
+    },
+    "pierce": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Bow_Draw",
+          "t0": 0.2,
+          "t1": 1.1,
+          "frames": 5
+        },
+        {
+          "clip": "Ranged_Bow_Release",
+          "t0": 0.3,
+          "t1": 0.9,
+          "frames": 3
+        }
+      ],
+      "hitT": 0.6
+    },
+    "snare": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Bow_Release_Up",
+          "t0": 0.2,
+          "t1": 1.0,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.4
+    },
+    "leap": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Jump_Full_Short",
+          "t0": 0.1,
+          "t1": 0.9,
+          "frames": 7
+        }
+      ]
+    },
+    "smoke": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Throw",
+          "t0": 0.0,
+          "t1": 0.9,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.45
+    },
+    "rain": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Ranged_Bow_Draw_Up",
+          "t0": 0.0,
+          "t1": 1.2,
+          "frames": 6
+        },
+        {
+          "clip": "Ranged_Bow_Release_Up",
+          "t0": 0.3,
+          "t1": 0.9,
+          "frames": 3
+        }
+      ],
+      "hitT": 0.9
+    }
+  },
+  "portrait": {
+    "cell": 192,
+    "pxPerUnit": 100,
+    "headY": 1.62,
+    "dir": 3
+  }
+}

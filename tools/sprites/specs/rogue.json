@@ -1,0 +1,185 @@
+{
+  "id": "rogue",
+  "model": "characters/Rogue.glb",
+  "attach": [
+    {
+      "file": "weapons/dagger.gltf",
+      "bone": "handslot.r",
+      "tip": true
+    },
+    {
+      "file": "weapons/smokebomb.gltf",
+      "bone": "handslot.l"
+    }
+  ],
+  "animFiles": [
+    "General",
+    "MovementBasic",
+    "MovementAdvanced",
+    "CombatMelee",
+    "Simulation"
+  ],
+  "render": {
+    "cell": 224,
+    "elevation": 22,
+    "pxPerUnit": 56,
+    "anchorY": 0.14,
+    "supersample": 2
+  },
+  "anims": {
+    "idle": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Idle_A",
+          "t0": 0,
+          "t1": 1.0667,
+          "frames": 4
+        }
+      ]
+    },
+    "run": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Running_A",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 8
+        }
+      ]
+    },
+    "dodge": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Dodge_Forward",
+          "t0": 0,
+          "t1": 0.4,
+          "frames": 5
+        }
+      ]
+    },
+    "hurt": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Hit_A",
+          "t0": 0,
+          "t1": 0.5,
+          "frames": 4
+        }
+      ]
+    },
+    "stun": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Hit_B",
+          "t0": 0.1,
+          "t1": 0.87,
+          "frames": 5
+        }
+      ]
+    },
+    "death": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Death_A",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 7
+        }
+      ]
+    },
+    "victory": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Cheering",
+          "t0": 0,
+          "t1": 1.6667,
+          "frames": 6
+        }
+      ]
+    },
+    "basic": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_1H_Attack_Slice_Diagonal",
+          "t0": 0.0,
+          "t1": 0.9,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.25
+    },
+    "throw": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Throw",
+          "t0": 0.0,
+          "t1": 0.9,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.45
+    },
+    "retreat": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Dodge_Backward",
+          "t0": 0,
+          "t1": 0.4,
+          "frames": 5
+        }
+      ]
+    },
+    "trap": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "PickUp",
+          "t0": 0.0,
+          "t1": 1.0,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.5
+    },
+    "smoke": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Use_Item",
+          "t0": 0.0,
+          "t1": 1.0,
+          "frames": 5
+        }
+      ],
+      "hitT": 0.5
+    },
+    "ambush": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_1H_Attack_Stab",
+          "t0": 0.2,
+          "t1": 1.0,
+          "frames": 7
+        }
+      ],
+      "hitT": 0.45
+    }
+  },
+  "portrait": {
+    "cell": 192,
+    "pxPerUnit": 100,
+    "headY": 1.62,
+    "dir": 3
+  }
+}

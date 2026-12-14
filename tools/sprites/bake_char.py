@@ -40,7 +40,7 @@ def portrait(spec, a):
     up = P['headY'] * ppu * math.cos(math.radians(spec['render']['elevation']))
     cfg = dict(cell=cell, supersample=2, elevation=spec['render']['elevation'], worldHeight=cell / ppu, anchorY=0.5 - up / cell, light=spec['render'].get('light'))
     b.call('bakeInit', cfg)
-    job = dict(model=b.url(KAY + spec['model']), attach=[dict(file=b.url(KAY + t['file']), bone=t['bone'], tip=False) for t in spec['attach']], animFiles=[b.url(f"{KAY}animations/Rig_Medium_{n}.glb") for n in spec['animFiles']], metalness=spec['render'].get('metalness', 0.15))
+    job = dict(model=b.url(KAY + spec['model']), attach=[dict(file=b.url(KAY + t['file']), bone=t['bone'], tip=False) for t in spec['attach']], animFiles=[b.url(f"{KAY}animations/Rig_Medium_{n}.glb") for n in spec['animFiles']], metalness=spec['render'].get('metalness', 0.15), tint=spec.get('tint'))
     b.call('bakeLoad', job)
     res = b.call('bakeAnim', dict(clip='Idle_A', t0=0.1, t1=0.2, frames=1, loop=False, dirs=8, handBone='handslot.r'))
     im = Image.open(io.BytesIO(base64.b64decode(res[P.get('dir', 3)]['frames'][0]['png']))).convert('RGBA')
@@ -63,7 +63,7 @@ def main():
     cfg = dict(cell=cell, supersample=R.get('supersample', 2), elevation=R['elevation'], worldHeight=cell / ppu, anchorY=R['anchorY'], light=R.get('light'))
     b.call('bakeInit', cfg)
     job = dict(model=b.url(KAY + spec['model']), attach=[dict(file=b.url(KAY + t['file']), bone=t['bone'], tip=t.get('tip', False), rot=t.get('rot'), pos=t.get('pos'), scale=t.get('scale')) for t in spec['attach']],
-               animFiles=[b.url(f"{KAY}animations/Rig_Medium_{n}.glb") for n in spec['animFiles']], metalness=R.get('metalness', 0.15))
+               animFiles=[b.url(f"{KAY}animations/Rig_Medium_{n}.glb") for n in spec['animFiles']], metalness=R.get('metalness', 0.15), tint=spec.get('tint'))
     b.call('bakeLoad', job)
     anchor = (cell / 2, cell * (1 - R['anchorY']))
     raw = {}; man = {'id': spec['id'], 'cell': cell, 'anchor': list(anchor), 'pxPerUnit': ppu, 'elevation': R['elevation'], 'dirs': DIRS, 'anims': {}, 'frames': {}, 'tips': {}, 'source': {'model': spec['model'], 'attach': [t['file'] for t in spec['attach']], 'animations': spec['animFiles']}}
