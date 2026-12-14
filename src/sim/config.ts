@@ -205,6 +205,9 @@ export const WARRIOR: ClassDef = {
   id: 'warrior', name: 'Guerrero', tagline: 'Acero y presión', hp: 1700, speed: 250, radius: RULES.fighterRadius,
   ratings: { movilidad: 3, dano: 4, defensa: 5 },
   style: 'Cuerpo a cuerpo. Cierra la distancia, mantiene la presión y reserva el aturdimiento para cortar hechizos.',
+  role: 'Tanque ofensivo',
+  strengths: ['La mayor vida y defensa: aguanta y castiga de cerca', 'Impacto aturdidor corta hechizos'], weaknesses: ['Lento para cerrar distancia sin Carga', 'Sufre contra rivales que lo golpean de lejos'],
+  tips: ['Cerrá la distancia con Carga, castigá con Golpe poderoso y reservá el Impacto aturdidor para cortar hechizos.', 'Defensa de acero antes de entrar en la zona de una Lluvia o de una Nova.'],
   abilities: {
     basic: { id: 'cut', slot: 'basic', kind: 'melee', name: 'Corte', desc: 'Tajo en arco frontal.', cooldown: 0.65, windup: 0.11, castMove: 0.75, damage: 26, range: 84, arcDeg: 120, recover: 0, fx: 'slash' },
     a1: { id: 'power', slot: 'a1', kind: 'melee', name: 'Golpe poderoso', desc: 'Tajo pesado con preparación breve. 95 de daño.', cooldown: 5, windup: 0.26, castMove: 0.4, damage: 95, range: 98, arcDeg: 100, recover: 0.1, fx: 'heavy' },
@@ -220,6 +223,9 @@ export const MAGE: ClassDef = {
   id: 'mage', name: 'Mago', tagline: 'Arcano y control', hp: 1000, speed: 217, radius: RULES.fighterRadius,
   ratings: { movilidad: 4, dano: 5, defensa: 2 },
   style: 'A distancia. Mantiene la separación, usa las columnas y castiga a quien no esquiva.',
+  role: 'Control a distancia',
+  strengths: ['Proyectiles potentes y control de zona', 'Escape con Teletransportación y Barrera arcana'], weaknesses: ['Poca vida: cae rápido bajo presión cuerpo a cuerpo', 'Sus defensas se agotan con las reutilizaciones largas'],
+  tips: ['Mantené la distancia, usá las columnas como cobertura, inmovilizá con Nova de hielo y escapá con Teletransportación.', 'La Bola de fuego se interrumpe con un aturdimiento: lanzala fuera de su alcance.'],
   abilities: {
     basic: { id: 'missile', slot: 'basic', kind: 'projectile', name: 'Proyectil arcano', desc: 'Pequeño proyectil hacia el objetivo. Lo bloquean las columnas.', cooldown: 0.7, windup: 0.08, castMove: 0.9, damage: 35, speed: 640, radius: 8, life: 1.1, recover: 0, fx: 'arcane' },
     a1: { id: 'fireball', slot: 'a1', kind: 'projectile', name: 'Bola de fuego', desc: 'Prepara 0,7 s y lanza una bola de 120 de daño. Un aturdimiento la interrumpe.', cooldown: 5, windup: 0.7, castMove: 0.4, damage: 120, speed: 470, radius: 15, life: 1.6, recover: 0.1, fx: 'fire' },

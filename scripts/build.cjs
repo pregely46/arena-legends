@@ -36,7 +36,7 @@ esbuild.build({
   const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
   // Avisos de licencia de lo que se distribuye dentro del HTML (Phaser y su dependencia eventemitter3, ambas MIT)
   const lic = (f) => fs.readFileSync(path.join(root, 'node_modules', f), 'utf8').replace(/--/g, '- -').trim();
-  const notices = `ARENA LEGENDS v0.4 - avisos de licencias de terceros incluidos en este archivo\n\n=== Phaser 3.90.0 (https://phaser.io) ===\n${lic('phaser/LICENSE.md')}\n\n=== eventemitter3 5.0.4 (dependencia de Phaser) ===\n${lic('eventemitter3/LICENSE')}\n\nSprites de los personajes (Guerrero y Mago): generados por este proyecto a partir de modelos 3D y animaciones de Kay Lousberg (KayKit Adventurers 2.0 FREE y KayKit Character Animations 1.1), licencia CC0 1.0 (dominio publico; https://kaylousberg.com). No se incluyen modelos 3D en este archivo, solo los sprites renderizados. El resto del arte y el audio se generan por codigo.`;
+  const notices = `ARENA LEGENDS v0.5 - avisos de licencias de terceros incluidos en este archivo\n\n=== Phaser 3.90.0 (https://phaser.io) ===\n${lic('phaser/LICENSE.md')}\n\n=== eventemitter3 5.0.4 (dependencia de Phaser) ===\n${lic('eventemitter3/LICENSE')}\n\nSprites de los seis luchadores (Guerrero, Mago, Asesino, Arquero, Barbaro y Picaro): generados por este proyecto a partir de modelos 3D y animaciones de Kay Lousberg (KayKit Adventurers 2.0 FREE y KayKit Character Animations 1.1; incluye Rogue, Rogue_Hooded, Ranger y Barbarian), licencia CC0 1.0 (dominio publico; https://kaylousberg.com). No se incluyen modelos 3D en este archivo, solo los sprites renderizados. El resto del arte y el audio se generan por codigo.`;
   fs.writeFileSync(path.join(root, 'THIRD_PARTY_LICENSES.txt'), notices.replace(/- -/g, '--') + '\n');
   const html = `<!DOCTYPE html>
 <!--
@@ -47,7 +47,7 @@ ${notices}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>ARENA LEGENDS v0.4</title>
+<title>ARENA LEGENDS v0.5</title>
 <style>
 html,body{margin:0;height:100%;background:#0b0806;overflow:hidden}
 #game{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}

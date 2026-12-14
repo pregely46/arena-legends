@@ -165,12 +165,20 @@ class AudioEngine {
   }
 
   // ---------------------------------------------------------------- música (generada, en bucle)
-  private readonly bpm = 104;
-  private readonly roots = [57, 53, 48, 55]; // Am, F, C, G (en MIDI): progresión épica
+  /** Temas originales por escenario (todo sintetizado): tempo, progresión de acordes (raíces MIDI), timbre de la melodía y percusión. */
+  private static readonly THEMES: Record<string, { bpm: number; roots: number[]; lead: OscillatorType; drums: number; leadVol: number }> = {
+    coliseum: { bpm: 104, roots: [57, 53, 48, 55], lead: 'square', drums: 1, leadVol: 0.035 },       // Am F C G: épico y marcial
+    ruins: { bpm: 94, roots: [50, 46, 41, 48], lead: 'triangle', drums: 0.8, leadVol: 0.07 },         // Dm Bb F C: sombrío y solemne
+    sanctuary: { bpm: 82, roots: [52, 48, 43, 50], lead: 'sine', drums: 0.35, leadVol: 0.09 },        // Em C G D: etéreo, percusión suave
+  };
+  private theme = AudioEngine.THEMES.coliseum;
+  private get bpm(): number { return this.theme.bpm; }
+  private get roots(): number[] { return this.theme.roots; }
   private readonly midi = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
 
-  startMusic(): void {
+  startMusic(theme = 'coliseum'): void {
     if (!this.ctx || this.musicOn) return;
+    this.theme = AudioEngine.THEMES[theme] ?? AudioEngine.THEMES.coliseum;
     this.musicOn = true; this.step = 0; this.nextTime = this.t() + 0.1;
     this.musicTimer = window.setInterval(() => this.scheduleMusic(), 120);
   }
@@ -205,9 +213,10 @@ class AudioEngine {
     const inBar = i % 8;
     const spb = 60 / this.bpm;
     // tambores: timbal grave en 1 y 3 + redoble
-    if (inBar === 0 || inBar === 4) { this.mtone(this.midi(root - 24), t0, 0.5, 'sine', 0.9, 0.004); this.mnoise(t0, 0.18, 0.22, 220, 'lowpass'); }
-    if (inBar === 2 || inBar === 6) this.mnoise(t0, 0.08, 0.09, 1800, 'highpass');
-    if (inBar === 7 && bar % 2 === 1) { this.mnoise(t0, 0.07, 0.12, 1500, 'highpass'); this.mnoise(t0 + spb / 4, 0.07, 0.12, 1500, 'highpass'); }
+    const dk = this.theme.drums;
+    if (inBar === 0 || inBar === 4) { this.mtone(this.midi(root - 24), t0, 0.5, 'sine', 0.9 * dk, 0.004); this.mnoise(t0, 0.18, 0.22 * dk, 220, 'lowpass'); }
+    if (inBar === 2 || inBar === 6) this.mnoise(t0, 0.08, 0.09 * dk, 1800, 'highpass');
+    if (inBar === 7 && bar % 2 === 1) { this.mnoise(t0, 0.07, 0.12 * dk, 1500, 'highpass'); this.mnoise(t0 + spb / 4, 0.07, 0.12 * dk, 1500, 'highpass'); }
     // acorde sostenido de cuerdas (cada 4 tiempos)
     if (inBar === 0) {
       for (const iv of [0, 7, 12, 15]) {
@@ -222,7 +231,7 @@ class AudioEngine {
       [12, -1, 10, -1, 7, -1, 5, -1], [7, 5, 3, -1, 2, -1, 0, -1],
     ][bar % 4];
     const n = phr[inBar];
-    if (n >= 0 && bar >= 2) this.mtone(this.midi(root + 12 + n), t0, spb * 0.9, 'square', 0.035, 0.015);
+    if (n >= 0 && bar >= 2) this.mtone(this.midi(root + 12 + n), t0, spb * 0.9, this.theme.lead, this.theme.leadVol, 0.015);
   }
 }
 

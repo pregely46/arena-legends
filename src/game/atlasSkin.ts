@@ -27,12 +27,8 @@ const TRAILS: Record<string, { anims: string[]; heavy: string[]; light: number; 
 /** Color del brillo propio de cada clase (aura de estados). */
 const CLASS_GLOW: Record<string, number> = { warrior: 0xff6a4a, mage: 0x8f7aff, assassin: 0xb06aff, archer: 0xffd96a, barbarian: 0xff5a2a, rogue: 0x7aff4a };
 
-/** Dirección (0..7: N, NE, E, SE, S, SO, O, NO) más cercana a un ángulo de pantalla (0 = este, +π/2 = sur). */
-export function dirIndex(angle: number): number {
-  return (((Math.round(angle / (Math.PI / 4)) + 2) % 8) + 8) % 8;
-}
-/** Centro angular de una dirección. */
-export function dirAngle(d: number): number { return (d - 2) * (Math.PI / 4); }
+import { dirAngle, dirIndex } from './dirs';
+export { dirAngle, dirIndex };
 const angDiff = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /**

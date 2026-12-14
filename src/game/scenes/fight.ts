@@ -140,7 +140,7 @@ export class FightScene extends Phaser.Scene {
     this.cleanup.push(() => { document.removeEventListener('visibilitychange', onVis); this.game.events.off(Phaser.Core.Events.BLUR); });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.stopMusic(); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); });
 
-    audio.unlock(); audio.applyVolumes(); audio.startMusic();
+    audio.unlock(); audio.applyVolumes(); audio.startMusic(arenaId);
     if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __arena: FightScene }).__arena = this;
   }
 
