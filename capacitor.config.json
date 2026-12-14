@@ -1,0 +1,8 @@
+{
+  "appId": "com.example.arenalegends",
+  "appName": "ARENA LEGENDS",
+  "webDir": "dist-web",
+  "backgroundColor": "#000000",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "server": { "androidScheme": "https" }
+}
