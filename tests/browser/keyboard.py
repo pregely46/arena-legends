@@ -22,7 +22,7 @@ ARGS = ["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-bl
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
-    pg = b.new_page(viewport={"width":1280,"height":720})
+    pg = b.new_context(viewport={"width":1280,"height":720}, locale="es-AR").new_page()
     logs = []
     pg.on("console", lambda m: logs.append(m.type+": "+m.text) if m.type in ("error",) and "GPU stall" not in m.text else None)
     pg.on("pageerror", lambda e: logs.append("PAGEERROR: "+str(e)))
@@ -39,12 +39,16 @@ with sync_playwright() as p:
     check("ESC vuelve al menú", until(pg, SC+"==='menu'"))
     pg.wait_for_timeout(300)
     # ajustes: entrar, bajar, cambiar valor, salir
-    for _ in range(4): kb.press("ArrowDown")
+    for _ in range(5): kb.press("ArrowDown")
+    kb.press("ArrowRight")            # cuadrícula 2×3: la última celda es CONFIGURACIÓN
     kb.press("Enter")
     check("CONFIGURACIÓN navegable", until(pg, SC+"==='settings'"))
     pg.wait_for_timeout(400)
     v0 = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.settings.v1')||'{}').music")
-    kb.press("ArrowDown"); kb.press("ArrowRight"); kb.press("ArrowRight")
+    kb.press("ArrowUp"); kb.press("ArrowRight"); pg.wait_for_timeout(500)   # fila de pestañas → AUDIO (sólo teclado)
+    cat = pg.evaluate("window.__game.scene.getScene('settings').cat")
+    check("las pestañas de ajustes se cambian con el teclado", cat == 'audio', str(cat))
+    kb.press("ArrowDown"); kb.press("ArrowDown"); kb.press("ArrowRight"); kb.press("ArrowRight")   # música
     pg.wait_for_timeout(200)
     v1 = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.settings.v1')||'{}').music")
     check("slider de música cambia con ← →", v1 is not None and (v0 is None or v1 > v0), f"{v0}->{v1}")
@@ -116,7 +120,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(500)
     focus = pg.evaluate("window.__game.scene.getScene('results').children.list.filter(o=>o.type==='Container'&&o.list&&o.list[1]&&o.list[1].text==='REVANCHA').length")
     check("pantalla de resultados con REVANCHA", focus == 1)
-    prof = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.profile.v2')||'null')")
+    prof = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.profile.v3')||'null')")
     check("la partida quedó registrada una vez", prof and prof['played']==1 and prof['wins']==1 and prof['rankedPlayed']==0, json.dumps({k:prof[k] for k in ('played','wins','rankedPlayed')}) if prof else 'sin perfil')
     kb.press("Enter")
     check("ENTER = REVANCHA", until(pg, SC+"==='fight'", 8000))
@@ -125,7 +129,7 @@ with sync_playwright() as p:
     kb.press("Escape"); pg.wait_for_timeout(300)
     kb.press("ArrowDown"); kb.press("ArrowDown"); kb.press("Enter")
     check("pausa → SALIR AL MENÚ", until(pg, SC+"==='menu'", 8000))
-    prof2 = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.profile.v2')||'null')")
+    prof2 = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.profile.v3')||'null')")
     check("abandonar no registra partida", prof2 and prof2['played']==1)
     errs = [l for l in logs if 'accounts.google' not in l]
     check("sin errores de consola", not errs, '; '.join(errs[:3]))

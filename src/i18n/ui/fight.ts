@@ -1,6 +1,7 @@
 import { rows } from './types';
 /** Combate: anuncios, pausa, confirmaciones, textos flotantes y entrenamiento. */
 export const FIGHT = rows({
+  'fx.absorbed': ['Absorbido {n}', 'Absorbed {n}', 'Absorvido {n}', 'Absorbé {n}', 'Assorbito {n}', 'Absorbiert {n}'],
   'fight.go': ['¡A LUCHAR!', 'FIGHT!', 'LUTAR!', 'COMBAT !', 'COMBATTI!', 'KAMPF!'],
   'fight.ko': ['¡K.O.!', 'K.O.!', 'K.O.!', 'K.O. !', 'K.O.!', 'K.O.!'],
   'fight.time': ['¡TIEMPO!', 'TIME!', 'TEMPO!', 'TEMPS !', 'TEMPO!', 'ZEIT!'],

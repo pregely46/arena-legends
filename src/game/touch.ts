@@ -147,7 +147,7 @@ export class TouchControls {
   }
   private updateStick(): void {
     if (!this.joy) return;
-    const v = stickVector(this.joy.x - this.joy.cx, this.joy.y - this.joy.cy, this.layout.joystick.travel);
+    const v = stickVector(this.joy.x - this.joy.cx, this.joy.y - this.joy.cy, this.layout.joystick.travel / settings.joySens, settings.joyDead);
     this.mx = v.mx; this.my = v.my;
   }
   /** Superposición de diagnóstico (sólo si el ajuste está activado). */
@@ -163,7 +163,7 @@ export class TouchControls {
     for (const [id, f] of this.fingers) { g.lineStyle(2, 0x66ff99, 0.9); g.strokeCircle(f.x, f.y, 26); g.lineBetween(f.x - 34, f.y, f.x + 34, f.y); g.lineBetween(f.x, f.y - 34, f.x, f.y + 34); i++; void id; }
     let joyLine = 'joystick: libre';
     if (this.joy) {
-      const dx = this.joy.x - this.joy.cx, dy = this.joy.y - this.joy.cy, v = stickVector(dx, dy, this.layout.joystick.travel);
+      const dx = this.joy.x - this.joy.cx, dy = this.joy.y - this.joy.cy, v = stickVector(dx, dy, this.layout.joystick.travel / settings.joySens, settings.joyDead);
       g.lineStyle(2, 0xffe066, 1); g.strokeCircle(this.joy.cx, this.joy.cy, 6); g.lineBetween(this.joy.cx, this.joy.cy, this.joy.x, this.joy.y);
       const ang = v.mag > 0 ? Math.round(((Math.atan2(v.my, v.mx) * 180) / Math.PI + 360) % 360) : -1;
       const names = ['E', 'SE', 'S', 'SO', 'O', 'NO', 'N', 'NE'];

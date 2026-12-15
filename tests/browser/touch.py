@@ -46,7 +46,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
     logs = []
     def newpage(w, h):
-        ctx = b.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        ctx = b.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True, device_scale_factor=2, locale="es-AR")
         pg = ctx.new_page()
         pg.on("pageerror", lambda e: logs.append(str(e)))
         pg.on("console", lambda m: logs.append(m.text) if m.type == "error" and "GPU stall" not in m.text and "touchcancel event" not in m.text else None)
@@ -131,6 +131,7 @@ with sync_playwright() as p:
     # ================= ajustes con dedos: distribución y tamaño
     ctx, pg = newpage(844, 390); t = Touch(pg, ctx)
     pg.goto(URL + "?profile=t&scene=settings"); until(pg, SC + "==='settings'"); pg.wait_for_timeout(600)
+    pg.evaluate("window.__game.scene.getScene('settings').scene.restart({cat:'controls'})"); pg.wait_for_timeout(700)   # pestaña CONTROLES (lista larga)
     before = pg.evaluate("JSON.stringify(Object.entries(localStorage).filter(([k])=>k.includes('settings')))")
     t.down(0, 600, 500)
     for yy in (470, 420, 360, 300, 260): t.move(0, 600, yy); pg.wait_for_timeout(40)

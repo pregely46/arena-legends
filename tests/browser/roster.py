@@ -28,7 +28,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
     logs = []
     def newpage():
-        pg = b.new_page(viewport={"width":1280,"height":720})
+        pg = b.new_context(viewport={"width":1280,"height":720}, locale="es-AR").new_page()
         pg.on("console", lambda m: logs.append(m.type+": "+m.text) if m.type in ("error", "warning") and "GPU stall" not in m.text and "GL Driver" not in m.text else None)
         pg.on("pageerror", lambda e: logs.append("PAGEERROR: "+str(e)))
         return pg

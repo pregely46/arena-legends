@@ -7,7 +7,7 @@ PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.pat
 ARGS = ["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist","--enable-webgl","--no-sandbox","--autoplay-policy=no-user-gesture-required"]
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
-    pg = b.new_page(viewport={"width":1280,"height":720})
+    pg = b.new_context(viewport={"width":1280,"height":720}, locale="es-AR").new_page()
     pg.goto("file://"+PATH+"?profile=t&scene=fight&p=warrior&r=mage&d=hard&debug=1")
     pg.wait_for_function("()=>window.__arena&&window.__arena.match.state==='fighting'", timeout=60000)
     r = pg.evaluate("""async()=>{

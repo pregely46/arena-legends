@@ -23,7 +23,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
     logs = []
     def page(settings=None, q=''):
-        ctx = b.new_context(viewport={"width": 1280, "height": 720})
+        ctx = b.new_context(viewport={"width": 1280, "height": 720}, locale="es-AR")
         if settings: ctx.add_init_script("localStorage.setItem('arenaLegends.test.au.settings.v1', %s)" % json.dumps(json.dumps(settings)))
         pg = ctx.new_page()
         pg.on("pageerror", lambda e: logs.append('PAGEERROR ' + str(e)[:200]))

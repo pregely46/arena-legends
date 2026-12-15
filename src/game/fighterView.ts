@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { settings } from './settings';
 import { ClassId, SlotId } from '../sim/config';
 import { Fighter, Match } from '../sim/match';
 import { OUT, Painter, TILT, V3, add3, lerp3, mul3, norm3, planeAxes, shade, v3 } from './rig';
@@ -122,9 +123,10 @@ export class FighterView {
     this.g.setDepth(oy + 0.1); gl.setDepth(oy + 0.2); this.shadow.setDepth(70); this.trail.setDepth(oy + 0.3);
 
     // sombra en el suelo
-    const lift = s.rolling ? 0 : 0;
-    this.shadow.fillStyle(0x000000, 0.34 * (1 - this.liedT * 0.3)); this.shadow.fillEllipse(s.x + 2 * k, s.y + 4 * k, 46 * k, 20 * k * (1 + lift));
-    this.shadow.fillStyle(0x000000, 0.22); this.shadow.fillEllipse(s.x + 2 * k, s.y + 4 * k, 30 * k, 13 * k);
+    if (settings.shadows) {
+      this.shadow.fillStyle(0x000000, 0.34 * (1 - this.liedT * 0.3)); this.shadow.fillEllipse(s.x + 2 * k, s.y + 4 * k, 46 * k, 20 * k);
+      this.shadow.fillStyle(0x000000, 0.22); this.shadow.fillEllipse(s.x + 2 * k, s.y + 4 * k, 30 * k, 13 * k);
+    }
 
     // visibilidad en la teletransportación (aparece con un pequeño destello)
     const blinkIn = this.blinkT < 0.22 ? easeOut(this.blinkT / 0.22) : 1;

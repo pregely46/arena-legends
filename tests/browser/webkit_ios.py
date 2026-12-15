@@ -18,7 +18,7 @@ def until(pg,js,t=60000):
     return False
 with sync_playwright() as p:
     b=p.webkit.launch()
-    ctx=b.new_context(**p.devices['iPhone 14 landscape'])
+    ctx=b.new_context(**p.devices['iPhone 14 landscape'], locale='es-AR')
     pg=ctx.new_page(); logs=[]
     pg.on('console',lambda m: logs.append(m.text[:160]) if m.type=='error' else None); pg.on('pageerror',lambda e:logs.append('PAGEERROR '+str(e)[:160]))
     pg.goto(URL+'?profile=wk&debug=1',timeout=120000)

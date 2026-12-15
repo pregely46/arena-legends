@@ -21,7 +21,7 @@ SET = "JSON.parse(localStorage.getItem('arenaLegends.test.t.settings.v1')||'{}')
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
-    ctx = b.new_context(viewport={"width":1280,"height":720})
+    ctx = b.new_context(viewport={"width":1280,"height":720}, locale="es-AR")
     pg = ctx.new_page()
     logs = []
     pg.on("console", lambda m: logs.append(m.type+": "+m.text) if m.type == "error" and "GPU stall" not in m.text else None)
@@ -29,7 +29,12 @@ with sync_playwright() as p:
     pg.goto(URL + "?profile=t&scene=settings"); until(pg, SC+"==='settings'", 40000); pg.wait_for_timeout(500)
     kb = pg.keyboard
     # --- reasignar "Habilidad ofensiva" (a1) a X: filas: general, música, efectos, modo, ↑,↓,←,→, básico, a1
-    for _ in range(3+1+4+1): kb.press("ArrowDown")
+    def a_controles():       # pestañas con teclado: ↑ (a la fila de pestañas) y → ×3 (CONTROLES); luego ↓ al modo
+        kb.press("ArrowUp")
+        for _ in range(3): kb.press("ArrowRight"); pg.wait_for_timeout(450)
+        kb.press("ArrowDown")
+    a_controles()
+    for _ in range(6): kb.press("ArrowDown")
     # fila actual = a1 (índice 3+1+4+1)
     kb.press("Enter"); pg.wait_for_timeout(200)
     check("ENTER entra en modo captura", pg.evaluate("window.__game.scene.getScene('settings').capturing") == 'Habilidad ofensiva')
@@ -55,11 +60,12 @@ with sync_playwright() as p:
     check("el HUD muestra las teclas reales", 'X' in labels and 'S' not in labels, str(labels))
     # --- restaurar teclas desde ajustes
     pg.goto(URL + "?profile=t&scene=settings"); until(pg, SC+"==='settings'", 40000); pg.wait_for_timeout(400)
-    for _ in range(3+1+12): kb.press("ArrowDown")      # fila "Restaurar teclas"
+    a_controles()
+    for _ in range(13): kb.press("ArrowDown")      # fila "Restaurar teclas"
     kb.press("Enter"); pg.wait_for_timeout(300)
     check("restaurar teclas por defecto", pg.evaluate(SET+".keys.a1") == 'KeyS')
     # --- datos dañados
-    pg.evaluate("localStorage.setItem('arenaLegends.test.t.settings.v1','{{{not json'); localStorage.setItem('arenaLegends.test.t.profile.v2','[1,2,3]')")
+    pg.evaluate("localStorage.setItem('arenaLegends.test.t.settings.v1','{{{not json'); localStorage.setItem('arenaLegends.test.t.profile.v3','[1,2,3]')")
     pg.goto(URL+"?profile=t"); ok = until(pg, SC+"==='menu'", 40000)
     check("datos de ajustes/perfil dañados no impiden arrancar", ok)
     pg.evaluate("localStorage.setItem('arenaLegends.test.t.settings.v1', JSON.stringify({keys:{up:'KeyW',down:'KeyW',left:'KeyA',right:'KeyD',basic:'KeyA'}, master:'x', music:5, controlMode:'rare'}))")
@@ -96,7 +102,7 @@ with sync_playwright() as p:
     d1 = pg.evaluate(FIGHT+".match.fighters[0].stats.damageDealt"); kb.up("KeyA")
     check("tras el final los ataques no suman daño", d0 == d1)
     until(pg, SC+"==='results'", 15000)
-    n1 = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.profile.v2')).played")
+    n1 = pg.evaluate("JSON.parse(localStorage.getItem('arenaLegends.test.t.profile.v3')).played")
     check("una sola partida registrada tras el final", n1 == 1, str(n1))
     # --- reinicios repetidos sin fugas
     pg.goto(URL + "?profile=t&scene=fight&p=warrior&r=mage&d=normal&debug=1"); until(pg, FIGHT+".match.state==='fighting'", 40000)

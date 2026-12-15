@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { audio } from '../audio';
 import { Nav, Row } from '../nav';
 import { ACTIONS, Action, DEFAULT_KEYS, RESERVED_KEYS, currentBackup, findConflict, keyLabel, progress, replaceAll, resetProfile, restoreKeys, saveSettings, setPlayerName, settings } from '../settings';
-import { button, fit, menuBackdrop, panel, text, title } from '../ui';
+import { Button, button, fit, menuBackdrop, panel, text, title } from '../ui';
 import { applyViewport } from '../layout';
 import { downloadText, pickTextFile } from '../backupIO';
 import { dialog } from '../widgets';
@@ -22,8 +22,9 @@ interface Item {
 
 export class SettingsScene extends Phaser.Scene {
   private cat: Cat = 'general';
+  private focusTabs = false;
   constructor() { super('settings'); }
-  init(d: { cat?: Cat }): void { this.cat = d?.cat && CATS.includes(d.cat) ? d.cat : 'general'; this.capturing = null; this.capturingAct = null; }
+  init(d: { cat?: Cat; tabs?: boolean }): void { this.focusTabs = !!d?.tabs; this.cat = d?.cat && CATS.includes(d.cat) ? d.cat : 'general'; this.capturing = null; this.capturingAct = null; }
 
   create(): void {
     audio.music('menu');
@@ -33,9 +34,10 @@ export class SettingsScene extends Phaser.Scene {
     title(this, 640, 50, t('set.title'), 46);
     // pestañas de categoría
     const tabW = 188, tx0 = 640 - (CATS.length * tabW) / 2 + tabW / 2;
+    const tabBtns: Button[] = [];
     CATS.forEach((c, i) => {
       const b = button(this, tx0 + i * tabW, 120, t(`set.cat.${c}`), () => { audio.play('click'); this.scene.restart({ cat: c }); }, { w: tabW - 8, h: 38, size: 14, primary: c === this.cat });
-      b.setSelected(c === this.cat);
+      b.setSelected(c === this.cat); tabBtns.push(b);
     });
     panel(this, 640, (VT + VB) / 2, X1 - X0 + 40, VB - VT + 24, 0.82);
 
@@ -154,7 +156,14 @@ export class SettingsScene extends Phaser.Scene {
       if (top < scroll) scroll = Math.max(0, top); else if (bot > scroll + view) scroll = Math.min(total - view, bot - view);
       scroll = Math.max(0, Math.min(Math.max(0, total - view), scroll));
     };
-    const rows: Row[] = selectable.map(idx => {
+    // Fila de pestañas: ← → cambian de categoría (también accesible sin ratón)
+    const ci = CATS.indexOf(this.cat);
+    const tabRow: Row = {
+      focus: v => { tabBtns[ci].setFocused(v); }, enter: () => undefined,
+      left: () => this.scene.restart({ cat: CATS[(ci + CATS.length - 1) % CATS.length], tabs: true }),
+      right: () => this.scene.restart({ cat: CATS[(ci + 1) % CATS.length], tabs: true }),
+    };
+    const itemRows: Row[] = selectable.map(idx => {
       const it = items[idx];
       const zone = this.add.zone((X0 + X1) / 2, it.y + RH / 2, X1 - X0, RH).setInteractive({ useHandCursor: true }); cont.add(zone);
       // Se actúa al SOLTAR y sólo si el dedo no se arrastró (arrastrar desplaza la lista, como en un celular)
@@ -163,7 +172,7 @@ export class SettingsScene extends Phaser.Scene {
         if (!drag || drag.id !== p.id) return;
         const moved = drag.moved, wasSlider = drag.slider; drag = null;
         if (p.y < VT || p.y > VB || this.capturing || moved) return;
-        nav.set(selectable.indexOf(idx), true);
+        nav.set(selectable.indexOf(idx) + 1, true);
         if (wasSlider) { applySlide(wasSlider, p.worldX); redraw(); return; }
         it.enter?.(); redraw();
       });
@@ -173,7 +182,8 @@ export class SettingsScene extends Phaser.Scene {
         hover: zone,
       };
     });
-    const nav = new Nav(this, rows, { back: () => this.leave() });
+    const rows: Row[] = [tabRow, ...itemRows];
+    const nav = new Nav(this, rows, { back: () => this.leave(), start: this.focusTabs ? 0 : 1 });
     const applySlide = (it: Item, px: number): void => { const bx = X1 - 330, bw = 200; it.setFrac?.(Math.min(1, Math.max(0, (px - bx) / bw))); };
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (!drag || !p.isDown || drag.id !== p.id) return;
