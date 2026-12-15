@@ -47,17 +47,28 @@ ${notices}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Arena Legends">
+<meta name="theme-color" content="#0b0806">
 <title>ARENA LEGENDS v0.5</title>
 <style>
-html,body{margin:0;height:100%;background:#0b0806;overflow:hidden}
-#game{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
-canvas{display:block;image-rendering:auto}
+html,body{margin:0;height:100%;background:#0b0806;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#game{width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center}
+canvas{display:block;image-rendering:auto;touch-action:none}
 #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#d9b45a;font:600 22px Georgia,serif;letter-spacing:4px;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="boot">CARGANDO…</div>
+<noscript><p style="color:#d9b45a;font:16px Georgia,serif;text-align:center;padding:24px">Este juego necesita JavaScript. Abrilo desde Safari o Chrome (no desde una vista previa de archivos).</p></noscript>
 <div id="game"></div>
+<script>
+(function(){var msg=function(t){var b=document.getElementById('boot');if(b){b.style.cssText+=';font-size:14px;padding:24px;text-align:center;letter-spacing:1px;flex-direction:column';b.textContent=t;}};
+window.addEventListener('error',function(e){msg('No se pudo iniciar: '+(e&&e.message||'error desconocido'));});
+window.addEventListener('unhandledrejection',function(e){msg('No se pudo iniciar: '+(e&&e.reason&&e.reason.message||e.reason||'error'));});
+setTimeout(function(){if(document.getElementById('boot'))msg('Sigue cargando… Si no avanza, cerrá otras pestañas y recargá la página.');},30000);})();
+</script>
 <script>${js}</script>
 </body>
 </html>`;
