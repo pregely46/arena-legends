@@ -32,6 +32,7 @@ export class SettingsScene extends Phaser.Scene {
     this.input.setDefaultCursor('default');
     menuBackdrop(this, 0.72);
     title(this, 640, 50, t('set.title'), 46);
+    button(this, 100, 40, '◀ ' + t('common.back'), () => this.leave(), { w: 170, h: 38, size: 14 });
     // pestañas de categoría
     const tabW = 188, tx0 = 640 - (CATS.length * tabW) / 2 + tabW / 2;
     const tabBtns: Button[] = [];
