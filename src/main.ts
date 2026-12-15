@@ -3,6 +3,8 @@ import * as SKIN from './game/skin';
 import * as ATLAS from './game/atlasSkin';
 import * as PACKS from './game/spritePacks';
 import Phaser from 'phaser';
+import * as SETTINGS from './game/settings';
+import * as I18N from './i18n';
 import { audio } from './game/audio';
 import { FighterView } from './game/fighterView';
 import { BootScene } from './game/scenes/boot';
@@ -11,7 +13,12 @@ import { MenuScene } from './game/scenes/menu';
 import { ResultsScene } from './game/scenes/results';
 import { SelectScene } from './game/scenes/select';
 import { SettingsScene } from './game/scenes/settings';
-import { StatsScene } from './game/scenes/stats';
+import { AchievementsScene } from './game/scenes/achievements';
+import { CharactersScene } from './game/scenes/characters';
+import { ChallengesScene } from './game/scenes/challenges';
+import { ProfileScene } from './game/scenes/profile';
+import { RankingScene } from './game/scenes/ranking';
+import { TutorialScene } from './game/scenes/tutorial';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -23,7 +30,7 @@ const game = new Phaser.Game({
   render: { antialias: true, roundPixels: false, powerPreference: 'high-performance' },
   input: { mouse: { preventDefaultWheel: true }, touch: true, activePointers: 5 },
   disableContextMenu: true,
-  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, StatsScene],
+  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, CharactersScene, ProfileScene, RankingScene, ChallengesScene, AchievementsScene, TutorialScene],
 });
 (window as unknown as { __game: Phaser.Game }).__game = game;
 if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __audio: unknown }).__audio = audio;
@@ -34,3 +41,6 @@ if (new URLSearchParams(location.search).has('debug')) { (window as unknown as {
 // iOS/Safari sólo habilita el audio dentro de un gesto (touchend/click): se desbloquea con el primer toque en cualquier lugar.
 for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, () => audio.unlock());
 document.addEventListener('visibilitychange', () => audio.onVisibility());
+
+// herramientas de prueba (sólo con ?debug=1): leer y sembrar el perfil, cambiar de idioma
+if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __META: unknown }).__META = { get settings() { return SETTINGS.settings; }, get profile() { return SETTINGS.profile; }, get progress() { return SETTINGS.progress; }, recordMatch: SETTINGS.recordMatch, saveSettings: SETTINGS.saveSettings, saveProgressNow: SETTINGS.saveProgressNow, I18N };

@@ -1,15 +1,15 @@
 import { ARENA_IDS, ArenaId, Difficulty, FIGHTER_IDS } from '../sim/config';
-import { ClassId, KV, MatchInput, Outcome, PendingMatch, Profile, applyResult, clearPending, loadProfile, newProfile, resolvePending, savePending, saveProfile } from './profile';
+import { ClassId, KV, Outcome, PendingMatch, Profile, clearPending, loadProfile, newProfile, resolvePending, savePending, saveProfile } from './profile';
+import { Progress, Report, applyMatch, cleanName, loadProgress, newProgress, saveProgress } from '../meta/progress';
+import { exportBackup } from '../meta/backup';
+import type { MatchSummary } from '../meta/types';
+import { backupBodyOf } from './backupIO';
+import { Lang, detectLang, isLang, setLang } from '../i18n';
 
 /** Preferencias y estadísticas locales (LocalStorage). Nada sale del navegador. */
 /** Acciones que se pueden reasignar. */
 export type Action = 'up' | 'down' | 'left' | 'right' | 'basic' | 'a1' | 'a2' | 'a3' | 'a4' | 'ult' | 'dodge' | 'lock';
 export const ACTIONS: Action[] = ['up', 'down', 'left', 'right', 'basic', 'a1', 'a2', 'a3', 'a4', 'ult', 'dodge', 'lock'];
-export const ACTION_LABEL: Record<Action, string> = {
-  up: 'Mover arriba', down: 'Mover abajo', left: 'Mover a la izquierda', right: 'Mover a la derecha',
-  basic: 'Ataque básico (mantener)', a1: 'Habilidad ofensiva', a2: 'Habilidad de movilidad', a3: 'Habilidad de control',
-  a4: 'Habilidad defensiva', ult: 'Habilidad definitiva', dodge: 'Esquivar', lock: 'Fijar / liberar objetivo',
-};
 export const DEFAULT_KEYS: Record<Action, string> = {
   up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
   basic: 'KeyA', a1: 'KeyS', a2: 'KeyD', a3: 'KeyF', a4: 'KeyQ', ult: 'KeyR', dodge: 'Space', lock: 'Tab',
@@ -21,7 +21,9 @@ export interface Settings {
   master: number; music: number; sfx: number;
   shake: boolean; flashes: boolean; damageNumbers: boolean; hitPause: boolean;
   /** Intensidad de partículas (0.25 a 1) y calidad gráfica. */
-  particles: number; quality: 'high' | 'low';
+  particles: number; quality: 'high' | 'medium' | 'low';
+  /** Sombras bajo los luchadores y brillos aditivos (más trabajo de GPU). */
+  shadows: boolean;
   /** 'keyboard' (predeterminado): sólo teclado. 'mouse': apunta y ataca con el ratón. */
   controlMode: 'keyboard' | 'mouse';
   /** Controles táctiles en pantalla: automático (se muestran en pantallas táctiles), siempre o nunca. */
@@ -31,6 +33,12 @@ export interface Settings {
   touchScale: number; touchOpacity: number;
   /** Diagnóstico táctil (desactivado por defecto): muestra dedos, centro del joystick, vector y botones apretados. */
   touchDebug: boolean;
+  /** Joystick táctil: sensibilidad (0,6–1,6) y zona muerta (0–0,4). */
+  joySens: number; joyDead: number;
+  /** Idioma elegido ('' = todavía no se eligió: se detecta del navegador). */
+  lang: Lang | '';
+  /** Accesibilidad: indicadores de equipo extra (más grandes y con texto), menos efectos intensos y texto grande. */
+  teamBig: boolean; reduceEffects: boolean; textSize: 'normal' | 'large';
   keys: Record<Action, string>;
   difficulty: Difficulty;
   playerClass: ClassId; rivalClass: ClassId; arena: ArenaId;
@@ -47,7 +55,7 @@ const SK = storageKey('arenaLegends.settings.v1');
 
 export const DEFAULT_SETTINGS: Settings = {
   master: 0.9, music: 0.5, sfx: 0.8, shake: true, flashes: true, damageNumbers: true, hitPause: true,
-  particles: 1, quality: 'high', controlMode: 'keyboard', touch: 'auto', touchLayout: 'arc', touchScale: 1, touchOpacity: 0.7, touchDebug: false, keys: { ...DEFAULT_KEYS },
+  particles: 1, quality: 'high', shadows: true, controlMode: 'keyboard', touch: 'auto', touchLayout: 'arc', touchScale: 1, touchOpacity: 0.7, touchDebug: false, joySens: 1, joyDead: 0.12, lang: '', teamBig: false, reduceEffects: false, textSize: 'normal', keys: { ...DEFAULT_KEYS },
   difficulty: 'normal', playerClass: 'warrior', rivalClass: 'mage', arena: 'coliseum',
 };
 function load<T>(key: string, def: T): T {
@@ -66,7 +74,11 @@ export function sanitizeSettings(s: Settings): Settings {
   s.master = num(s.master, d.master); s.music = num(s.music, d.music); s.sfx = num(s.sfx, d.sfx); s.particles = num(s.particles, d.particles, 0.25, 1);
   s.touchDebug = bool(s.touchDebug, d.touchDebug);
   s.shake = bool(s.shake, d.shake); s.flashes = bool(s.flashes, d.flashes); s.damageNumbers = bool(s.damageNumbers, d.damageNumbers); s.hitPause = bool(s.hitPause, d.hitPause);
-  if (s.quality !== 'high' && s.quality !== 'low') s.quality = d.quality;
+  if (s.quality !== 'high' && s.quality !== 'medium' && s.quality !== 'low') s.quality = d.quality;
+  s.shadows = bool(s.shadows, d.shadows); s.teamBig = bool(s.teamBig, d.teamBig); s.reduceEffects = bool(s.reduceEffects, d.reduceEffects);
+  s.joySens = num(s.joySens, d.joySens, 0.6, 1.6); s.joyDead = num(s.joyDead, d.joyDead, 0, 0.4);
+  if (s.textSize !== 'normal' && s.textSize !== 'large') s.textSize = d.textSize;
+  if (s.lang !== '' && !isLang(s.lang)) s.lang = '';
   if (s.controlMode !== 'keyboard' && s.controlMode !== 'mouse') s.controlMode = d.controlMode;
   if (!['auto', 'on', 'off'].includes(s.touch)) s.touch = d.touch;
   if (s.touchLayout !== 'arc' && s.touchLayout !== 'compact') s.touchLayout = d.touchLayout;
@@ -112,14 +124,33 @@ const store: KV | null = (() => {
 /** Perfil local (ranking + estadísticas). */
 export let profile: Profile = loadProfile(store);
 
+/** Progresión (XP, maestría, logros, retos, cosméticos, nombre). */
+export let progress: Progress = loadProgress(store, profile);
+
 export const saveSettings = (): void => save(SK, settings);
 export const restoreKeys = (): void => { settings.keys = { ...DEFAULT_KEYS }; saveSettings(); };
-export const resetProfile = (): void => { profile = newProfile(); saveProfile(store, profile); };
-/** Registra una partida (clasificatoria o amistosa). Nunca dos veces el mismo id. El entrenamiento no se registra. */
-export function recordMatch(m: MatchInput): Outcome {
-  const o = applyResult(profile, m);
-  if (!o.duplicate) saveProfile(store, profile);
-  return o;
+export const saveProgressNow = (): void => { saveProgress(store, progress); };
+/** Borra el perfil y la progresión (los ajustes y el idioma se conservan). Sólo se llama tras una confirmación explícita. */
+export const resetProfile = (): void => {
+  profile = newProfile(); progress = newProgress(); saveProfile(store, profile); saveProgress(store, progress);
+};
+/** Sustituye perfil y progresión (importar copia de seguridad ya validada). */
+export const replaceAll = (p: Profile, g: Progress): void => { profile = p; progress = g; saveProfile(store, profile); saveProgress(store, progress); };
+/** Copia de seguridad actual (perfil + progresión; los ajustes de este dispositivo no viajan) y un nombre de archivo con la fecha. */
+export const currentBackup = (): { name: string; text: string } => {
+  const d = new Date(), p2 = (n: number): string => String(n).padStart(2, '0');
+  return { name: `arena-legends-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}.json`, text: exportBackup(backupBodyOf(profile, progress, {})) };
+};
+/** Cambia el nombre del jugador (se limpia y se guarda). */
+export const setPlayerName = (v: string): void => { progress.name = cleanName(v); saveProgressNow(); };
+/**
+ * Registra una partida (casual o clasificatoria): estadísticas, puntos, XP, maestría, retos, logros y cosméticos, una sola vez
+ * por `id`. El entrenamiento no se registra: no da puntos ni XP.
+ */
+export function recordMatch(m: MatchSummary): Report {
+  const r = applyMatch(profile, progress, m);
+  if (!r.duplicate) { saveProfile(store, profile); saveProgress(store, progress); }
+  return r;
 }
 /** Una clasificatoria empezó a jugarse: si no termina bien, contará como derrota. */
 export const markRankedStarted = (p: PendingMatch): void => savePending(store, p);
@@ -127,3 +158,8 @@ export const clearRankedPending = (): void => clearPending(store);
 /** Resultado de una clasificatoria que quedó sin terminar en la sesión anterior (se muestra una vez en el menú). */
 export let staleRankedNotice: Outcome | null = resolvePending(store, profile);
 export const takeStaleNotice = (): Outcome | null => { const o = staleRankedNotice; staleRankedNotice = null; return o; };
+
+// idioma: el elegido, o el del navegador la primera vez (sin coincidencia → inglés)
+if (settings.lang === '') { settings.lang = detectLang(typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : []); saveSettings(); }
+setLang(settings.lang as Lang);
+export { newProgress };

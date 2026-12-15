@@ -3,7 +3,7 @@
 Instrucciones permanentes para Claude Code. Estado actual y próximos pasos: `HANDOFF.md`. **Leelo primero en cada conversación nueva.**
 
 ## Qué es
-Videojuego independiente de combate de arena 1 vs 1 (PC y Android a futuro). Hoy (v0.5): seis luchadores (Guerrero, Mago, Asesino, Arquero, Bárbaro, Pícaro) y tres arenas, local, sin conexión, un único `dist/index.html`. Objetivo a largo plazo: ARENA LEGENDS **y** una base tecnológica reutilizable para futuros juegos móviles independientes (por eso: simulación desacoplada del motor, pipeline de sprites genérico, configuración de balance centralizada).
+Videojuego independiente de combate de arena 1 vs 1 (PC y Android a futuro). Hoy (v0.6): seis luchadores (Guerrero, Mago, Asesino, Arquero, Bárbaro, Pícaro) y tres arenas, local, sin conexión, un único `dist/index.html`, con perfil/rangos/XP/desafíos/logros locales y 6 idiomas (v0.6). Objetivo a largo plazo: ARENA LEGENDS **y** una base tecnológica reutilizable para futuros juegos móviles independientes (por eso: simulación desacoplada del motor, pipeline de sprites genérico, configuración de balance centralizada).
 
 ## Stack (no cambiar sin autorización explícita)
 - **Phaser 3.90.0 + TypeScript** (2D). three.js sólo es herramienta de generación de sprites; nunca va dentro del juego.
@@ -14,18 +14,19 @@ Videojuego independiente de combate de arena 1 vs 1 (PC y Android a futuro). Hoy
 ```bash
 npm ci                          # instalar (usar el lockfile)
 npm run typecheck               # tsc --noEmit
-npm test                        # 184 pruebas unitarias (≈28 s)
+npm test                        # 221 pruebas unitarias (≈30 s)
 npm run build                   # dist/index.html (minificado) y regenera THIRD_PARTY_LICENSES.txt
 node scripts/build.cjs --dev    # sin minificar; expone window.__ATLAS con ?debug=1 (lo necesita sprites.py)
 npm run check                   # typecheck + test + build
-python3 -I tests/browser/<keyboard|extremes|skin|ranked|touch>.py   # sobre dist/ de producción
+python3 -I tests/browser/<keyboard|extremes|skin|ranked|touch|teams|meta|audio>.py   # sobre dist/ de producción
 python3 -I tests/browser/sprites.py                                  # sobre dist/ de --dev
 ```
 Pruebas de navegador: `pip install playwright pillow`; usan `/usr/bin/google-chrome` (en este entorno existe). Siempre con `python3 -I`. Reconstruí `dist/` con el modo correcto antes de cada una.
-**Línea base v0.5 (debe mantenerse): tsc limpio · 184/184 unitarias · keyboard 30 · extremes 24 · skin 11 · ranked 23 · touch 45 · sprites 52 · roster 46 · audio 20** (roster.py y sprites.py sobre `--dev`; `docs/TEST_RESULTS_v0.5.txt`). Equilibrio: `npx tsx tests/matrix.ts <partidas> <easy|normal|hard> <coliseum|ruins|sanctuary> --write`.
+**Línea base v0.6 (debe mantenerse): tsc limpio · 221/221 unitarias · keyboard 31 · extremes 24 · skin 11 · ranked 23 · touch 61 · teams 46 · meta 36 · audio 20 · sprites 52 · roster 46 · webkit_ios 7** (roster.py y sprites.py sobre `--dev`; `docs/TEST_RESULTS_v0.6.txt`). Las pruebas de navegador fijan `locale='es-AR'` (los textos que buscan están en español). Equilibrio: `npx tsx tests/matrix.ts <partidas> <easy|normal|hard> <coliseum|ruins|sanctuary> --write`.
 
 ## Arquitectura (leer sólo lo que haga falta)
 - `src/sim/` — **simulación pura, sin Phaser ni DOM** (determinista, paso fijo 1/60 s): `config.ts` (TODO el balance/reglas/clases/arena), `match.ts` (reglas y combate), `ai.ts` + `nav.ts` (IA con campo de navegación), `runner.ts` (paso fijo), `geometry.ts`. Nada de `import 'phaser'` aquí: las pruebas y las simulaciones de balance dependen de ello.
+- `src/meta/` — **progresión pura, sin Phaser ni DOM** (rangos, puntos, XP, perfil/progreso con migración, desafíos, logros, cosméticos, copia de seguridad). `src/i18n/` — 6 idiomas: todo texto visible va por `t('clave')` (nunca texto fijo); una clave nueva se agrega en las 6 columnas y `tests/i18n.test.ts` verifica que no falte ninguna. La partida entra al progreso sólo por `recordMatch(MatchSummary)`.
 - `src/game/` — presentación y entrada: `scenes/` (boot, menu, select, fight, results, settings, stats), máscaras visuales (`atlasSkin.ts` por defecto, `fighterView.ts` procedural de respaldo, `skin.ts` hojas legadas), `spritePacks.ts` (carga de atlas), `touch*.ts`/`inputGrace.ts` (entrada), `hud.ts`, `arenaArt.ts`, `vfx.ts`, `audio.ts` (sintetizado), `profile.ts`/`settings.ts` (`localStorage`).
 - `scripts/build.cjs` — empaqueta a un solo HTML e incrusta `assets/sprites/*` en base64 (`__SPRITE_PACKS__`).
 - `tools/sprites/` — pipeline modelo 3D → sprites 8 direcciones → atlas WebP (`docs/SPRITE_PIPELINE.md`). `tools/capture/` — capturas.

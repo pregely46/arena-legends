@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { audio } from './audio';
+import { settings } from './settings';
 
 export const FONT_UI = 'Trebuchet MS, Verdana, sans-serif';
 export const FONT_TITLE = 'Georgia, "Times New Roman", serif';
@@ -20,8 +21,16 @@ export const HEAD_Y: Record<string, number> = { warrior: 126, mage: 146, assassi
 export const hexPoints = (cx: number, cy: number, r: number): Phaser.Math.Vector2[] =>
   [0, 1, 2, 3, 4, 5].map(i => new Phaser.Math.Vector2(cx + r * Math.sin((i * Math.PI) / 3), cy - r * Math.cos((i * Math.PI) / 3)));
 
+/** Factor de tamaño de texto de la interfaz (accesibilidad: texto grande). */
+export const textScale = (): number => (settings.textSize === 'large' ? 1.15 : 1);
 export function text(scene: Phaser.Scene, x: number, y: number, s: string, size = 20, color = '#f4ead6', opts: Phaser.Types.GameObjects.Text.TextStyle = {}): Phaser.GameObjects.Text {
-  return scene.add.text(x, y, s, { fontFamily: FONT_UI, fontSize: `${size}px`, color, resolution: 2, ...opts });
+  return scene.add.text(x, y, s, { fontFamily: FONT_UI, fontSize: `${Math.round(size * textScale() * 10) / 10}px`, color, resolution: 2, ...opts });
+}
+/** Reduce el texto (escala) para que quepa en `maxW` px: las traducciones largas no se salen del botón ni se solapan. */
+export function fit<T extends Phaser.GameObjects.Text>(t: T, maxW: number): T {
+  t.setScale(1);
+  if (t.width > maxW) t.setScale(Math.max(0.55, maxW / t.width));
+  return t;
 }
 export function title(scene: Phaser.Scene, x: number, y: number, s: string, size = 64): Phaser.GameObjects.Text {
   const t = scene.add.text(x, y, s, { fontFamily: FONT_TITLE, fontSize: `${size}px`, fontStyle: 'bold', color: '#f6d98a', stroke: '#3a1a06', strokeThickness: Math.round(size / 9), resolution: 2, shadow: { offsetX: 0, offsetY: 4, color: '#000', blur: 10, fill: true } }).setOrigin(0.5);
@@ -38,6 +47,7 @@ export function button(scene: Phaser.Scene, x: number, y: number, label: string,
   const g = scene.add.graphics();
   const t = text(scene, 0, 0, label, o.size ?? 24, '#f8ecd2', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 3 }).setOrigin(0.5);
   c.add([g, t]);
+  fit(t, w - 26);
   let hover = false, down = false, selected = false, focused = false;
   const draw = (): void => {
     g.clear();
@@ -63,7 +73,7 @@ export function button(scene: Phaser.Scene, x: number, y: number, label: string,
   c.on('pointerup', () => { if (!down) return; down = false; draw(); audio.unlock(); audio.play('click'); onClick(); });
   c.setFocused = (v: boolean): void => { focused = v; draw(); if (v) scene.tweens.add({ targets: c, scale: { from: 1.0, to: 1.04 }, duration: 100 }); else c.setScale(1); };
   c.activate = (): void => { if (o.enabled === false) return; audio.unlock(); audio.play('click'); onClick(); };
-  c.setLabel = (s: string): void => { t.setText(s); };
+  c.setLabel = (s: string): void => { t.setText(s); fit(t, w - 26); };
   c.setSelected = (v: boolean): void => { selected = v; draw(); };
   c.label = t;
   if (o.depth !== undefined) c.setDepth(o.depth);

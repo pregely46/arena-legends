@@ -16,7 +16,7 @@ def until(pg, js, timeout=30000):
 ARGS = ["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist","--enable-webgl","--no-sandbox","--autoplay-policy=no-user-gesture-required"]
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
-    pg = b.new_page(viewport={"width":1280,"height":720})
+    pg = b.new_context(viewport={"width":1280,"height":720}, locale="es-AR").new_page()
     logs = []
     pg.on("pageerror", lambda e: logs.append(str(e)))
     pg.on("console", lambda m: logs.append(m.text) if m.type == "error" and "GPU stall" not in m.text else None)

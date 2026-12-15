@@ -66,7 +66,7 @@ ${notices}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Arena Legends">
 <meta name="theme-color" content="#0b0806">
-<title>ARENA LEGENDS v0.5</title>
+<title>ARENA LEGENDS v0.6</title>
 <style>
 html,body{margin:0;height:100%;background:#0b0806;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #game{width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center}
@@ -75,14 +75,25 @@ canvas{display:block;image-rendering:auto;touch-action:none}
 </style>
 </head>
 <body>
-<div id="boot">CARGANDO…</div>
-<noscript><p style="color:#d9b45a;font:16px Georgia,serif;text-align:center;padding:24px">Este juego necesita JavaScript. Abrilo desde Safari o Chrome (no desde una vista previa de archivos).</p></noscript>
+<div id="boot"></div>
+<noscript><p style="color:#d9b45a;font:16px Georgia,serif;text-align:center;padding:24px">This game needs JavaScript · Este juego necesita JavaScript · Safari / Chrome</p></noscript>
 <div id="game"></div>
 <script>
-(function(){var msg=function(t){var b=document.getElementById('boot');if(b){b.style.cssText+=';font-size:14px;padding:24px;text-align:center;letter-spacing:1px;flex-direction:column';b.textContent=t;}};
-window.addEventListener('error',function(e){msg('No se pudo iniciar: '+(e&&e.message||'error desconocido'));});
-window.addEventListener('unhandledrejection',function(e){msg('No se pudo iniciar: '+(e&&e.reason&&e.reason.message||e.reason||'error'));});
-setTimeout(function(){if(document.getElementById('boot'))msg('Sigue cargando… Si no avanza, cerrá otras pestañas y recargá la página.');},30000);})();
+(function(){
+var T={es:['CARGANDO…','No se pudo iniciar: ','Sigue cargando… Si no avanza, cierra otras pestañas y recarga la página.','Este juego necesita JavaScript.'],
+en:['LOADING…','Could not start: ','Still loading… If it does not move, close other tabs and reload the page.','This game needs JavaScript.'],
+pt:['CARREGANDO…','Não foi possível iniciar: ','Ainda carregando… Se não avançar, feche outras abas e recarregue a página.','Este jogo precisa de JavaScript.'],
+fr:['CHARGEMENT…','Démarrage impossible : ','Chargement en cours… Si rien ne bouge, ferme les autres onglets et recharge la page.','Ce jeu nécessite JavaScript.'],
+it:['CARICAMENTO…','Impossibile avviare: ','Caricamento in corso… Se non avanza, chiudi le altre schede e ricarica la pagina.','Questo gioco richiede JavaScript.'],
+de:['LÄDT…','Start nicht möglich: ','Lädt noch… Wenn nichts passiert, schließe andere Tabs und lade die Seite neu.','Dieses Spiel benötigt JavaScript.']};
+var lang='en';try{var sv=JSON.parse(localStorage.getItem('arenaLegends.settings.v1')||'{}');var c=[sv&&sv.lang].concat(navigator.languages||[navigator.language||'']);
+for(var i=0;i<c.length;i++){var b=String(c[i]||'').toLowerCase().split(/[-_]/)[0];if(T[b]){lang=b;break;}}}catch(e){}
+var L=T[lang];document.documentElement.lang=lang==='pt'?'pt-BR':lang;
+var boot=document.getElementById('boot');if(boot)boot.textContent=L[0];
+var msg=function(t){var b=document.getElementById('boot');if(b){b.style.cssText+=';font-size:14px;padding:24px;text-align:center;letter-spacing:1px;flex-direction:column';b.textContent=t;}};
+window.addEventListener('error',function(e){msg(L[1]+(e&&e.message||'error'));});
+window.addEventListener('unhandledrejection',function(e){msg(L[1]+(e&&e.reason&&e.reason.message||e.reason||'error'));});
+setTimeout(function(){if(document.getElementById('boot'))msg(L[2]);},30000);})();
 </script>
 <script>${js}</script>
 </body>

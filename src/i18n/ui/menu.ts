@@ -1,0 +1,23 @@
+import { rows } from './types';
+export const MENU = rows({
+  'menu.tagline': ['SEIS LUCHADORES  ·  1 CONTRA 1  ·  TRES ARENAS', 'SIX FIGHTERS  ·  1 VS 1  ·  THREE ARENAS', 'SEIS LUTADORES  ·  1 CONTRA 1  ·  TRÊS ARENAS', 'SIX COMBATTANTS  ·  1 CONTRE 1  ·  TROIS ARÈNES', 'SEI COMBATTENTI  ·  1 CONTRO 1  ·  TRE ARENE', 'SECHS KÄMPFER  ·  1 GEGEN 1  ·  DREI ARENEN'],
+  'menu.play': ['JUGAR', 'PLAY', 'JOGAR', 'JOUER', 'GIOCA', 'SPIELEN'],
+  'menu.ranked': ['CLASIFICATORIA', 'RANKED', 'RANQUEADA', 'CLASSÉE', 'CLASSIFICATA', 'GEWERTET'],
+  'menu.training': ['ENTRENAMIENTO', 'TRAINING', 'TREINO', 'ENTRAÎNEMENT', 'ALLENAMENTO', 'TRAINING'],
+  'menu.characters': ['PERSONAJES', 'CHARACTERS', 'PERSONAGENS', 'PERSONNAGES', 'PERSONAGGI', 'FIGUREN'],
+  'menu.profile': ['PERFIL', 'PROFILE', 'PERFIL', 'PROFIL', 'PROFILO', 'PROFIL'],
+  'menu.challenges': ['DESAFÍOS', 'CHALLENGES', 'DESAFIOS', 'DÉFIS', 'SFIDE', 'HERAUSFORD.'],
+  'menu.achievements': ['LOGROS', 'ACHIEVEMENTS', 'CONQUISTAS', 'SUCCÈS', 'TRAGUARDI', 'ERFOLGE'],
+  'menu.ranking': ['CLASIFICACIÓN', 'RANKING', 'CLASSIFICAÇÃO', 'CLASSEMENT', 'CLASSIFICA', 'RANGLISTE'],
+  'menu.settings': ['CONFIGURACIÓN', 'SETTINGS', 'AJUSTES', 'RÉGLAGES', 'IMPOSTAZIONI', 'EINSTELLUNGEN'],
+  'menu.hint': ['↑ ↓ ← → elegir     ENTER aceptar     ESC volver', '↑ ↓ ← → choose     ENTER accept     ESC back', '↑ ↓ ← → escolher     ENTER aceitar     ESC voltar', '↑ ↓ ← → choisir     ENTRÉE valider     ÉCHAP retour', '↑ ↓ ← → scegli     INVIO conferma     ESC indietro', '↑ ↓ ← → wählen     ENTER bestätigen     ESC zurück'],
+  'menu.nextRank': ['Siguiente: {rank} · faltan {n} pts', 'Next: {rank} · {n} pts to go', 'Próximo: {rank} · faltam {n} pts', 'Suivant : {rank} · encore {n} pts', 'Prossimo: {rank} · mancano {n} pt', 'Nächster: {rank} · noch {n} Pkt.'],
+  'menu.maxRank': ['Rango máximo alcanzado', 'Top rank reached', 'Rank máximo alcançado', 'Rang maximal atteint', 'Rango massimo raggiunto', 'Höchster Rang erreicht'],
+  'menu.vsAi': ['Clasificatoria local contra la IA', 'Local ranked play against the AI', 'Ranqueada local contra a IA', 'Classée locale contre l’IA', 'Classificata locale contro l’IA', 'Lokale Wertung gegen die KI'],
+  'menu.challengesToday': ['DESAFÍOS DE HOY', 'TODAY’S CHALLENGES', 'DESAFIOS DE HOJE', 'DÉFIS DU JOUR', 'SFIDE DI OGGI', 'HEUTIGE HERAUSFORDERUNGEN'],
+  'menu.allDone': ['¡Completaste todos los desafíos de hoy!', 'You completed all of today’s challenges!', 'Você concluiu todos os desafios de hoje!', 'Tu as terminé tous les défis du jour !', 'Hai completato tutte le sfide di oggi!', 'Du hast alle heutigen Herausforderungen geschafft!'],
+  'menu.staleRanked': ['Tu clasificatoria anterior quedó sin terminar: contó como derrota ({n} pts)', 'Your previous ranked match was left unfinished: it counted as a loss ({n} pts)', 'Sua ranqueada anterior ficou incompleta: contou como derrota ({n} pts)', 'Ta partie classée précédente n’a pas été terminée : elle compte comme défaite ({n} pts)', 'La tua classificata precedente non è stata terminata: conta come sconfitta ({n} pt)', 'Dein letztes gewertetes Spiel wurde nicht beendet: es zählt als Niederlage ({n} Pkt.)'],
+  'menu.newCosmetics': ['{n} nuevo(s)', '{n} new', '{n} novo(s)', '{n} nouveau(x)', '{n} nuovo/i', '{n} neu'],
+  'profile.defaultName': ['Jugador', 'Player', 'Jogador', 'Joueur', 'Giocatore', 'Spieler'],
+  'menu.pickNameTitle': ['Tu nombre', 'Your name', 'Seu nome', 'Ton nom', 'Il tuo nome', 'Dein Name'],
+});

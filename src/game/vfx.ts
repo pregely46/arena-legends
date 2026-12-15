@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Match } from '../sim/match';
 import { settings } from './settings';
+import { t } from '../i18n';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 const BLEND_ADD = Phaser.BlendModes.ADD;
@@ -69,7 +70,7 @@ export class Vfx {
     const e = { sparks: this.sparks, fire: this.fire, smoke: this.smoke, arcane: this.arcane, ice: this.iceE, dust: this.dust }[kind];
     e.setEmitterAngle(angleDeg === undefined ? { min: 0, max: 360 } : { min: angleDeg - spread / 2, max: angleDeg + spread / 2 });
     if (tint !== undefined) e.setParticleTint(tint as number);
-    const k = settings.particles * (settings.quality === 'low' ? 0.6 : 1);
+    const k = settings.particles * (settings.quality === 'low' ? 0.5 : settings.quality === 'medium' ? 0.8 : 1) * (settings.reduceEffects ? 0.4 : 1);
     e.explode(Math.max(1, Math.round(Math.min(n, 40) * k)), x, y);
   }
 
@@ -96,22 +97,22 @@ export class Vfx {
   }
   damageNumber(x: number, y: number, amount: number, mitigated: number, absorbed: number): void {
     if (!settings.damageNumbers) return;
-    if (amount <= 0 && absorbed > 0) { this.floatText(x, y - 30, `Absorbido ${Math.round(absorbed)}`, '#b8a8ff', 20); return; }
+    if (amount <= 0 && absorbed > 0) { this.floatText(x, y - 30, t('fx.absorbed', { n: Math.round(absorbed) }), '#b8a8ff', 20); return; }
     const a = Math.round(amount);
     if (a <= 0) return;
     const big = a >= 100;
     this.floatText(x, y - 34, String(a), big ? '#ffb43a' : mitigated > 0 ? '#c8d4e6' : '#ffffff', big ? 36 : a >= 60 ? 28 : 23, big ? 62 : 46);
   }
-  shake(intensity: number, ms: number): void { if (settings.shake) this.scene.cameras.main.shake(ms, intensity, true); }
+  shake(intensity: number, ms: number): void { if (settings.shake && !settings.reduceEffects) this.scene.cameras.main.shake(ms, intensity, true); }
   flashScreen(color: number, alpha: number, ms: number): void {
-    if (!settings.flashes) return;
+    if (!settings.flashes || settings.reduceEffects) return;
     this.overlay.setFillStyle(color, 1).setAlpha(Math.min(alpha, 0.28));
     this.scene.tweens.killTweensOf(this.overlay);
     this.scene.tweens.add({ targets: this.overlay, alpha: 0, duration: ms });
   }
   /** Pausa de impacto: sólo ralentiza lo que se ve (animaciones y partículas), nunca la simulación. */
   hitPause(ms: number): void {
-    if (!settings.hitPause) return;
+    if (!settings.hitPause || settings.reduceEffects) return;
     this.hitStop = Math.max(this.hitStop, ms / 1000);
   }
 

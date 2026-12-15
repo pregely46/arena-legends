@@ -1,8 +1,10 @@
+import { settings } from './settings';
 import Phaser from 'phaser';
 import { CLASSES, ClassId, SlotId } from '../sim/config';
 import { ViewState } from './fighterView';
 import type { CharacterSkin } from './skin';
 import { LoadedPack, frameName } from './spritePacks';
+import { teamPipeline } from './teams';
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -73,9 +75,10 @@ export class AtlasSkin implements CharacterSkin {
 
   private get k(): number { return this.scaleK / this.pack.m.scale; }
   setPreviewScale(k: number): void { this.scaleK = k; }
-  setVisible(v: boolean): void { this.vis = v; this.spr.setVisible(v); this.shadow.setVisible(v); this.fx.setVisible(v); }
+  setVisible(v: boolean): void { this.vis = v; this.spr.setVisible(v); this.shadow.setVisible(v && settings.shadows); this.fx.setVisible(v); }
   destroy(): void { this.spr.destroy(); this.shadow.destroy(); this.fx.destroy(); }
   flash(): void { this.flashT = 0.07; }
+  setTeam(hue: number): void { const k = teamPipeline(this.scene.game, this.cls, hue); if (k) this.spr.setPipeline(k); }
   triggerSpin(): void { /* el giro está en la propia animación de la furia */ }
   triggerSwing(heavy: boolean, dur: number): void { this.start(heavy ? 'a1' : 'basic', dur); }
   triggerAction(slot: SlotId, dur: number): void { this.start(slot, dur); }
@@ -164,7 +167,7 @@ export class AtlasSkin implements CharacterSkin {
     if (this.flashT > 0 && !reduceFlash) this.spr.setTintFill(0xffffff); else this.spr.clearTint();
     this.spr.setAlpha((this.blinkT < 0.16 ? 0.25 + this.blinkT * 4 : 1) * (this.cls === 'assassin' && s.guard ? 0.55 : 1));
     this.spr.setPosition(s.x, s.y).setDepth(s.y + 0.1);
-    this.shadow.setPosition(s.x, s.y + 2).setScale(sc * P.m.scale).setDepth(70).setAlpha(s.dead ? 0.25 : 1);
+    this.shadow.setPosition(s.x, s.y + 2).setScale(sc * P.m.scale).setDepth(70).setAlpha(s.dead ? 0.25 : 1).setVisible(this.vis && settings.shadows);
     this.fx.setPosition(0, 0).setDepth(s.y + 0.2);
     this.headS = { x: s.x, y: s.y - 2.55 * P.m.pxPerUnit * P.m.scale * sc };
     this.debug = { anim, frame, dir: this.dir };

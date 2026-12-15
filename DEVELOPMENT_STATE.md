@@ -1,3 +1,25 @@
+# DEVELOPMENT_STATE — ARENA LEGENDS
+
+## v0.6 — Progresión, competitividad e internacionalización (2026-12-15)
+**Estado:** implementada y verificada en el entorno de desarrollo (ver `docs/TEST_RESULTS_v0.6.txt`). Rama `claude/arena-legends-v0.6-progression`, PR hacia `claude/arena-legends-v0.5-expansion` (**sin fusionar**); nada se tocó en `main`. Detalle de diseño: `docs/PROGRESION_V06.md`, `docs/INTERNACIONALIZACION.md`; costo: `docs/V05_VS_V06.md`.
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| F1 | Almacenamiento versionado, migración v1/v2→v3, recuperación, copia de seguridad, `src/meta/` | Hecha y probada (unitarias + `meta.py`) |
+| F2 | Jugador azul / rival rojo (shader selectivo, anillos, marcas, equipos) | Hecha; 6 espejos y 4 cruces con píxeles (`teams.py`) |
+| F3 | 6 idiomas con detección, respaldo, persistencia y pruebas de claves | Hecha; traducciones sin revisión nativa |
+| F4 | Rangos, puntos, XP, niveles, maestría | Hecha; balance de puntos sin probar con humanos |
+| F5 | Desafíos, 38 logros, 48 cosméticos | Hecha |
+| F6 | Menú, perfil, clasificación, historial, personajes, selección, resultados | Hecha (capturas reales) |
+| F7 | Ajustes por categorías con efecto real, tutorial, táctil/móvil | Hecha; sin celular real |
+| F8 | Pruebas, documentación, build, PR, Pages | Ver HANDOFF |
+
+**Qué no cambió:** el combate (clases, arenas, habilidades, IA, animaciones, controles, música, SFX). Sólo se sumaron contadores de estadísticas en `src/sim/match.ts`.
+
+**No verificado:** iPhone/Android reales (sólo Chromium y WebKit de Linux automatizados), GPU/FPS, audio a oído, jugadores humanos, balance de puntos, calidad de las traducciones.
+
+---
+
 > **Nota v0.5:** este archivo es la foto histórica de v0.4. El estado vigente está en `HANDOFF.md`, `CHANGELOG.md` y `docs/V04_VS_V05.md`.
 
 # DEVELOPMENT_STATE — ARENA LEGENDS v0.4

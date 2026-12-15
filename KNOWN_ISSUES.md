@@ -1,4 +1,16 @@
-# KNOWN_ISSUES — ARENA LEGENDS v0.5
+# KNOWN_ISSUES — ARENA LEGENDS v0.6
+
+## Progresión, clasificación e idiomas (v0.6)
+- **Todo es local:** el progreso vive sólo en el navegador de este dispositivo; se pierde al borrar datos del navegador, cambiar de dispositivo/navegador o jugar en modo privado. **No hay sincronización ni cuentas**; la copia de seguridad (Ajustes → Datos) es manual.
+- **La clasificación es contra la IA, en este dispositivo.** No hay jugadores reales ni ranking mundial, y los puntos son editables por quien manipule el almacenamiento local (aceptable: nada de esto da ventajas a nadie más).
+- **Desafíos diarios/semanales usan el reloj del dispositivo:** adelantarlo puede adelantar la renovación (atrasarlo no da retos nuevos). Sin servidor que lo verifique.
+- **Equilibrio de puntos sin probar con humanos:** la dificultad de llegar a Leyenda (≈350 partidas con 60 % de victorias) es un cálculo, no una medición. Los valores están en `src/meta/ranks.ts`/`xp.ts`.
+- **Traducciones no revisadas por nativos** (en, pt, fr, it, de): pueden sonar poco naturales. Los textos largos (alemán/francés) se reducen automáticamente (`fit`) y se revisaron en capturas de escritorio y de un teléfono en horizontal, pero **no en dispositivos reales**.
+- **Texto pequeño en teléfonos:** el juego se dibuja en 1280×720 y se escala; en un teléfono horizontal de ≈844 px los textos más chicos (explicaciones de rangos, notas de pie) quedan alrededor de 6–8 px CSS. Los botones y el combate sí son cómodos; para el resto existe Ajustes → Accesibilidad → Texto grande (×1,15). Pendiente: rediseño de tipografías mínimas para móvil.
+- Los efectos «calidad media/baja» y «efectos reducidos» reducen partículas, sacudida, destellos y pausa de impacto; **su efecto en FPS no se midió en un celular real** (sólo se midió el coste de CPU en Chrome sin GPU).
+- La recoloración de equipo requiere WebGL; sin él se conservan anillos y marcas (también legibles).
+- El avatar y los cosméticos usan íconos dibujados por código/glifos; no son arte final.
+
 
 ## Audio (v0.5.2)
 - **Nadie escuchó el resultado.** Elección de muestras por nombre/duración; balance de volúmenes entre música, muestras y síntesis, y el *ducking*, sin evaluar a oído. Ajustes en `src/game/audioPlan.ts` (`gain`, `synth`, `duck`) y `AudioEngine`.

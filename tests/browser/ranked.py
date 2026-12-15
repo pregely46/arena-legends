@@ -17,17 +17,21 @@ def until(pg, js, timeout=40000):
     return False
 SC = "(()=>{const s=window.__game.scene.getScenes(true);return s.length?s[0].scene.key:null})()"
 FIGHTING = "(()=>{const f=window.__game.scene.getScene('fight');return !!(f&&f.match&&f.match.state==='fighting'&&f.scene.isActive())})()"
-PK = "arenaLegends.test.t.profile.v2"; NK = "arenaLegends.test.t.pending.v1"
+PK = "arenaLegends.test.t.profile.v3"; NK = "arenaLegends.test.t.pending.v1"
+sin_partidas = lambda p: p is None or p.get('played',0)==0
 prof = lambda pg: pg.evaluate(f"JSON.parse(localStorage.getItem('{PK}')||'null')")
 pend = lambda pg: pg.evaluate(f"localStorage.getItem('{NK}')")
 ARGS = ["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist","--enable-webgl","--no-sandbox","--autoplay-policy=no-user-gesture-required"]
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
-    ctx = b.new_context(viewport={"width":1280,"height":720})
+    ctx = b.new_context(viewport={"width":1280,"height":720}, locale="es-AR")
     pg = ctx.new_page(); logs = []
     pg.on("pageerror", lambda e: logs.append(str(e)))
     pg.on("console", lambda m: logs.append(m.text) if m.type == "error" and "GPU stall" not in m.text else None)
     kb = pg.keyboard
+    # ---------- perfil sembrado con 300 puntos (en 0 no se puede bajar: nunca hay puntos negativos)
+    pg.goto(URL+"?profile=t"); until(pg, SC+"==='menu'")
+    pg.evaluate(f"localStorage.setItem('{PK}', JSON.stringify({{v:3,points:300,bestPoints:300}}))")
     # ---------- clasificatoria: pausa sin reiniciar, abandono con confirmación
     pg.goto(URL+"?profile=t&scene=fight&p=warrior&r=mage&d=normal&ranked=1&debug=1")
     check("la clasificatoria empieza", until(pg, FIGHTING))
@@ -38,26 +42,26 @@ with sync_playwright() as p:
     check("en clasificatoria NO hay botón REINICIAR", not any('REINICIAR' in t for t in labels), str(labels))
     check("hay botón ABANDONAR (DERROTA)", any('ABANDONAR' in t for t in labels), str(labels))
     kb.press("ArrowDown"); kb.press("Enter"); pg.wait_for_timeout(400)
-    check("ENTER en ABANDONAR pide confirmación (aún no se registra)", pg.evaluate("window.__arena.confirming") and prof(pg) is None, str(prof(pg) and prof(pg)['played']))
+    check("ENTER en ABANDONAR pide confirmación (aún no se registra)", pg.evaluate("window.__arena.confirming") and sin_partidas(prof(pg)), str(prof(pg)))
     kb.press("Escape"); pg.wait_for_timeout(400)
-    check("ESC en la confirmación vuelve a la pausa sin abandonar", pg.evaluate("window.__arena.paused && !window.__arena.confirming") and prof(pg) is None)
+    check("ESC en la confirmación vuelve a la pausa sin abandonar", pg.evaluate("window.__arena.paused && !window.__arena.confirming") and sin_partidas(prof(pg)))
     kb.press("ArrowDown"); kb.press("Enter"); pg.wait_for_timeout(300)
     check("de nuevo la confirmación", pg.evaluate("window.__arena.confirming"))
     kb.press("ArrowRight"); kb.press("Enter")
     check("abandonar lleva a resultados", until(pg, SC+"==='results'"))
     pf = prof(pg)
-    check("se registró UNA derrota clasificatoria", pf and pf['rankedLosses']==1 and pf['played']==1 and pf['rating']<1000, str(pf and (pf['rating'], pf['played'])))
+    check("se registró UNA derrota clasificatoria", pf and pf['rankedLosses']==1 and pf['played']==1 and pf['points']<300, str(pf and (pf['points'], pf['played'])))
     check("el historial marca el abandono", pf and pf['history'][0].get('abandoned') is True)
     check("el pendiente se borró", not pend(pg), str(pend(pg)))
     # ---------- cerrar/recargar la página en plena clasificatoria
-    rating1 = pf['rating']
+    rating1 = pf['points']
     pg.goto(URL+"?profile=t&scene=fight&p=mage&r=warrior&d=easy&ranked=1&debug=1")
     until(pg, FIGHTING); pg.wait_for_timeout(300)
     check("segunda clasificatoria pendiente", bool(pend(pg)))
     pg.goto(URL+"?profile=t")            # recarga: equivale a cerrar y reabrir
     until(pg, SC+"==='menu'"); pg.wait_for_timeout(600)
     pf = prof(pg)
-    check("al reabrir, la partida interrumpida contó como derrota", pf and pf['rankedLosses']==2 and pf['rating']<rating1, str(pf and (pf['rating'], pf['rankedLosses'])))
+    check("al reabrir, la partida interrumpida contó como derrota", pf and pf['rankedLosses']==2 and pf['points']<rating1, str(pf and (pf['points'], pf['rankedLosses'])))
     check("el pendiente ya no existe", not pend(pg))
     check("el menú muestra el aviso", pg.evaluate("window.__game.scene.getScene('menu').children.list.some(o=>o.text&&o.text.includes('quedó sin terminar'))"))
     pg.goto(URL+"?profile=t"); until(pg, SC+"==='menu'"); pg.wait_for_timeout(300)

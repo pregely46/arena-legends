@@ -1,5 +1,8 @@
+import { teamOf } from './teams';
 import Phaser from 'phaser';
 import { CLASSES, ClassId, SlotId } from '../sim/config';
+import { t } from '../i18n';
+import { abilityDesc, abilityName, className } from '../i18n/game';
 import { Fighter, Match } from '../sim/match';
 import { Action, keyLabel, settings } from './settings';
 import { CLASS_COL, GOLD, HEAD_Y, text } from './ui';
@@ -37,7 +40,9 @@ export class Hud {
   hidden = false;
   private objs: Phaser.GameObjects.GameObject[] = [];
 
+  private rivalId: ClassId;
   constructor(private scene: Phaser.Scene, private player: ClassId, rival: ClassId, private training: boolean, private onPress: (s: SlotId) => void) {
+    this.rivalId = rival;
     const D = 10000;
     this.g = scene.add.graphics().setDepth(D);
     this.small = scene.add.graphics().setDepth(D - 100);
@@ -47,7 +52,7 @@ export class Hud {
       const px = left ? 60 : 1220;
       if (ids[i] !== 'dummy') this.objs.push(scene.add.image(px, 58, `port_${ids[i]}`).setDepth(D + 2).setScale(0.82));
       else this.objs.push(scene.add.image(px, 58, 'port_dummy').setDepth(D + 2).setScale(0.82));
-      const name = text(scene, left ? 112 : 1168, 22, CLASSES[ids[i]].name.toUpperCase() + (i === 0 ? '  ·  TÚ' : training ? '' : '  ·  RIVAL'), 17, (CLASS_COL[ids[i]] ?? CLASS_COL.dummy).css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(left ? 0 : 1, 0).setDepth(D + 2);
+      const name = text(scene, left ? 112 : 1168, 22, className(ids[i]).toUpperCase() + (i === 0 ? `  ·  ${t('hud.you')}` : training ? '' : `  ·  ${t('hud.rival')}`), 17, (CLASS_COL[ids[i]] ?? CLASS_COL.dummy).css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(left ? 0 : 1, 0).setDepth(D + 2);
       const hp = text(scene, left ? 112 + BAR_W / 2 : 1168 - BAR_W / 2, 58, '', 16, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D + 3);
       this.names.push(name); this.hpTexts.push(hp);
       this.objs.push(name, hp);
@@ -59,7 +64,7 @@ export class Hud {
     }
     for (let i = 0; i < 2; i++) { const ct = text(scene, 0, 0, '', 13, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(D - 80); this.castTxt.push(ct); this.objs.push(ct); }
     this.timer = text(scene, 640, 24, '3:00', 40, '#fff0c8', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5, 0).setDepth(D + 2);
-    this.roundTxt = text(scene, 640, 76, training ? 'ENTRENAMIENTO' : 'RONDA 1 · COMBATE ÚNICO', 14, '#d9b45a', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(D + 2);
+    this.roundTxt = text(scene, 640, 76, training ? t('mode.training') : t('fight.round'), 14, '#d9b45a', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(D + 2);
     this.objs.push(this.timer, this.roundTxt);
 
     // barra de habilidades
@@ -78,7 +83,7 @@ export class Hud {
       const icon = scene.add.image(x, y, `icon_${ab ? ab.id : 'dodge'}`).setDepth(D + 1).setDisplaySize(SLOT - 6, SLOT - 6);
       const cd = scene.add.graphics().setDepth(D + 2);
       const num = text(scene, x, y, '', 24, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(D + 3);
-      const label = slot === 'basic' ? (settings.controlMode === 'mouse' ? 'CLIC' : keyLabel(settings.keys.basic)) : keyLabel(settings.keys[slot as Action]);
+      const label = slot === 'basic' ? (settings.controlMode === 'mouse' ? t('hud.click') : keyLabel(settings.keys.basic)) : keyLabel(settings.keys[slot as Action]);
       const key = text(scene, x - SLOT / 2 + 5, y + SLOT / 2 - 2, label, label.length > 2 ? 10 : 15, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0, 1).setDepth(D + 3);
       const glow = scene.add.image(x, y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(D + 4).setAlpha(0).setScale(0.9);
       const hit = scene.add.zone(x, y, SLOT, SLOT).setInteractive({ useHandCursor: true }).setDepth(D + 5);
@@ -104,9 +109,9 @@ export class Hud {
 
   private showTip(slot: SlotId, x: number): void {
     const ab = CLASSES[this.player].abilities[slot]!;
-    this.tipName.setText(ab.name);
-    this.tipMeta.setText(`${slot === 'basic' ? (settings.controlMode === 'mouse' ? 'Clic izq.' : keyLabel(settings.keys.basic)) : keyLabel(settings.keys[slot as Action])}  ·  Reutilización ${ab.cooldown >= 1 ? ab.cooldown + ' s' : ab.cooldown.toFixed(2) + ' s'}`);
-    this.tipDesc.setText(ab.desc);
+    this.tipName.setText(abilityName(this.player as never, slot));
+    this.tipMeta.setText(`${slot === 'basic' ? (settings.controlMode === 'mouse' ? t('hud.clickLeft') : keyLabel(settings.keys.basic)) : keyLabel(settings.keys[slot as Action])}  ·  ${t('hud.cooldown', { s: ab.cooldown >= 1 ? String(ab.cooldown) : ab.cooldown.toFixed(2) })}`);
+    this.tipDesc.setText(abilityDesc(this.player as never, slot));
     const w = 358, h = 28 + 22 + this.tipDesc.height + 18;
     this.tipName.setPosition(14, 10); this.tipMeta.setPosition(14, 34); this.tipDesc.setPosition(14, 58);
     this.tipBg.clear().fillStyle(0x120a06, 0.95).fillRoundedRect(0, 0, w, h, 10).lineStyle(2, GOLD, 1).strokeRoundedRect(0, 0, w, h, 10);
@@ -175,7 +180,7 @@ export class Hud {
     g.lineStyle(1, 0x000000, 0.4);
     for (let k = 1; k < 5; k++) { const tx = x + (BAR_W * k) / 5; g.lineBetween(tx + (left ? SK * 0.5 : -SK * 0.5), y, tx - (left ? SK * 0.0 : 0), y + BAR_H); }
     g.lineStyle(2.5, GOLD, 1); g.strokePoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true, true);
-    g.lineStyle(2, col.main, 1); g.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
+    g.lineStyle(4, teamOf(i).color, 1); g.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
     if (f.cls.rage) {
       // furia: barra fina bajo la de vida; se llena al hacer y recibir daño (el Frenesí la deja llena)
       const rf = Math.max(0, Math.min(1, f.rage / 100)), ry = y + BAR_H + 9, rw = BAR_W * 0.5, rx = left ? x : x + BAR_W - rw;
@@ -261,8 +266,8 @@ export class Hud {
         g.fillStyle(0x000000, 0.75); g.fillRoundedRect(cxl - 2, cy - 2, cw + 4, ch + 4, 4);
         g.fillStyle(cast ? (i === 0 ? 0xffd25a : 0xff7a4a) : 0xff3a2a, 1); g.fillRect(cxl, cy, cw * frac, ch);
         g.lineStyle(1.5, 0xffffff, 0.9); g.strokeRect(cxl, cy, cw, ch);
-        if (cast) { this.lastCast[i] = cast.def.name; ct.setText(`${cast.def.name} ${Math.max(0, cast.total - cast.t).toFixed(1)}s`).setColor('#ffffff'); }
-        else ct.setText('¡INTERRUMPIDO!').setColor('#ff9a8a');
+        if (cast) { const nm = abilityName((i === 0 ? this.player : this.rivalId) as never, cast.def.slot); this.lastCast[i] = nm; ct.setText(`${nm} ${Math.max(0, cast.total - cast.t).toFixed(1)}s`).setColor('#ffffff'); }
+        else ct.setText(t('fx.interrupt')).setColor('#ff9a8a');
         ct.setPosition(x, cy - 3).setVisible(true);
       } else ct.setVisible(false);
       // iconos de estado

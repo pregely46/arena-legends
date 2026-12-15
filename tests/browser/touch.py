@@ -46,7 +46,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=ARGS)
     logs = []
     def newpage(w, h):
-        ctx = b.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        ctx = b.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True, device_scale_factor=2, locale="es-AR")
         pg = ctx.new_page()
         pg.on("pageerror", lambda e: logs.append(str(e)))
         pg.on("console", lambda m: logs.append(m.text) if m.type == "error" and "GPU stall" not in m.text and "touchcancel event" not in m.text else None)
@@ -131,6 +131,7 @@ with sync_playwright() as p:
     # ================= ajustes con dedos: distribución y tamaño
     ctx, pg = newpage(844, 390); t = Touch(pg, ctx)
     pg.goto(URL + "?profile=t&scene=settings"); until(pg, SC + "==='settings'"); pg.wait_for_timeout(600)
+    pg.evaluate("window.__game.scene.getScene('settings').scene.restart({cat:'controls'})"); pg.wait_for_timeout(700)   # pestaña CONTROLES (lista larga)
     before = pg.evaluate("JSON.stringify(Object.entries(localStorage).filter(([k])=>k.includes('settings')))")
     t.down(0, 600, 500)
     for yy in (470, 420, 360, 300, 260): t.move(0, 600, yy); pg.wait_for_timeout(40)
@@ -177,6 +178,28 @@ with sync_playwright() as p:
     t.up(1); t.up(0)
     ctx.close()
     # ================= distintas pantallas: controles dentro de la pantalla y sin superponerse
+    # ================= pantallas nuevas (v0.6) sólo con toques: ida y vuelta
+    ctx, pg = newpage(844, 390); t = Touch(pg, ctx)
+    pg.goto(URL + "?profile=t&debug=1"); until(pg, SC + "==='menu'"); pg.wait_for_timeout(600)
+    def tapbtn2(scene, find):
+        pos = pg.evaluate(f"(()=>{{const s=window.__game.scene.getScene('{scene}');const o=s.children.list.find(o=>o.type==='Container'&&o.label&&o.label.text&&o.label.text.includes('{find}'));if(!o)return null;const m=s.cameras.main;return [o.x-m.scrollX,o.y-m.scrollY]}})()")
+        if pos: t.tap(pos[0], pos[1])
+        return bool(pos)
+    for label, scene in [('PERSONAJES', 'characters'), ('PERFIL', 'profile'), ('DESAFÍOS', 'challenges'), ('LOGROS', 'achievements'), ('CLASIFICACIÓN', 'ranking'), ('CONFIGURACIÓN', 'settings')]:
+        ok = tapbtn2('menu', label) and until(pg, SC + f"==='{scene}'", 8000)
+        check(f"menú: tocar {label} abre «{scene}»", ok)
+        pg.wait_for_timeout(500)
+        back = tapbtn2(scene, 'VOLVER') or tapbtn2(scene, 'MENÚ')
+        check(f"{scene}: tocar VOLVER regresa al menú", back and until(pg, SC + "==='menu'", 8000))
+        pg.wait_for_timeout(500)
+    # clasificatoria con toques: menú → selección (rango) → combate con partida pendiente
+    check("menú: tocar CLASIFICATORIA abre la selección clasificatoria", tapbtn2('menu', 'CLASIFICATORIA') and until(pg, SC + "==='select'", 8000))
+    pg.wait_for_timeout(500)
+    check("selección clasificatoria: la dificultad la fija el rango (sin selector)", pg.evaluate("window.__game.scene.getScene('select').mode") == 'ranked')
+    check("selección clasificatoria: tocar COMBATIR inicia el combate", tapbtn2('select', 'COMBATIR') and until(pg, SC + "==='fight'", 15000))
+    until(pg, FIGHTING)
+    check("la clasificatoria quedó pendiente (cerrar la página = derrota)", pg.evaluate("localStorage.getItem('arenaLegends.test.t.pending.v1')") not in (None, ''))
+    ctx.close()
     SIZES = [(844, 390), (932, 430), (740, 360), (667, 375), (1024, 768), (1280, 720), (2400//3, 1080//3)]
     for (w, h) in SIZES:
         ctx, pg = newpage(w, h)

@@ -4,7 +4,6 @@ import { SlotId } from '../sim/config';
 export type TouchKey = SlotId | 'lock' | 'pause';
 export interface TouchButton { key: TouchKey; x: number; y: number; r: number }
 export type LayoutId = 'arc' | 'compact';
-export const LAYOUT_NAMES: Record<LayoutId, string> = { arc: 'Arco (grande)', compact: 'Compacta' };
 
 /** Alto lógico del juego: el ancho cambia con la proporción de la pantalla (1280 a 1720). */
 export const VIEW_H = 720;

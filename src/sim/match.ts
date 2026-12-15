@@ -32,8 +32,13 @@ export interface Stats {
   projBlockedCol: number; projBlockedSmoke: number;
   /** Disparos y golpes propios que fallaron por estar el rival fuera de alcance. */
   poisonApplied: number;
+  /** v0.6: ataques del rival que pasaron cerca sin acertar (esquivas reales), los potentes entre ellos, e interrupciones de definitivas. */
+  dodges: number; bigDodges: number; ultInterrupts: number;
 }
-const newStats = (): Stats => ({ damageDealt: 0, damageTaken: 0, blocked: 0, casts: 0, meleeThrown: 0, meleeHit: 0, projFired: 0, projHit: 0, interrupts: 0, abilitiesUsed: {}, dotDamage: 0, trapHits: 0, ccTime: 0, distMoved: 0, coverTime: 0, projBlockedCol: 0, projBlockedSmoke: 0, poisonApplied: 0 });
+const newStats = (): Stats => ({ damageDealt: 0, damageTaken: 0, blocked: 0, casts: 0, meleeThrown: 0, meleeHit: 0, projFired: 0, projHit: 0, interrupts: 0, abilitiesUsed: {}, dotDamage: 0, trapHits: 0, ccTime: 0, distMoved: 0, coverTime: 0, projBlockedCol: 0, projBlockedSmoke: 0, poisonApplied: 0, dodges: 0, bigDodges: 0, ultInterrupts: 0 });
+
+/** Umbral de ataque «potente» y margen de una esquiva ajustada (px). Sólo para estadísticas, no afecta al combate. */
+const BIG_ATTACK = 35, DODGE_MARGIN = 46;
 
 interface Cast { slot: SlotId; def: AbilityDef; t: number; total: number; aimAngle: number; tx: number; ty: number }
 interface Dash { dx: number; dy: number; left: number; speed: number; damage: number; kind: 'charge' | 'roll' | 'leap'; hit: boolean; slot: SlotId }
@@ -83,6 +88,8 @@ export interface Projectile {
   damage: number; life: number; age: number; fx: string; alive: boolean; slot: SlotId;
   /** Definición de la habilidad (efectos al impactar: inmovilizar, veneno, perforar). */
   def?: AbilityDef;
+  /** Distancia mínima (libre) al rival durante el vuelo: sirve para contar esquivas. */
+  near?: number;
 }
 export interface Zone {
   id: number; owner: number; x: number; y: number; r: number; t: number; delay: number; dmgMax: number; dmgMin: number; alive: boolean;
@@ -539,7 +546,7 @@ export class Match {
     f.stats.meleeThrown++;
     const landed = this.meleeHits(f, foe, def.range!, def.arcDeg!);
     this.emit({ type: 'swing', who: f.idx, slot, angle: f.aim, radius: def.range, arc: def.arcDeg, fx: def.fx, x: f.x, y: f.y, n: landed ? 1 : 0, dur: n });
-    if (!landed) return;
+    if (!landed) { this.noteMeleeDodge(f, foe, def); return; }
     f.stats.meleeHit++;
     const vuln = def.bonusVuln && this.vulnerable(foe);
     this.hit(f, foe, (def.damage ?? 0) * (vuln ? def.bonusVuln! : 1), slot, vuln ? def.fx + 'Crit' : def.fx);
@@ -547,6 +554,17 @@ export class Match {
     if (def.slow) this.applySlow(f, foe, def.slow.dur, def.slow.mul);
     if (def.weaken) this.applyWeaken(f, foe, def.weaken.dur, def.weaken.mul);
     if (def.poison) this.applyPoison(f, foe, def.poison);
+  }
+
+  /** Esquiva real: el golpe iba dirigido al rival (a su alcance, de frente) y éste se movió fuera a tiempo. */
+  private noteMeleeDodge(f: Fighter, foe: Fighter, def: AbilityDef): void {
+    if (foe.dead) return;
+    const d = dist(f.x, f.y, foe.x, foe.y), reach = (def.range ?? 0) + foe.cls.radius;
+    if (d > reach * 1.3 || (!foe.dash && Math.hypot(foe.vx, foe.vy) < 40)) return;
+    const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(foe.y - f.y, foe.x - f.x) - f.aim), Math.cos(Math.atan2(foe.y - f.y, foe.x - f.x) - f.aim)));
+    if (diff > ((def.arcDeg ?? 0) / 2 + 28) * Math.PI / 180) return;
+    foe.stats.dodges++;
+    if ((def.damage ?? 0) >= BIG_ATTACK) foe.stats.bigDodges++;
   }
 
   /** Vulnerable: aturdido, inmovilizado, ralentizado o preparando una habilidad. */
@@ -719,11 +737,12 @@ export class Match {
         const c = tgt.cast;
         tgt.cast = null;
         if (c.def.windup > 0.15) src.stats.interrupts++;
+        if (c.slot === 'ult') src.stats.ultInterrupts++;
         tgt.cd[c.slot] = c.def.cooldown * RULES.interruptCdFactor;
         this.emit({ type: 'interrupted', who: src.idx, target: tgt.idx, slot: c.slot, x: tgt.x, y: tgt.y });
       }
       if (tgt.dash) { tgt.dash = null; }
-      if (tgt.channel) { tgt.channel = null; src.stats.interrupts++; this.emit({ type: 'interrupted', who: src.idx, target: tgt.idx, slot: 'ult', x: tgt.x, y: tgt.y }); }
+      if (tgt.channel) { tgt.channel = null; src.stats.interrupts++; src.stats.ultInterrupts++; this.emit({ type: 'interrupted', who: src.idx, target: tgt.idx, slot: 'ult', x: tgt.x, y: tgt.y }); }
       tgt.strikes.length = 0;
       tgt.vx = tgt.vy = 0;
       tgt.buffered = null;
@@ -822,9 +841,10 @@ export class Match {
       for (let i = 0; i < steps && p.alive; i++) {
         p.x += (p.vx * dt) / steps; p.y += (p.vy * dt) / steps;
         const f = ARENA.floor;
-        if (p.x < f.x0 || p.x > f.x1 || p.y < f.y0 || p.y > f.y1) { this.killProjectile(p, 'wall'); break; }
+        if (p.x < f.x0 || p.x > f.x1 || p.y < f.y0 || p.y > f.y1) { this.noteProjDodge(p, foe); this.killProjectile(p, 'wall'); break; }
         if (overlapsColumn(p.x, p.y, p.r * 0.6)) { this.fighters[p.owner].stats.projBlockedCol++; this.killProjectile(p, 'column'); break; }
         if (this.smokes.some(sm => sm.owner !== p.owner && dist(p.x, p.y, sm.x, sm.y) <= sm.r)) { this.fighters[p.owner].stats.projBlockedSmoke++; this.killProjectile(p, 'smoke'); break; }
+        if (!foe.dead) p.near = Math.min(p.near ?? 1e9, dist(p.x, p.y, foe.x, foe.y) - (p.r + foe.cls.radius));
         if (!foe.dead && dist(p.x, p.y, foe.x, foe.y) <= p.r + foe.cls.radius) {
           p.alive = false;
           const src = this.fighters[p.owner];
@@ -842,9 +862,15 @@ export class Match {
         }
       }
       p.age += dt;
-      if (p.alive && p.age >= p.life) { p.alive = false; this.emit({ type: 'projBlock', x: p.x, y: p.y, fx: p.fx, text: 'expired', n: p.id }); }
+      if (p.alive && p.age >= p.life) { p.alive = false; this.noteProjDodge(p, foe); this.emit({ type: 'projBlock', x: p.x, y: p.y, fx: p.fx, text: 'expired', n: p.id }); }
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) if (!this.projectiles[i].alive) this.projectiles.splice(i, 1);
+  }
+  /** Un proyectil que terminó su vuelo sin acertar pero pasó muy cerca del rival cuenta como esquivado. */
+  private noteProjDodge(p: Projectile, foe: Fighter): void {
+    if (foe.dead || p.near === undefined || p.near > DODGE_MARGIN) return;
+    foe.stats.dodges++;
+    if (p.damage >= BIG_ATTACK || p.slot === 'ult') foe.stats.bigDodges++;
   }
   private killProjectile(p: Projectile, why: string): void {
     p.alive = false;
@@ -875,7 +901,7 @@ export class Match {
       if (!foe.dead && d <= z.r + foe.cls.radius * 0.5) {
         const k = clamp(d / z.r, 0, 1);
         this.hit(src, foe, lerp(z.dmgMax, z.dmgMin, k), 'ult', 'storm', foe.x, foe.y);
-      }
+      } else if (!foe.dead && d <= z.r + DODGE_MARGIN * 2) { foe.stats.dodges++; foe.stats.bigDodges++; }
     }
     for (let i = this.zones.length - 1; i >= 0; i--) if (!this.zones[i].alive) this.zones.splice(i, 1);
   }
