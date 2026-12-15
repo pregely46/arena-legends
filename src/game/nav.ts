@@ -73,3 +73,44 @@ export class Nav {
     e.preventDefault();
   }
 }
+
+/**
+ * Navegación 2D para cuadrículas de botones: ↑↓ cambian de fila, ←→ de columna (se mantiene la columna lo más posible),
+ * ENTER acepta y ESC vuelve. Mismas reglas que `Nav`; el ratón mueve el foco al pasar por encima.
+ */
+export class GridNav {
+  r = 0; c = 0;
+  private off: () => void;
+  destroy(): void { this.off(); }
+  constructor(private scene: Phaser.Scene, public grid: Row[][], private o: { back?: () => void; start?: [number, number]; onFocus?: (r: number, c: number) => void } = {}) {
+    grid.forEach((row, ri) => row.forEach((x, ci) => x.hover?.on('pointerover', () => this.set(ri, ci, true))));
+    const h = (e: KeyboardEvent): void => this.onKey(e);
+    window.addEventListener('keydown', h);
+    this.off = (): void => window.removeEventListener('keydown', h);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.off);
+    scene.events.once(Phaser.Scenes.Events.DESTROY, this.off);
+    [this.r, this.c] = o.start ?? [0, 0];
+    this.set(this.r, this.c, true);
+  }
+  set(r: number, c: number, silent = false): void {
+    const R = this.grid.length; const rr = ((r % R) + R) % R;
+    const cc = Math.min(this.grid[rr].length - 1, Math.max(0, c));
+    this.grid[this.r]?.[this.c]?.focus(false);
+    const changed = rr !== this.r || cc !== this.c;
+    this.r = rr; this.c = cc; this.grid[rr][cc].focus(true);
+    if (changed && !silent) audio.play('hover');
+    if (changed || silent) this.o.onFocus?.(rr, cc);
+  }
+  private onKey(e: KeyboardEvent): void {
+    if (!this.scene.scene.isActive()) return;
+    const k = e.code, row = this.grid[this.r];
+    if (k === 'ArrowUp') this.set(this.r - 1, this.c);
+    else if (k === 'ArrowDown') this.set(this.r + 1, this.c);
+    else if (k === 'ArrowLeft') { if (this.c > 0) this.set(this.r, this.c - 1); else row[this.c].left?.(); }
+    else if (k === 'ArrowRight') { if (this.c < row.length - 1) this.set(this.r, this.c + 1); else row[this.c].right?.(); }
+    else if (k === 'Enter' || k === 'NumpadEnter') { if (e.repeat) return; audio.unlock(); row[this.c].enter?.(); }
+    else if (k === 'Escape') { if (e.repeat) return; this.o.back?.(); }
+    else return;
+    e.preventDefault();
+  }
+}
