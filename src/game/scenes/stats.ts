@@ -22,19 +22,19 @@ export class StatsScene extends Phaser.Scene {
     const p = profile;
     // ---- ranking
     panel(this, 190, 340, 330, 470, 0.82);
-    const r = rankOf(p.rating), nx = nextRank(p.rating);
+    const r = rankOf(p.points), nx = nextRank(p.points);
     text(this, 190, 134, 'CLASIFICATORIA LOCAL', 13, '#d9b45a', { fontStyle: 'bold' }).setOrigin(0.5);
     this.add.image(190, 204, `rank_${r.id}`).setDisplaySize(104, 104);
-    text(this, 190, 268, r.name.toUpperCase(), 26, r.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 5 }).setOrigin(0.5);
-    text(this, 190, 304, `${p.rating} pts`, 24, '#fff6df', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5);
+    text(this, 190, 268, r.id.toUpperCase(), 26, r.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 5 }).setOrigin(0.5);
+    text(this, 190, 304, `${p.points} pts`, 24, '#fff6df', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5);
     const g = this.add.graphics();
     if (nx) {
-      const frac = Math.min(1, (p.rating - r.min) / (nx.min - r.min));
+      const frac = Math.min(1, (p.points - r.min) / (nx.min - r.min));
       g.fillStyle(0x000000, 0.6); g.fillRoundedRect(60, 332, 260, 14, 7); g.fillStyle(r.color, 1); g.fillRoundedRect(60, 332, Math.max(8, 260 * frac), 14, 7);
-      text(this, 190, 360, `${nx.min - p.rating} pts para ${nx.name}`, 13, '#c8b890').setOrigin(0.5);
+      text(this, 190, 360, `${nx.min - p.points} pts para ${nx.id}`, 13, '#c8b890').setOrigin(0.5);
     } else text(this, 190, 346, 'Rango máximo alcanzado', 13, '#c8b890').setOrigin(0.5);
     const rk: [string, string][] = [
-      ['Mejor valoración', `${p.bestRating} (${rankOf(p.bestRating).name})`],
+      ['Mejor valoración', `${p.bestPoints} (${rankOf(p.bestPoints).id})`],
       ['Clasificatorias', `${p.rankedWins}V ${p.rankedLosses}D ${p.rankedDraws}E`],
       ['Racha actual', p.streak > 0 ? `${p.streak} victorias` : p.streak < 0 ? `${-p.streak} derrotas` : '—'],
       ['Mejor racha', p.bestStreak > 0 ? `${p.bestStreak} victorias` : '—'],

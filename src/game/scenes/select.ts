@@ -125,9 +125,9 @@ export class SelectScene extends Phaser.Scene {
     if (this.mode === 'training') { this.diffDesc.setText(`Un muñeco inmóvil con mucha vida.\nProbá movimiento, orientación, objetivo, alcances y reutilizaciones.\n${arenaLine}`); this.note.setText('El entrenamiento no cuenta para el ranking ni las estadísticas.'); return; }
     this.diffDesc.setText(DIFFS.find(d => d.id === this.diff)!.desc + ' Misma vida, daño y reutilizaciones en todas.\n' + arenaLine);
     if (this.mode === 'ranked') {
-      const [w, l] = previewDelta(profile.rating, this.diff);
-      const r = rankOf(profile.rating), nx = nextRank(profile.rating);
-      this.note.setText(`${r.name} · ${profile.rating} pts\nVictoria ${w >= 0 ? '+' : ''}${w} · Derrota ${l >= 0 ? '+' : ''}${l}${nx ? `\nFaltan ${nx.min - profile.rating} pts para ${nx.name}` : ''}\nAbandonar o cerrar la página cuenta como derrota.`);
+      const [w, l] = previewDelta(profile.points, this.diff);
+      const r = rankOf(profile.points), nx = nextRank(profile.points);
+      this.note.setText(`${r.id} · ${profile.points} pts\nVictoria ${w >= 0 ? '+' : ''}${w} · Derrota ${l >= 0 ? '+' : ''}${l}${nx ? `\nFaltan ${nx.min - profile.points} pts para ${nx.id}` : ''}\nAbandonar o cerrar la página cuenta como derrota.`);
     } else this.note.setText('Partida amistosa: cuenta en tus estadísticas, no en el ranking.');
   }
 

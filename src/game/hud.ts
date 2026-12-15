@@ -1,3 +1,4 @@
+import { teamOf } from './teams';
 import Phaser from 'phaser';
 import { CLASSES, ClassId, SlotId } from '../sim/config';
 import { Fighter, Match } from '../sim/match';
@@ -175,7 +176,7 @@ export class Hud {
     g.lineStyle(1, 0x000000, 0.4);
     for (let k = 1; k < 5; k++) { const tx = x + (BAR_W * k) / 5; g.lineBetween(tx + (left ? SK * 0.5 : -SK * 0.5), y, tx - (left ? SK * 0.0 : 0), y + BAR_H); }
     g.lineStyle(2.5, GOLD, 1); g.strokePoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true, true);
-    g.lineStyle(2, col.main, 1); g.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
+    g.lineStyle(4, teamOf(i).color, 1); g.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
     if (f.cls.rage) {
       // furia: barra fina bajo la de vida; se llena al hacer y recibir daño (el Frenesí la deja llena)
       const rf = Math.max(0, Math.min(1, f.rage / 100)), ry = y + BAR_H + 9, rw = BAR_W * 0.5, rx = left ? x : x + BAR_W - rw;

@@ -204,7 +204,7 @@ export function drawArena(g: Ctx): void {
 
   // ---- zonas de salida de cada luchador
   for (const [i, sp] of ARENA.spawns.entries()) {
-    const col = i === 0 ? '200,60,40' : '60,90,210';
+    const col = '224,184,72'; void i; // neutro: el color de equipo lo ponen los anillos de cada luchador
     g.fillStyle = radial(g, sp.x, sp.y, 0, 52, [[0, `rgba(${col},0.3)`], [1, `rgba(${col},0)`]]); circle(g, sp.x, sp.y, 52); g.fill();
     g.strokeStyle = `rgba(${col},0.7)`; g.lineWidth = 3; circle(g, sp.x, sp.y, 40); g.stroke();
     g.strokeStyle = 'rgba(224,184,72,0.6)'; g.lineWidth = 1.4; circle(g, sp.x, sp.y, 46); g.stroke();

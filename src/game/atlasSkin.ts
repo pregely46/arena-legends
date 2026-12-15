@@ -3,6 +3,7 @@ import { CLASSES, ClassId, SlotId } from '../sim/config';
 import { ViewState } from './fighterView';
 import type { CharacterSkin } from './skin';
 import { LoadedPack, frameName } from './spritePacks';
+import { teamPipeline } from './teams';
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -76,6 +77,7 @@ export class AtlasSkin implements CharacterSkin {
   setVisible(v: boolean): void { this.vis = v; this.spr.setVisible(v); this.shadow.setVisible(v); this.fx.setVisible(v); }
   destroy(): void { this.spr.destroy(); this.shadow.destroy(); this.fx.destroy(); }
   flash(): void { this.flashT = 0.07; }
+  setTeam(hue: number): void { const k = teamPipeline(this.scene.game, this.cls, hue); if (k) this.spr.setPipeline(k); }
   triggerSpin(): void { /* el giro está en la propia animación de la furia */ }
   triggerSwing(heavy: boolean, dur: number): void { this.start(heavy ? 'a1' : 'basic', dur); }
   triggerAction(slot: SlotId, dur: number): void { this.start(slot, dur); }

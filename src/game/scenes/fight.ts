@@ -16,6 +16,7 @@ import { abandonCost, abandonInput } from '../profile';
 type Fid = Exclude<ClassId, 'dummy'>;
 import { profile } from '../settings';
 import { HEAD_Y, button, panel, text } from '../ui';
+import { TeamMarks, teamOf } from '../teams';
 import { Nav, btnRow } from '../nav';
 import { segmentBlocked } from '../../sim/geometry';
 import { Vfx } from '../vfx';
@@ -40,6 +41,7 @@ export class FightScene extends Phaser.Scene {
   private hud!: Hud;
   touch!: TouchControls;
   private held = new Set<string>();
+  private marks: TeamMarks[] = [];
   private mouseHeld = false;
   private crosshair!: Phaser.GameObjects.Image;
   private targetG!: Phaser.GameObjects.Graphics;
@@ -93,6 +95,12 @@ export class FightScene extends Phaser.Scene {
     const seed = Math.floor(Math.random() * 1e9);
     this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
     this.views = [createSkin(this, d.player, 0), createSkin(this, training ? 'dummy' : d.rival, 1)];
+    // identificación de equipos: jugador azul / rival rojo, también en espejo (ver teams.ts)
+    this.marks = [0, 1].map(i => {
+      const tm = teamOf(i), cls = i === 0 ? d.player : training ? 'dummy' : d.rival;
+      if (!(training && i === 1)) this.views[i].setTeam?.(tm.hue);
+      return new TeamMarks(this, { team: tm, label: i === 0 ? 'TÚ' : training ? 'MUÑECO' : 'IA', ring: 'plain' }, HEAD_Y[cls] ?? 104);
+    });
     this.hud = new Hud(this, d.player, training ? 'dummy' : d.rival, training, s => this.pressSlot(s));
     this.touch = new TouchControls(this, d.player, { press: s => this.pressSlot(s), lock: () => { this.lockToggled = true; this.toggleLock(); }, pause: () => this.togglePause(true), paused: () => this.paused });
     this.hud.setSlotsVisible(!this.touch.visible);
@@ -138,7 +146,7 @@ export class FightScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVis);
     this.game.events.on(Phaser.Core.Events.BLUR, () => { dropInput(); this.autoPause(); });
     this.cleanup.push(() => { document.removeEventListener('visibilitychange', onVis); this.game.events.off(Phaser.Core.Events.BLUR); });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); this.marks.forEach(m => m.destroy()); });
 
     audio.unlock(); audio.applyVolumes(); audio.setSurface(arenaId); audio.music('combat', arenaId);
     if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __arena: FightScene }).__arena = this;
@@ -192,7 +200,7 @@ export class FightScene extends Phaser.Scene {
     if (this.confirming) return;
     this.confirming = true;
     this.pauseNav?.destroy(); this.pauseNav = null;
-    const cost = abandonCost(profile.rating, this.data0.difficulty);
+    const cost = abandonCost(profile.points, this.data0.difficulty);
     const pn = panel(this, 640, 360, 620, 300).setDepth(30010);
     const t = text(this, 640, 262, '¿ABANDONAR LA PARTIDA?', 34, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5).setDepth(30011);
     const msg = text(this, 640, 330, `Es una partida clasificatoria: abandonar cuenta como DERROTA\ny perdés ${Math.abs(cost)} puntos. Cerrar o recargar la página también cuenta.`, 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
@@ -267,6 +275,7 @@ export class FightScene extends Phaser.Scene {
       const f = m.fighters[i];
       const st = viewState(f, m, alpha);
       this.views[i].update(st, dt, !settings.flashes);
+      this.marks[i].update(st.x, st.y, dt, st.dead);
       if (!this.paused) this.ambientFx(i, st.vx, st.vy, f.dash?.kind ?? null, real);
     }
     // las columnas se vuelven translúcidas si un luchador queda justo detrás

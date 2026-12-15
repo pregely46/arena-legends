@@ -26,6 +26,8 @@ export interface CharacterSkin {
   handWorld(): { x: number; y: number };
   setPreviewScale(k: number): void;
   setVisible(v: boolean): void;
+  /** Aplica el color de equipo (recoloreo selectivo de la tela propia de la clase). Las máscaras sin sprites no hacen nada. */
+  setTeam?(hue: number): void;
   destroy(): void;
 }
 

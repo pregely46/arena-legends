@@ -60,10 +60,10 @@ export class MenuScene extends Phaser.Scene {
     new Nav(this, btns.map(btnRow), {});
 
     // tarjeta de rango
-    const r = rankOf(profile.rating), nx = nextRank(profile.rating);
+    const r = rankOf(profile.points), nx = nextRank(profile.points);
     this.add.image(560, 640, `rank_${r.id}`).setDisplaySize(62, 62);
-    text(this, 600, 626, `${r.name.toUpperCase()} · ${profile.rating} pts`, 20, r.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0, 0.5);
-    text(this, 600, 652, nx ? `Próximo rango: ${nx.name} (${nx.min} pts) · Clasificatoria local contra IA` : 'Rango máximo · Clasificatoria local contra IA', 13, '#c8b890').setOrigin(0, 0.5);
+    text(this, 600, 626, `${r.id.toUpperCase()} · ${profile.points} pts`, 20, r.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0, 0.5);
+    text(this, 600, 652, nx ? `Próximo rango: ${nx.id} (${nx.min} pts) · Clasificatoria local contra IA` : 'Rango máximo · Clasificatoria local contra IA', 13, '#c8b890').setOrigin(0, 0.5);
 
     text(this, 640, 704, '↑ ↓ elegir     ENTER aceptar     ESC volver     ·     Todo se juega con el teclado', 14, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1);
     const stale = takeStaleNotice();
