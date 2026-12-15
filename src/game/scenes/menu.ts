@@ -13,6 +13,7 @@ import { rankInfo } from '../../meta/ranks';
 import { levelInfo } from '../../meta/xp';
 import { challengeTarget } from '../../meta/challenges';
 import { unseenCount } from '../../meta/progress';
+import { saveProgressNow } from '../settings';
 import { avatar, bar, rankBadge } from '../widgets';
 import { ensurePacks } from '../spritePacks';
 import { applyViewport } from '../layout';
@@ -42,9 +43,6 @@ export class MenuScene extends Phaser.Scene {
       this.view = { v, x, y: 510, aim: Math.PI - 0.7, cls, glow, label };
     }
     // logotipo (el nombre del juego no se traduce)
-    const lg = this.add.graphics().setDepth(5);
-    lg.lineStyle(7, 0xd9b45a, 1); lg.lineBetween(450, 40, 520, 94); lg.lineBetween(830, 40, 760, 94);
-    lg.lineStyle(3, 0x3a1a06, 1); lg.lineBetween(450, 40, 520, 94); lg.lineBetween(830, 40, 760, 94);
     this.add.image(640, 66, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(7.2, 1.5).setAlpha(0.28).setDepth(-1);
     title(this, 640, 66, 'ARENA LEGENDS', 70);
     fit(text(this, 640, 114, t('menu.tagline'), 15, '#e9d6a6', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5), 760);
@@ -66,13 +64,12 @@ export class MenuScene extends Phaser.Scene {
     text(this, 138, 358, t('common.pts', { n: profile.points }), 16, '#fff6df', { fontStyle: 'bold' });
     bar(this, 138, 384, 200, 10, ri.rank.color, ri.frac);
     const nx = ri.next;
-    fit(text(this, 190, 414, nx ? t('menu.nextRank', { rank: rankLabel(RANK_ID(nx.index), nx.division), n: nx.min - profile.points }) : t('menu.maxRank'), 12, '#c8b890').setOrigin(0.5), 310);
+    fit(text(this, 138, 404, nx ? t('menu.nextRank', { rank: rankLabel(RANK_ID(nx.index), nx.division), n: nx.min - profile.points }) : t('menu.maxRank'), 12, '#c8b890').setOrigin(0, 0.5), 205);
 
     // ---- desafíos de hoy (acceso rápido)
     panel(this, 190, 566, 340, 190, 0.84);
-    fit(text(this, 190, 488, t('menu.challengesToday'), 13, '#d9b45a', { fontStyle: 'bold' }).setOrigin(0.5), 300);
-    const items = progress.daily.items;
-    if (items.every(i => i.done)) fit(text(this, 190, 566, t('menu.allDone'), 14, '#a8e8a0', { align: 'center', wordWrap: { width: 290 } }).setOrigin(0.5), 300);
+    const items = progress.daily.items, allDone = items.every(i => i.done);
+    fit(text(this, 190, 488, allDone ? '✓ ' + t('menu.allDone') : t('menu.challengesToday'), 13, allDone ? '#a8e8a0' : '#d9b45a', { fontStyle: 'bold' }).setOrigin(0.5), 320);
     items.forEach((it, i) => {
       const y = 516 + i * 46, tg = challengeTarget(it.id);
       fit(text(this, 40, y, challengeText(it), 13, it.done ? '#a8e8a0' : '#f4ead6', { fontStyle: it.done ? 'bold' : 'normal' }), 290);
@@ -109,6 +106,15 @@ export class MenuScene extends Phaser.Scene {
       const ban = this.add.rectangle(720, 640, 560, 38, 0x3a0d0a, 0.92).setStrokeStyle(2, 0xff8a7a).setDepth(50);
       const bt = fit(text(this, 720, 640, t('menu.staleRanked', { n: stale.delta }), 14, '#ffd0c8', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(51), 540);
       this.tweens.add({ targets: [ban, bt], alpha: 0, delay: 7000, duration: 800 });
+    }
+    // primera vez: oferta breve de tutorial (se puede rechazar y volver a verlo desde Configuración)
+    if (!progress.tutorialDone && profile.played === 0) {
+      const g = this.add.graphics().setDepth(60);
+      g.fillStyle(0x1c120a, 0.96); g.fillRoundedRect(420, 586, 600, 76, 12); g.lineStyle(2, 0xd9b45a, 1); g.strokeRoundedRect(420, 586, 600, 76, 12);
+      const msg = fit(text(this, 720, 604, t('tut.offer'), 15, '#ffe9a0', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(61), 560);
+      const done = (): void => { progress.tutorialDone = true; saveProgressNow(); };
+      const yes = button(this, 600, 640, t('tut.offerYes'), () => { done(); go('tutorial'); }, { w: 190, h: 30, size: 13, depth: 61 });
+      const no = button(this, 840, 640, t('tut.offerNo'), () => { done(); g.destroy(); msg.destroy(); yes.destroy(); no.destroy(); }, { w: 190, h: 30, size: 13, depth: 61 });
     }
     text(this, 20, 706, 'v0.6', 13, '#b8a888').setOrigin(0, 1);
     fit(text(this, 1260, 706, t('footer.local'), 13, '#b8a888').setOrigin(1, 1), 330);

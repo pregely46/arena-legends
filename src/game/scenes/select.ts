@@ -48,7 +48,7 @@ export class SelectScene extends Phaser.Scene {
     title(this, 640, 44, t(ranked ? 'sel.title.ranked' : training ? 'sel.title.training' : 'sel.title.casual'), 42);
     for (let side = 0; side < 2; side++) {
       panel(this, SIDE_X[side], 372, 440, 570, 0.78);
-      text(this, SIDE_X[side], 116, t(side === 0 ? 'sel.you' : training ? 'sel.target' : 'sel.rivalAi'), 20, '#ffe9a0', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5);
+      text(this, SIDE_X[side], 116, t(side === 0 ? 'sel.you' : training ? 'sel.target' : 'sel.rivalAi'), 20, side === 0 ? '#8ec8ff' : '#ff9a8a', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5);
       this.fillSide(side);
     }
 

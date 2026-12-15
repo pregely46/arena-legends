@@ -40,13 +40,13 @@ export class CharactersScene extends Phaser.Scene {
     });
     panel(this, 235, 420, 410, 490, 0.78);
     panel(this, 1030, 420, 440, 490, 0.78);
-    const play = button(this, 640, 640, t('chr.play'), () => { settings.playerClass = FIGHTER_IDS[this.idx]; saveSettings(); this.scene.start('select', { mode: 'casual' }); }, { w: 300, h: 50, size: 22, primary: true });
-    const back = button(this, 640, 690, t('common.back'), () => this.scene.start('menu'), { w: 200, h: 36, size: 16 });
+    const play = button(this, 640, 618, t('chr.play'), () => { settings.playerClass = FIGHTER_IDS[this.idx]; saveSettings(); this.scene.start('select', { mode: 'casual' }); }, { w: 300, h: 50, size: 22, primary: true });
+    const back = button(this, 640, 664, t('common.back'), () => this.scene.start('menu'), { w: 200, h: 34, size: 16 });
     new GridNav(this, [[btnRow(play)], [btnRow(back)]], { back: () => this.scene.start('menu'), start: [0, 0] });
     const k = (e: KeyboardEvent): void => { if (e.key === 'ArrowLeft') this.show(this.idx - 1); else if (e.key === 'ArrowRight') this.show(this.idx + 1); };
     window.addEventListener('keydown', k);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('keydown', k));
-    fit(text(this, 640, 712, t('chr.hint'), 13, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1), 1100);
+    fit(text(this, 640, 708, t('chr.hint'), 13, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1), 1100);
     this.show(this.idx);
   }
 
