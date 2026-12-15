@@ -11,6 +11,9 @@ v0.5 agrega seis luchadores jugables (Guerrero, Mago + Asesino, Arquero, Bárbar
 - `tsc` limpio · 173 unitarias · navegador: keyboard, extremes, skin, ranked, touch (producción) + sprites y roster (`--dev`).
 - Equilibrio IA vs IA: `docs/BALANCE_RESULTS_v0.5_*`; contraataques marcados (Arquero>Mago, Asesino>Arquero, Mago>Pícaro) documentados, **no** corregidos a la fuerza.
 
+## v0.5.1 — iPhone / GitHub Pages
+Ver `docs/DESPLIEGUE_GITHUB_PAGES.md`. Rama de despliegue `claude/arena-legends-pages` (sólo `index.html`); activar Pages a mano (Settings → Pages → Deploy from a branch). Regenerar: `scripts/deploy-pages.sh` + push. Prueba WebKit: `tests/browser/webkit_ios.py` (WebKit se instala con `PLAYWRIGHT_BROWSERS_PATH=<dir> python3 -m playwright install webkit` + libs apt; hace falta permitir `cdn.playwright.dev`).
+
 ## Cómo arrancar una sesión nueva
 ```bash
 git checkout claude/arena-legends-v0.5-expansion

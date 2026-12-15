@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v0.5.1 — 2026-12-15 · Jugable desde iPhone (GitHub Pages)
+- Compatibilidad con Safari de iOS: metas de app web, `100dvh`, `touch-action:none`, mensaje de error visible en el arranque, desbloqueo de audio con el primer toque. Sin cambios de personajes, estética ni jugabilidad.
+- `scripts/deploy-pages.sh` + `docs/DESPLIEGUE_GITHUB_PAGES.md` (rama `claude/arena-legends-pages`); `tests/browser/webkit_ios.py` (WebKit, 7).
+
 ## v0.5 — 2026-12-14 · Expansión: seis luchadores, tres arenas, música y base Android
 ### Contenido
 - **Cuatro luchadores jugables nuevos**: Asesino, Arquero, Bárbaro y Pícaro (modelos KayKit CC0 horneados con el pipeline v0.4: 8 direcciones, atlas WebP, retrato). Guerrero y Mago **no** se regeneraron.

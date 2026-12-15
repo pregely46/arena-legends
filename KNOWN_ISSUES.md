@@ -1,5 +1,11 @@
 # KNOWN_ISSUES — ARENA LEGENDS v0.5
 
+## iPhone / Safari (v0.5.1)
+- **No probado en un iPhone real**: sólo WebKit de Linux (Playwright). Sin medir rendimiento, memoria ni audio en iOS; sin multitáctil real en WebKit.
+- Abrir el HTML como archivo en el iPhone (vista previa de Archivos, apps) no ejecuta JavaScript: usar la URL de GitHub Pages (`docs/DESPLIEGUE_GITHUB_PAGES.md`). Pages requiere activación manual en Settings.
+- Un toque más corto que un cuadro (≈16 ms) sobre el botón de ataque básico podría no registrarse (el básico es de mantener); los toques humanos duran ≥ 40 ms. No se cambió.
+- El silenciador físico del iPhone silencia el audio web.
+
 ## Novedades de v0.5 (pendientes / sin verificar)
 - **APK no compilado:** el proyecto Capacitor existe pero `dl.google.com` está bloqueado y no hay Android SDK; sin APK de prueba. Faltan firma, icono y ficha (no se publicó ni compró nada). `appId` `com.example.arenalegends` es provisional.
 - **Coliseo Antiguo sin rediseñar** (se reutilizó el arte de v0.4).
