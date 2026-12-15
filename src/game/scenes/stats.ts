@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { CLASSES } from '../../sim/config';
+import { CLASSES, FIGHTER_IDS } from '../../sim/config';
+import { audio } from '../audio';
 import { Nav, btnRow } from '../nav';
 import { accuracy, mostUsedClass, nextRank, rankOf, winPct } from '../profile';
 import { profile, resetProfile } from '../settings';
-import { button, menuBackdrop, panel, text, title } from '../ui';
+import { CLASS_COL, button, menuBackdrop, panel, text, title } from '../ui';
 import { applyViewport } from '../layout';
 
 const fmt = (n: number): string => (n >= 60 ? `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}` : `${Math.floor(n)} s`);
@@ -13,6 +14,7 @@ export class StatsScene extends Phaser.Scene {
   constructor() { super('stats'); }
 
   create(): void {
+    audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
     menuBackdrop(this, 0.72);
@@ -58,12 +60,13 @@ export class StatsScene extends Phaser.Scene {
       text(this, 380, y, row[0], 13, '#f4ead6').setOrigin(0, 0.5); text(this, 680, y, row[1], 13, '#fff', { fontStyle: 'bold' }).setOrigin(1, 0.5);
     });
     if (p.played > 0) {
-      let y = 490;
-      for (const id of ['warrior', 'mage'] as const) {
+      let y = 476;
+      text(this, 380, y - 18, 'POR LUCHADOR', 12, '#d9b45a', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      for (const id of FIGHTER_IDS) {
         const c = p.byClass[id];
-        text(this, 380, y, `${CLASSES[id].name}: ${c.played} partidas · ${c.wins}V ${c.losses}D ${c.draws}E`, 12, '#c8b890').setOrigin(0, 0.5);
-        text(this, 380, y + 17, c.played ? `Daño medio ${Math.round(c.damage / c.played)}` : '', 11, '#a89878').setOrigin(0, 0.5);
-        y += 38;
+        text(this, 380, y, `${CLASSES[id].name}`, 12, CLASS_COL[id].css, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+        text(this, 470, y, c.played ? `${c.played} · ${c.wins}V ${c.losses}D ${c.draws}E · ${Math.round((c.wins / c.played) * 100)}% · daño ${Math.round(c.damage / c.played)}` : 'sin partidas', 11, c.played ? '#c8b890' : '#8a7a60').setOrigin(0, 0.5);
+        y += 23;
       }
     }
 

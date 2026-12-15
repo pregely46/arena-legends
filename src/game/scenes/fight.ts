@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
-import { ARENA, CLASSES, ClassId, Difficulty, SlotId } from '../../sim/config';
+import { ArenaId, CLASSES, ClassId, Difficulty, SlotId, useArena } from '../../sim/config';
+import { buildScenery } from '../arenaScene';
+import { startWithPacks } from '../loader';
+import { bundledIds, packFor } from '../spritePacks';
 import { AiController } from '../../sim/ai';
 import { Input, Match, MatchMode, SimEvent, emptyInput } from '../../sim/match';
 import { MatchRunner } from '../../sim/runner';
@@ -10,18 +13,22 @@ import { applyGrace, newGrace } from '../inputGrace';
 import { Hud } from '../hud';
 import { Action, clearRankedPending, keyLabel, markRankedStarted, recordMatch, settings } from '../settings';
 import { abandonCost, abandonInput } from '../profile';
+type Fid = Exclude<ClassId, 'dummy'>;
 import { profile } from '../settings';
-import { button, panel, text } from '../ui';
+import { HEAD_Y, button, panel, text } from '../ui';
 import { Nav, btnRow } from '../nav';
 import { segmentBlocked } from '../../sim/geometry';
 import { Vfx } from '../vfx';
 import { applyViewport, view } from '../layout';
 import { TouchControls } from '../touch';
 
-export interface FightData { player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string }
+export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string }
 
 /** Atajos extra del modo ratón (además de las teclas configuradas). */
 const LEGACY_SLOTS: Record<string, SlotId> = { Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4', Numpad1: 'a1', Numpad2: 'a2', Numpad3: 'a3', Numpad4: 'a4' };
+/** Color del tajo según la clase (ligero / pesado). */
+const SLASH_COL: Record<string, number> = { warrior: 0xdce8ff, assassin: 0xd9c4ff, barbarian: 0xffc890, rogue: 0xc8ff9a };
+const SLASH_STRONG: Record<string, number> = { warrior: 0xff9a3a, assassin: 0xb06aff, barbarian: 0xff5a1a, rogue: 0x6aff3a };
 const SLOT_ACTIONS: Partial<Record<Action, SlotId>> = { a1: 'a1', a2: 'a2', a3: 'a3', a4: 'a4', ult: 'ult', dodge: 'dodge' };
 
 export class FightScene extends Phaser.Scene {
@@ -44,7 +51,7 @@ export class FightScene extends Phaser.Scene {
   rankedLive = false;
   private confirming = false;
   private endTimer = -1;
-  private ghostT = 0; private dustT = 0; private stepT = [0, 0];
+  private ghostT = 0; private dustT = 0; private stepT = [0, 0]; private stepSeen = [0, 0];
   private distTxt!: Phaser.GameObjects.Text;
   private tipTxt!: Phaser.GameObjects.Text;
   private moved = 0; private lockToggled = false; private tipIdx = -1; private tipT = 0;
@@ -55,40 +62,34 @@ export class FightScene extends Phaser.Scene {
   constructor() { super('fight'); }
 
   init(d: FightData): void {
-    this.data0 = { player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
-    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0];
+    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
+    (this as { runner?: MatchRunner }).runner = undefined; (this as { match?: Match }).match = undefined;
+    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
   }
 
   create(): void {
     applyViewport(this);
     const d = this.data0;
     const training = d.mode === 'training';
+    // cualquier camino que llegue aquí sin los atlas cargados (p. ej. un reinicio tras descargarlos) pasa antes por la carga a demanda
+    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id))) {
+      startWithPacks(this, 'fight', this.data0, [d.player, d.rival]);
+      return;
+    }
     this.cameras.main.setBackgroundColor('#000');
     this.input.setDefaultCursor(settings.controlMode === 'mouse' ? 'none' : 'default');
 
     // ---- escenario ----
-    this.add.image(640, 360, 'arena').setDepth(-1000);
-    this.add.image(640, 360, 'vignette').setDepth(8950);
-    this.add.image(640, 360, 'rays').setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.07 * (settings.quality === 'low' ? 0 : 1)).setDepth(8900);
-    this.columnImgs = ARENA.columns.map(c => ({ c, img: this.add.image(c.x, c.y, 'column').setOrigin(50 / 140, 156 / 190).setDepth(c.y) }));
-    const bannerKeys = ['banner_red', 'banner_blue', 'banner_blue', 'banner_red'];
-    [330, 520, 760, 950].forEach((x, i) => {
-      const b = this.add.image(x, 60, bannerKeys[i]).setOrigin(0.5, 0).setDepth(70);
-      this.tweens.add({ targets: b, angle: { from: -2.2, to: 2.2 }, duration: 1900 + i * 230, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    });
-    const torchSpots = [[160, 112], [455, 112], [825, 112], [1120, 112], [112, 400], [1168, 400]];
+    const arenaId = d.arena ?? 'coliseum';
+    useArena(arenaId);
+    const scenery = buildScenery(this, arenaId);
+    this.columnImgs = scenery.columns.map(({ c, img }) => ({ c, img }));
     this.vfx = new Vfx(this);
-    this.vfx.setEmberSpots(torchSpots.map(([x, y]) => ({ x, y: y - 20 })));
-    for (const [x, y] of torchSpots) {
-      this.add.image(x, y, 'torch').setDepth(y + 2);
-      const glow = this.add.image(x, y - 20, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a2a).setScale(2.6).setAlpha(0.2).setDepth(8940);
-      const core = this.add.image(x, y - 22, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd070).setScale(0.55).setAlpha(0.95).setDepth(y + 3);
-      this.tweens.add({ targets: [glow, core], alpha: { from: 0.7, to: 1 }, scale: { from: 0.94, to: 1.06 }, duration: 160 + Math.random() * 140, yoyo: true, repeat: -1 });
-      glow.setAlpha(0.15);
-    }
+    this.vfx.setEmberSpots(scenery.torches.map(({ x, y }) => ({ x, y: y - 20 })));
+    this.vfx.setEmberTint(scenery.ambient);
 
     // ---- partida ----
-    this.match = new Match({ a: d.player, b: d.rival, mode: d.mode });
+    this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
     const seed = Math.floor(Math.random() * 1e9);
     this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
     this.views = [createSkin(this, d.player, 0), createSkin(this, training ? 'dummy' : d.rival, 1)];
@@ -137,9 +138,9 @@ export class FightScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVis);
     this.game.events.on(Phaser.Core.Events.BLUR, () => { dropInput(); this.autoPause(); });
     this.cleanup.push(() => { document.removeEventListener('visibilitychange', onVis); this.game.events.off(Phaser.Core.Events.BLUR); });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.stopMusic(); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); });
 
-    audio.unlock(); audio.applyVolumes(); audio.startMusic();
+    audio.unlock(); audio.applyVolumes(); audio.setSurface(arenaId); audio.music('combat', arenaId);
     if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __arena: FightScene }).__arena = this;
   }
 
@@ -174,9 +175,11 @@ export class FightScene extends Phaser.Scene {
         ? [`Mover: ${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}   ·   Apuntar: ratón   ·   Ataque: clic o ${kl('basic')}`, `Habilidades: ${kl('a1')} ${kl('a2')} ${kl('a3')} ${kl('a4')}   ·   Definitiva: ${kl('ult')}   ·   Esquivar: ${kl('dodge')}`]
         : [`Mover y orientar: ${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}   ·   Ataque básico (mantener): ${kl('basic')}`, `Habilidades: ${kl('a1')} ${kl('a2')} ${kl('a3')} ${kl('a4')}   ·   Definitiva: ${kl('ult')}   ·   Esquivar: ${kl('dodge')}`, `Fijar / liberar objetivo: ${kl('lock')}   ·   Pausa: ESC`];
       const h = text(this, 640, 430, lines.join('\n') + '\nLos tiempos y reutilizaciones están detenidos.', 14, '#d8c9a2', { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0).setDepth(30002);
-      const hint = text(this, 640, 548, '↑ ↓ elegir     ENTER aceptar     ESC continuar', 13, '#a89878').setOrigin(0.5).setDepth(30002);
+      const tips = CLASSES[this.data0.player].tips ?? [];
+      const tipT = tips.length ? text(this, 640, 546, `Consejo (${CLASSES[this.data0.player].name}): ${tips[Math.floor(this.time.now / 1000) % tips.length]}`, 13, '#ffe9a0', { align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5, 0).setDepth(30002) : null;
+      const hint = text(this, 640, 600, '↑ ↓ elegir     ENTER aceptar     ESC continuar', 13, '#a89878').setOrigin(0.5).setDepth(30002);
       this.pauseNav = new Nav(this, [b1, b2, b3].filter((b): b is NonNullable<typeof b> => !!b).map(btnRow), { start: 0 });
-      this.pauseUi = [bg, pn, t, b1, ...(b2 ? [b2] : []), b3, h, hint];
+      this.pauseUi = [bg, pn, t, b1, ...(b2 ? [b2] : []), b3, h, hint, ...(tipT ? [tipT] : [])];
     } else {
       for (const o of this.pauseUi) o.destroy();
       this.pauseUi = []; this.pauseNav?.destroy(); this.pauseNav = null;
@@ -214,11 +217,11 @@ export class FightScene extends Phaser.Scene {
     if (this.finished) return;
     this.finished = true;
     const m = this.match, [a, b] = m.fighters, d0 = this.data0;
-    const outcome = recordMatch(abandonInput({ id: d0.matchId!, player: d0.player as 'warrior' | 'mage', rival: d0.rival as 'warrior' | 'mage', diff: d0.difficulty }, m.time, {
+    const outcome = recordMatch(abandonInput({ id: d0.matchId!, player: d0.player as Fid, rival: d0.rival as Fid, diff: d0.difficulty }, m.time, {
       dealt: a.stats.damageDealt, taken: a.stats.damageTaken, interrupts: a.stats.interrupts, projFired: a.stats.projFired, projHit: a.stats.projHit, meleeThrown: a.stats.meleeThrown, meleeHit: a.stats.meleeHit,
     }));
     clearRankedPending();
-    audio.stopMusic();
+    audio.music(null);
     this.scene.start('results', { data: this.data0, winner: 1, reason: 'abandon', time: m.time, hp: [a.hp / a.maxHp, b.hp / b.maxHp], stats: [a.stats, b.stats], names: [CLASSES[a.cls.id].name, CLASSES[b.cls.id].name], outcome });
   }
 
@@ -248,6 +251,7 @@ export class FightScene extends Phaser.Scene {
   // ------------------------------------------------------------------ bucle
 
   override update(_t: number, dtMs: number): void {
+    if (!this.runner || !this.match) return; // esperando la carga a demanda de los atlas
     const real = Math.min(0.1, dtMs / 1000);
     const p = this.input.activePointer;
     if (settings.controlMode === 'mouse') this.crosshair.setPosition(p.worldX, p.worldY).setAlpha(this.hud.overUi || p.y > 636 ? 0.25 : 0.95);
@@ -312,7 +316,7 @@ export class FightScene extends Phaser.Scene {
         g.fillStyle(col, 0.95); g.fillTriangle(fx + Math.cos(an) * (r + 7), fy + 6 + Math.sin(an) * (r + 7) * 0.95, fx + Math.cos(an + 0.2) * (r - 1), fy + 6 + Math.sin(an + 0.2) * (r - 1) * 0.95, fx + Math.cos(an - 0.2) * (r - 1), fy + 6 + Math.sin(an - 0.2) * (r - 1) * 0.95);
       }
       // marca sobre la cabeza del rival
-      const hy = fy - (foe.cls.id === 'mage' ? 146 : foe.cls.id === 'warrior' ? 126 : 104) - 62 + Math.sin(t * 4) * 2;
+      const hy = fy - (HEAD_Y[foe.cls.id] ?? 104) - 62 + Math.sin(t * 4) * 2;
       if (los) { g.fillStyle(col, 1); g.fillTriangle(fx - 7, hy - 9, fx + 7, hy - 9, fx, hy + 1); }
       else { g.lineStyle(4, col, 1); g.lineBetween(fx - 7, hy - 9, fx + 7, hy + 3); g.lineBetween(fx + 7, hy - 9, fx - 7, hy + 3); } // sin línea de visión: una X, no sólo otro color
     }
@@ -357,7 +361,11 @@ export class FightScene extends Phaser.Scene {
     const sp = Math.hypot(vx, vy);
     this.dustT -= dt / 2;
     if (sp > 150 && Math.random() < dt * 9 * settings.particles) this.vfx.burst('dust', f.x - (vx / sp) * 12, f.y + 6, 1);
-    if (sp > 90 && !dash) { this.stepT[i] -= dt * (sp / 240); if (this.stepT[i] <= 0) { this.stepT[i] = 0.3; if (i === 0 || sp > 120) audio.play(f.cls.id === 'warrior' ? 'stepHeavy' : 'step', i === 0 ? 1 : 0.4); } } else this.stepT[i] = 0.05;
+    const view = this.views[i]; const fs = view?.footsteps;
+    if (fs !== undefined) {
+      // pasos sincronizados con los apoyos reales de la animación de carrera
+      if (fs !== this.stepSeen[i]) { this.stepSeen[i] = fs; if (sp > 90 && !dash && (i === 0 || sp > 120)) audio.play(f.cls.id === 'warrior' || f.cls.id === 'barbarian' ? 'stepHeavy' : 'step', i === 0 ? 1 : 0.4); }
+    } else if (sp > 90 && !dash) { this.stepT[i] -= dt * (sp / 240); if (this.stepT[i] <= 0) { this.stepT[i] = 0.3; if (i === 0 || sp > 120) audio.play(f.cls.id === 'warrior' || f.cls.id === 'barbarian' ? 'stepHeavy' : 'step', i === 0 ? 1 : 0.4); } } else this.stepT[i] = 0.05;
     if (dash === 'charge' && f.cls.id === 'warrior') {
       this.ghostT -= dt;
       if (this.ghostT <= 0) {
@@ -377,44 +385,78 @@ export class FightScene extends Phaser.Scene {
       const tgt = e.target !== undefined ? m.fighters[e.target] : undefined;
       switch (e.type) {
         case 'countdown': this.announce(String(e.n), 0.9); audio.play('tick'); break;
-        case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as 'warrior' | 'mage', rival: this.data0.rival as 'warrior' | 'mage', diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce('¡A LUCHAR!', 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
-        case 'cast':
-          if (e.fx === 'fire') audio.play('fireCharge');
-          else if (e.fx === 'fury') { audio.play('furyCharge'); }
+        case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as Fid, rival: this.data0.rival as Fid, diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce('¡A LUCHAR!', 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
+        case 'cast': {
+          const snd: Record<string, string> = { fire: 'fireCharge', fury: 'furyCharge', arrowPierce: 'bowDraw', arrowSnare: 'bowDraw', rain: 'bowDraw', devastate: 'axeCharge', frenzy: 'frenzyCharge', roar: 'roarCharge', dance: 'shadowCharge', ambush: 'ambushCharge', stab: 'stabCharge', trap: 'trapSet' };
+          if (e.fx && snd[e.fx]) audio.play(snd[e.fx]);
+          if (e.fx === 'frenzy' || e.fx === 'roar') V.flare(who?.x ?? 0, (who?.y ?? 0) - 40, 150, 0xff5a2a, 0.5);
           break;
+        }
         case 'swing': {
           const v = this.views[e.who!];
-          const heavy = e.fx === 'heavy', bash = e.fx === 'bash';
-          v.triggerAction(e.slot!, heavy ? 0.34 : bash ? 0.3 : 0.24);
+          const cid = who?.cls.id ?? 'warrior';
+          const heavy = e.fx === 'heavy' || e.fx === 'devastate', bash = e.fx === 'bash', stab = e.fx === 'stab';
+          v.triggerAction(e.slot!, heavy ? (e.fx === 'devastate' ? 0.4 : 0.34) : bash ? 0.3 : stab ? 0.3 : 0.24);
           const a = e.angle!, r = e.radius!;
           const landed = e.n === 1;
+          const col = heavy ? (SLASH_STRONG[cid] ?? 0xff9a3a) : bash ? 0xffe680 : stab ? 0xff7a9a : (SLASH_COL[cid] ?? 0xdce8ff);
           // al aire: el tajo es más tenue y corto, sin chispas, y suena a "whoosh"; si acierta, se ve y suena distinto (ver onHit)
-          V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * (heavy ? 1.25 : 1.05) * (landed ? 1 : 0.85), heavy ? 0xff9a3a : bash ? 0xffe680 : 0xdce8ff, landed ? (heavy ? 0.3 : 0.22) : 0.16);
-          if (!landed) { V.burst('dust', e.x! + Math.cos(a) * r * 0.7, e.y! + 8 + Math.sin(a) * r * 0.4, 3); audio.play(heavy ? 'heavyMiss' : 'whoosh'); }
-          else audio.play(heavy ? 'heavy' : 'swing');
+          V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * (heavy ? 1.25 : stab ? 0.9 : 1.05) * (landed ? 1 : 0.85), col, landed ? (heavy ? 0.3 : 0.22) : 0.16);
+          if (e.fx === 'devastate' && landed) { V.shake(0.004, 140); V.burst('dust', e.x! + Math.cos(a) * r * 0.8, e.y! + 10 + Math.sin(a) * r * 0.5, 8); }
+          const snd = cid === 'barbarian' ? (heavy ? 'axeHeavy' : 'axeSwing') : (cid === 'assassin' || cid === 'rogue') ? (stab ? 'stab' : 'daggerSwing') : heavy ? 'heavy' : 'swing';
+          if (!landed) { V.burst('dust', e.x! + Math.cos(a) * r * 0.7, e.y! + 8 + Math.sin(a) * r * 0.4, 3); audio.play(snd === 'swing' ? 'whoosh' : snd === 'heavy' ? 'heavyMiss' : snd, 0.5); }
+          else audio.play(snd);
           break;
         }
         case 'hit': this.onHit(e); break;
-        case 'projectile':
-          this.views[e.who!].triggerAction(e.slot!, e.fx === 'fire' ? 0.42 : 0.28);
-          if (e.fx === 'fire') audio.play('fireLaunch'); else audio.play('arcane');
-          V.flare(e.x!, e.y! - 34, e.fx === 'fire' ? 64 : 40, e.fx === 'fire' ? 0xff8a2a : 0x8fd6ff, 0.2);
+        case 'damage':
+          if (e.text === 'poison' && tgt && (e.amount ?? 0) > 0 && settings.damageNumbers) { V.floatText(tgt.x, tgt.y - 60, String(Math.max(1, Math.round(e.amount!))), '#8aff4a', 17, 30, 0.6); if (Math.random() < 0.5) V.burst('arcane', tgt.x, tgt.y - 40, 2, undefined, 360, [0x7aff3a]); }
           break;
-        case 'projHit':
+        case 'projectile': {
+          this.views[e.who!].triggerAction(e.slot!, e.fx === 'fire' ? 0.42 : 0.28);
+          const fx = e.fx ?? '';
+          if (fx === 'fire') audio.play('fireLaunch');
+          else if (fx.startsWith('arrow')) audio.play(fx === 'arrowPierce' ? 'bowHeavy' : fx === 'arrowSnare' ? 'bowSnare' : 'bowShot');
+          else if (fx === 'dagger') audio.play('daggerThrow');
+          else audio.play('arcane');
+          const fc = fx === 'fire' ? 0xff8a2a : fx === 'arrowPierce' ? 0xffd040 : fx === 'arrowSnare' ? 0x9ce4ff : fx === 'dagger' ? 0x9aff6a : fx.startsWith('arrow') ? 0xfff0c0 : 0x8fd6ff;
+          V.flare(e.x!, e.y! - 34, fx === 'fire' ? 64 : 40, fc, 0.2);
+          break;
+        }
+        case 'projHit': {
           e.y = e.y! - 30;
-          if (e.fx === 'fire') {
+          const fx = e.fx ?? '';
+          if (fx === 'fire') {
             V.burst('fire', e.x!, e.y!, 18); V.burst('sparks', e.x!, e.y!, 14); V.burst('smoke', e.x!, e.y!, 5);
             V.shockwave(e.x!, e.y!, 80, 0xff8a2a, 0.4); V.flare(e.x!, e.y!, 150, 0xffb050, 0.3); audio.play('explosion');
-          } else { V.burst('arcane', e.x!, e.y!, 9); V.flare(e.x!, e.y!, 70, 0xa99cff, 0.2); }
+          } else if (fx === 'arrowSnare') { V.burst('ice', e.x!, e.y!, 12); V.shockwave(e.x!, e.y!, 56, 0x9ce4ff, 0.35); V.flare(e.x!, e.y!, 90, 0x9ce4ff, 0.25); audio.play('snare'); }
+          else if (fx === 'arrowPierce') { V.burst('sparks', e.x!, e.y!, 16, undefined, 360, [0xffe080, 0xffffff]); V.shockwave(e.x!, e.y!, 60, 0xffd040, 0.3); V.flare(e.x!, e.y!, 110, 0xffd040, 0.25); }
+          else if (fx.startsWith('arrow')) V.burst('sparks', e.x!, e.y!, 6, undefined, 360, [0xfff0c0, 0xffffff]);
+          else if (fx === 'dagger') { V.burst('arcane', e.x!, e.y!, 10, undefined, 360, [0x9aff6a, 0x4aff2a]); V.flare(e.x!, e.y!, 70, 0x7aff3a, 0.2); }
+          else { V.burst('arcane', e.x!, e.y!, 9); V.flare(e.x!, e.y!, 70, 0xa99cff, 0.2); }
           break;
-        case 'projBlock':
+        }
+        case 'projBlock': {
           e.y = e.y! - 30;
-          if (e.text === 'expired') { V.burst(e.fx === 'fire' ? 'fire' : 'arcane', e.x!, e.y!, 6); break; }
-          V.burst('sparks', e.x!, e.y!, 8, undefined, 360, e.fx === 'fire' ? [0xffb040, 0xff6a14] : [0xbfe0ff, 0xa99cff]);
+          const fx = e.fx ?? '';
+          if (e.text === 'smoke') { V.burst('smoke', e.x!, e.y!, 6); V.burst('dust', e.x!, e.y!, 4); audio.play('smokeHit', 0.5); break; }
+          if (e.text === 'expired') { V.burst(fx === 'fire' ? 'fire' : 'arcane', e.x!, e.y!, 6); break; }
+          V.burst('sparks', e.x!, e.y!, 8, undefined, 360, fx === 'fire' ? [0xffb040, 0xff6a14] : fx.startsWith('arrow') || fx === 'dagger' ? [0xfff0c0, 0xd8c8a0] : [0xbfe0ff, 0xa99cff]);
           V.burst('dust', e.x!, e.y!, 3);
-          if (e.fx === 'fire') { V.burst('fire', e.x!, e.y!, 10); V.shockwave(e.x!, e.y!, 60, 0xff8a2a, 0.3); audio.play('explosion', 0.4); V.shake(0.002, 90); } else audio.play('hit', 0.3);
+          if (fx === 'fire') { V.burst('fire', e.x!, e.y!, 10); V.shockwave(e.x!, e.y!, 60, 0xff8a2a, 0.3); audio.play('explosion', 0.4); V.shake(0.002, 90); } else audio.play(fx.startsWith('arrow') || fx === 'dagger' ? 'arrowStick' : 'hit', 0.3);
           break;
-        case 'dash': audio.play('charge'); V.burst('dust', e.x!, e.y! + 14, 6); break;
+        }
+        case 'dash':
+          if (e.text === 'leap') { audio.play(e.fx === 'warleap' ? 'warLeap' : 'leapHop'); V.burst('dust', e.x!, e.y! + 14, e.fx === 'warleap' ? 10 : 5); if (e.fx === 'warleap') V.flare(e.x!, e.y! - 20, 120, 0xff7a3a, 0.3); }
+          else { audio.play('charge'); V.burst('dust', e.x!, e.y! + 14, 6); }
+          break;
+        case 'leapLand': {
+          const big = e.fx === 'warleap';
+          V.burst('dust', e.x!, e.y! + 10, big ? 16 : 6);
+          if (big) { V.shockwave(e.x!, e.y!, e.radius ?? 95, 0xff7a3a, 0.45); V.shockwave(e.x!, e.y!, (e.radius ?? 95) * 0.6, 0xffd0a0, 0.35, 0.7); V.burst('sparks', e.x!, e.y!, 18, undefined, 360, [0xffb060, 0xff6a2a]); V.shake(0.006, 200); V.hitPause(40); audio.play('warLand'); }
+          else audio.play('leapLand', 0.5);
+          break;
+        }
         case 'dashEnd':
           if (e.text === 'hit') { V.shockwave(e.x!, e.y!, 60, 0xffa040, 0.3); V.burst('sparks', e.x!, e.y!, 10); }
           else if (e.text === 'blocked') { V.burst('dust', e.x!, e.y!, 6); V.burst('sparks', e.x!, e.y!, 6); V.shake(0.003, 100); audio.play('hit', 0.5); }
@@ -423,13 +465,23 @@ export class FightScene extends Phaser.Scene {
         case 'blink': {
           this.views[e.who!].triggerBlink();
           e.y = e.y! - 28; e.y2 = e.y2! - 28;
-          V.burst('arcane', e.x!, e.y!, 16); V.flare(e.x!, e.y!, 130, 0xa070ff, 0.3); V.shockwave(e.x!, e.y!, 50, 0xb090ff, 0.3);
-          V.burst('arcane', e.x2!, e.y2!, 16); V.flare(e.x2!, e.y2!, 130, 0x9fd8ff, 0.3); V.shockwave(e.x2!, e.y2!, 60, 0x9fd8ff, 0.35);
-          for (let i = 1; i < 6; i++) V.burst('arcane', e.x! + (e.x2! - e.x!) * (i / 6), e.y! + (e.y2! - e.y!) * (i / 6), 2);
-          audio.play('blink');
+          const sh = e.fx === 'shadow', c1 = sh ? 0x7a3aff : 0xa070ff, c2 = sh ? 0xd9c4ff : 0x9fd8ff;
+          V.burst(sh ? 'smoke' : 'arcane', e.x!, e.y!, sh ? 8 : 16); V.flare(e.x!, e.y!, 130, c1, 0.3); V.shockwave(e.x!, e.y!, 50, c1, 0.3);
+          V.burst('arcane', e.x2!, e.y2!, 16, undefined, 360, sh ? [0xd9c4ff, 0x9a5aff] : undefined); V.flare(e.x2!, e.y2!, 130, c2, 0.3); V.shockwave(e.x2!, e.y2!, 60, c2, 0.35);
+          for (let i = 1; i < 6; i++) V.burst(sh ? 'smoke' : 'arcane', e.x! + (e.x2! - e.x!) * (i / 6), e.y! + (e.y2! - e.y!) * (i / 6), sh ? 1 : 2);
+          audio.play(sh ? 'shadow' : 'blink');
           break;
         }
+        case 'shadow':
+          V.burst('smoke', e.x!, e.y! - 28, 8); V.burst('arcane', e.x2!, e.y2! - 28, 12, undefined, 360, [0xd9c4ff, 0x9a5aff]); V.flare(e.x2!, e.y2! - 28, 120, 0x9a5aff, 0.3); audio.play('shadow', 0.6);
+          break;
         case 'nova':
+          if (e.fx === 'roar') {
+            this.views[e.who!].triggerAction('a3', 0.42);
+            V.shockwave(e.x!, e.y!, e.radius!, 0xff7a3a, 0.5); V.shockwave(e.x!, e.y!, e.radius! * 0.65, 0xffd0a0, 0.4, 0.7);
+            V.burst('dust', e.x!, e.y!, 16); V.burst('sparks', e.x!, e.y!, 12, undefined, 360, [0xffb060, 0xff6a2a]); V.flare(e.x!, e.y!, e.radius! * 1.4, 0xff5a2a, 0.35);
+            V.shake(0.005, 180); audio.play('roar'); break;
+          }
           this.views[e.who!].triggerAction('a3', 0.42);
           V.shockwave(e.x!, e.y!, e.radius!, 0x9ce4ff, 0.5); V.shockwave(e.x!, e.y!, e.radius! * 0.7, 0xffffff, 0.4, 0.7);
           V.burst('ice', e.x!, e.y!, 22); V.burst('arcane', e.x!, e.y!, 18, undefined, 360, [0xffffff, 0x9ce4ff]); V.flare(e.x!, e.y!, e.radius! * 1.6, 0x9ce4ff, 0.4);
@@ -441,7 +493,13 @@ export class FightScene extends Phaser.Scene {
           V.burst('sparks', e.x!, e.y!, 34); V.burst('fire', e.x!, e.y!, 18); V.burst('dust', e.x!, e.y!, 12); V.flare(e.x!, e.y!, 240, 0xffa040, 0.35);
           V.shake(0.009, 260); V.flashScreen(0xff8a3a, 0.2, 300); V.hitPause(70); audio.play('shock');
           break;
-        case 'zone': this.views[e.who!].triggerAction('ult', 0.5); audio.play('stormMark'); break;
+        case 'zone':
+          this.views[e.who!].triggerAction('ult', 0.5);
+          if (e.fx === 'rain') { audio.play('rainWarn'); V.flare(e.x!, e.y!, e.radius! * 1.2, 0xffd860, 0.5, 0.35); } else audio.play('stormMark');
+          break;
+        case 'zonePulse':
+          V.shockwave(e.x!, e.y!, e.radius! * 0.95, 0xffd860, 0.3, 0.6); V.burst('sparks', e.x!, e.y!, 10, undefined, 360, [0xfff0b0, 0xffd040]); V.burst('dust', e.x!, e.y!, 6); V.shake(0.0025, 90); audio.play('rainHit');
+          break;
         case 'zoneBlast':
           V.burst('fire', e.x!, e.y!, 30); V.burst('arcane', e.x!, e.y!, 26); V.burst('sparks', e.x!, e.y!, 30); V.burst('smoke', e.x!, e.y!, 8);
           V.shockwave(e.x!, e.y!, e.radius! * 1.2, 0xc080ff, 0.55); V.shockwave(e.x!, e.y!, e.radius!, 0xff8a2a, 0.45); V.flare(e.x!, e.y!, 260, 0xffc060, 0.4);
@@ -452,7 +510,56 @@ export class FightScene extends Phaser.Scene {
           else if (e.text === 'root' && tgt) V.floatText(tgt.x, tgt.y - 54, '¡INMOVILIZADO!', '#9ce4ff', 22);
           break;
         case 'lock': if (e.who === 0) { audio.play(e.text === 'on' ? 'click' : 'hover'); V.floatText(m.fighters[0].x, m.fighters[0].y - 96, e.text === 'on' ? 'OBJETIVO FIJADO' : 'OBJETIVO LIBRE', '#ffe9a0', 16); } break;
-        case 'guard': if (who) { V.shockwave(who.x, who.y, 60, 0xcfe0ff, 0.4); V.burst('sparks', who.x, who.y, 10, undefined, 360, [0xdfe8ff]); } audio.play('guard'); break;
+        case 'guard':
+          if (who && e.fx === 'evade') { this.views[e.who!].triggerAction('a4', 0.4); V.burst('smoke', who.x, who.y - 30, 6); V.burst('arcane', who.x, who.y - 30, 10, undefined, 360, [0xd9c4ff, 0x9a5aff]); V.shockwave(who.x, who.y, 60, 0x9a5aff, 0.4); audio.play('evade'); }
+          else if (who && e.fx === 'resist') { V.shockwave(who.x, who.y, 66, 0xff7a3a, 0.4); V.burst('sparks', who.x, who.y - 20, 12, undefined, 360, [0xffb060, 0xff6a2a]); V.burst('dust', who.x, who.y, 6); audio.play('resist'); }
+          else { if (who) { V.shockwave(who.x, who.y, 60, 0xcfe0ff, 0.4); V.burst('sparks', who.x, who.y, 10, undefined, 360, [0xdfe8ff]); } audio.play('guard'); }
+          break;
+        case 'buff':
+          this.views[e.who!].triggerAction('ult', 0.5);
+          V.shockwave(e.x!, e.y!, 150, 0xff4a1a, 0.55); V.shockwave(e.x!, e.y!, 90, 0xffd36a, 0.4); V.burst('fire', e.x!, e.y! - 20, 22); V.burst('sparks', e.x!, e.y! - 20, 24, undefined, 360, [0xffb060, 0xff6a2a]); V.flare(e.x!, e.y! - 30, 260, 0xff5a2a, 0.45);
+          V.shake(0.006, 220); V.flashScreen(0xff5a2a, 0.16, 260); audio.play('frenzy');
+          break;
+        case 'buffEnd': if (who) V.burst('smoke', who.x, who.y - 40, 6); break;
+        case 'smoke':
+          if (e.who !== undefined) this.views[e.who].triggerAction('a4', 0.4);
+          V.burst('smoke', e.x!, e.y!, 20); V.burst('dust', e.x!, e.y!, 8); V.shockwave(e.x!, e.y!, e.radius!, e.text === 'choke' ? 0x9ad87a : 0xd8e4dc, 0.5, 0.5); audio.play('smokePuff');
+          break;
+        case 'smokeEnd': break;
+        case 'trap':
+          this.views[e.who!].triggerAction('a3', 0.4);
+          V.burst('dust', e.x!, e.y!, 6); V.shockwave(e.x!, e.y!, e.radius! * 1.4, 0xd8d8b8, 0.3, 0.6); audio.play('trapPlace');
+          break;
+        case 'trapTrigger': {
+          V.burst('sparks', e.x!, e.y! - 10, 18, undefined, 360, [0xcaff9a, 0x7aff3a]); V.burst('arcane', e.x!, e.y! - 10, 12, undefined, 360, [0x7aff3a, 0xffffff]);
+          V.shockwave(e.x!, e.y!, e.radius! * 2.2, 0x7aff3a, 0.4); V.flare(e.x!, e.y! - 10, 120, 0x9aff6a, 0.3); V.shake(0.003, 100); audio.play('trapSnap');
+          if (tgt) V.floatText(tgt.x, tgt.y - 70, '¡TRAMPA!', '#b8ff7a', 24);
+          break;
+        }
+        case 'trapGone': if (e.text === 'expired') V.burst('dust', e.x!, e.y!, 4); break;
+        case 'poison':
+          if (e.text === 'apply' && tgt) { V.burst('arcane', tgt.x, tgt.y - 40, 6, undefined, 360, [0x7aff3a, 0x2a8a10]); if ((e.n ?? 0) >= 2) V.floatText(tgt.x, tgt.y - 84, `VENENO ×${e.n}`, '#9aff5a', 15, 34, 0.7); audio.play('poisonApply', 0.4); }
+          else if (e.text === 'cashed' && tgt) V.burst('arcane', tgt.x, tgt.y - 30, 18, undefined, 360, [0x7aff3a, 0xffffff]);
+          break;
+        case 'cleanse': if (who) { V.burst('arcane', who.x, who.y - 40, 10, undefined, 360, [0xffffff, 0xb8ffd0]); V.floatText(who.x, who.y - 84, 'Veneno purgado', '#b8ffd0', 15, 34, 0.8); audio.play('cleanse'); } break;
+        case 'weaken': if (tgt) { V.floatText(tgt.x, tgt.y - 84, 'DEBILITADO', '#d098ff', 16, 34, 0.8); V.burst('arcane', tgt.x, tgt.y - 40, 6, undefined, 360, [0xc060ff, 0x6a2a9a]); } break;
+        case 'ambush': {
+          const hit = e.n === 1, ex = e.x!, ey = e.y! - 28, ex2 = e.x2!, ey2 = e.y2! - 28;
+          this.views[e.who!].triggerBlink();
+          V.burst('smoke', ex, ey, 10); V.flare(ex, ey, 110, 0x4aff2a, 0.3); V.shockwave(ex, ey, 50, 0x7aff3a, 0.3);
+          V.burst('arcane', ex2, ey2, 20, undefined, 360, [0x9aff6a, 0xffffff]); V.shockwave(ex2, ey2, e.radius ?? 105, hit ? 0x7aff3a : 0x9aa89a, 0.5); V.flare(ex2, ey2, 180, hit ? 0x7aff3a : 0xaaaaaa, 0.35);
+          if (hit) { V.slash(ex2, ey2, this.match.fighters[e.who!].face, 110, 0xb8ff7a, 0.3); V.shake(0.005, 160); V.hitPause(50); audio.play('ambushHit'); }
+          else { V.floatText(ex2, ey2 - 60, '¡FALLÓ!', '#c8c8c8', 22); audio.play('ambushMiss'); }
+          break;
+        }
+        case 'channel': this.views[e.who!].triggerAction('ult', 0.3); V.flare(e.x!, e.y! - 36, 160, 0x9a5aff, 0.4); V.burst('smoke', e.x!, e.y! - 30, 8); audio.play('flurryStart'); break;
+        case 'flurryHit': {
+          const a = (e.angle ?? 0) + (Math.random() - 0.5) * 1.8, cx = e.x! + Math.cos(a) * 40, cy = e.y! - 28 + Math.sin(a) * 26;
+          V.slash(cx, cy, a, 80, Math.random() < 0.5 ? 0xd9c4ff : 0xb06aff, 0.14);
+          audio.play(e.n === 1 ? 'flurryHit' : 'daggerSwing', 0.5);
+          break;
+        }
+        case 'rage': break;
         case 'shield': if (who) { V.shockwave(who.x, who.y, 66, 0xa488ff, 0.45); V.burst('arcane', who.x, who.y, 10); } audio.play('shield'); break;
         case 'shieldBreak': if (tgt || e.who !== undefined) { const f = m.fighters[e.who ?? 0]; if (e.text === 'broken') { V.burst('arcane', f.x, f.y, 16, undefined, 360, [0xd8ccff, 0xffffff]); V.shockwave(f.x, f.y, 70, 0xd8ccff, 0.3); V.floatText(f.x, f.y - 56, 'Barrera rota', '#d8ccff', 18); audio.play('shieldBreak'); } } break;
         case 'interrupted': this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, '¡INTERRUMPIDO!', '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
@@ -499,7 +606,7 @@ export class FightScene extends Phaser.Scene {
   private onEnd(e: SimEvent): void {
     const m = this.match;
     const r = m.result!;
-    audio.stopMusic();
+    audio.music(null);
     const ko = r.reason === 'ko' || r.reason === 'double-ko';
     this.announce(ko ? '¡K.O.!' : r.reason === 'time' ? '¡TIEMPO!' : 'EMPATE', 2.0, 120);
     if (ko) { audio.play('ko'); this.vfx.shake(0.008, 300); this.vfx.flashScreen(0xffffff, 0.2, 260); this.vfx.hitPause(160); }
@@ -517,7 +624,7 @@ export class FightScene extends Phaser.Scene {
     const [a, b] = m.fighters;
     const d0 = this.data0;
     const outcome = recordMatch({
-      id: d0.matchId!, ranked: !!d0.ranked, player: d0.player as 'warrior' | 'mage', rival: d0.rival as 'warrior' | 'mage', diff: d0.difficulty, winner: r.winner, time: m.time,
+      id: d0.matchId!, ranked: !!d0.ranked, player: d0.player as Fid, rival: d0.rival as Fid, diff: d0.difficulty, winner: r.winner, time: m.time,
       dealt: a.stats.damageDealt, taken: a.stats.damageTaken, interrupts: a.stats.interrupts, projFired: a.stats.projFired, projHit: a.stats.projHit, meleeThrown: a.stats.meleeThrown, meleeHit: a.stats.meleeHit,
     });
     clearRankedPending();

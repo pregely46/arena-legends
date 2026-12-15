@@ -1,14 +1,39 @@
 import { settings } from './settings';
+import { LAYERS, SURFACE_STEP, dataUriBytes, groupSamples, pickVariant } from './audioPlan';
+
+declare const __AUDIO_PACKS__: { music: Record<string, string>; sfx: Record<string, string> } | undefined;
+export type MusicTrack = 'menu' | 'combat';
+interface TrackState { el: HTMLAudioElement; gain: GainNode; url: string }
 
 /**
- * Audio 100 % procedural (Web Audio API): no hay archivos de sonido ni licencias externas.
- * Música y efectos tienen volumen independiente.
+ * Audio (Web Audio API). Base procedural (v0.3–v0.5) + capa de muestras reales (v0.5.2, ver `audioPlan.ts` y `docs/AUDIO.md`):
+ *  - Efectos: muestras WAV cortas (Kenney CC0 + impacto de armadura) superpuestas a los sonidos sintetizados, con variantes, tono y volumen aleatorios.
+ *    Se decodifican en segundo plano tras el primer gesto; hasta entonces (o si fallan) suena la síntesis completa.
+ *  - Música: dos pistas MP3 en elementos <audio> (streaming, sin decodificar toda la pista en memoria: importante en iPhone) enrutadas por Web Audio
+ *    para tener volumen independiente (iOS ignora `HTMLMediaElement.volume`). Se crea cada pista sólo cuando se pide por primera vez.
+ *  - Música, efectos y general tienen volumen independiente. Si no hay pistas, la música de combate es la sintetizada.
  */
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode; private sfxBus!: GainNode; private musicBus!: GainNode;
   private noiseBuf!: AudioBuffer;
   private musicTimer: number | null = null;
+  // --- v0.5.2: muestras, pistas, ducking
+  private curBus!: GainNode;
+  private trackIn!: GainNode; private duckGain!: GainNode;
+  private samples = new Map<string, AudioBuffer>();
+  private groups = new Map<string, string[]>();
+  private lastPick = new Map<string, string>();
+  private surface = 'coliseum';
+  private lastDuck = -1;
+  private tracks: Partial<Record<MusicTrack, TrackState>> = {};
+  private trackFailed: Partial<Record<MusicTrack, boolean>> = {};
+  private want: MusicTrack | null = null;
+  private wantTheme = 'coliseum';
+  private pauseTimers: Partial<Record<MusicTrack, number>> = {};
+  private samplesStarted = false;
+  /** Contadores para pruebas/diagnóstico (se exponen con ?debug=1). */
+  readonly stats = { samplePlays: 0, sampleKeys: 0, tracksCreated: [] as string[], ducks: 0 };
   private step = 0;
   private nextTime = 0;
   musicOn = false;
@@ -16,6 +41,7 @@ class AudioEngine {
 
   /** Debe llamarse tras un gesto del usuario (los navegadores bloquean el audio antes). */
   unlock(): void {
+    const needs = !this.ctx || this.ctx.state !== 'running' || (this.want !== null && !!this.tracks[this.want]?.el.paused);
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
@@ -26,13 +52,35 @@ class AudioEngine {
       this.master.connect(comp); comp.connect(this.ctx.destination);
       this.sfxBus = this.ctx.createGain(); this.sfxBus.connect(this.master);
       this.musicBus = this.ctx.createGain(); this.musicBus.connect(this.master);
+      this.curBus = this.sfxBus;
+      // pistas: compuerta de ducking -> ecualizador suave (libera 2–4 kHz para los efectos) -> bus de música
+      this.duckGain = this.ctx.createGain();
+      const eq = this.ctx.createBiquadFilter(); eq.type = 'peaking'; eq.frequency.value = 3000; eq.Q.value = 0.7; eq.gain.value = -2.5;
+      this.trackIn = this.ctx.createGain(); this.trackIn.connect(this.duckGain); this.duckGain.connect(eq); eq.connect(this.musicBus);
+      this.ctx.onstatechange = () => { if (this.ctx && this.ctx.state === 'running') this.applyMusic(); };
       const len = this.ctx.sampleRate * 1.5;
       this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.applyVolumes();
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // en iOS el estado puede ser 'interrupted' (llamada, bloqueo): también hay que reanudar
+    if (this.ctx.state !== 'running') void this.ctx.resume();
+    this.loadSamples();
+    if (needs) { this.applyMusic(); this.primeCombat(); }
+  }
+
+  /**
+   * iOS sólo deja iniciar un <audio> dentro de un gesto del usuario. La pista de combate se crea y se "activa" (play+pausa, sin sonido) con el primer toque,
+   * para que luego pueda arrancar sin gesto directo cuando empiece una partida. No se decodifica nada más hasta que suene.
+   */
+  private primed = false;
+  private primeCombat(): void {
+    if (this.primed || !this.hasTrack('combat')) return;
+    this.primed = true;
+    const tr = this.makeTrack('combat'); if (!tr) return;
+    const pr = tr.el.play();
+    if (pr) pr.then(() => { if (this.want !== 'combat') tr.el.pause(); }).catch(() => { this.primed = false; });
   }
   applyVolumes(): void {
     if (!this.ctx) return;
@@ -54,7 +102,7 @@ class AudioEngine {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(vol, t0 + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g); g.connect(opt.bus ?? this.sfxBus);
+    o.connect(g); g.connect(opt.bus ?? this.curBus);
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
   private noise(dur: number, vol: number, f0: number, f1: number, q = 1, type: BiquadFilterType = 'bandpass', delay = 0, bus?: GainNode): void {
@@ -65,7 +113,7 @@ class AudioEngine {
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.02, dur / 3));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    s.connect(f); f.connect(g); g.connect(bus ?? this.sfxBus);
+    s.connect(f); f.connect(g); g.connect(bus ?? this.curBus);
     s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
   }
 
@@ -80,6 +128,14 @@ class AudioEngine {
   play(name: string, power = 1): void {
     if (!this.ctx || this.ctx.state !== 'running' || !this.gate(name, 35)) return;
     const v = Math.min(1, 0.5 + power * 0.5);
+    const mix = this.playLayer(name, v);
+    if (mix <= 0) return;
+    if (mix < 1) { const g = this.ctx.createGain(); g.gain.value = mix; g.connect(this.sfxBus); this.curBus = g; }
+    try { this.synth(name, power, v); } finally { this.curBus = this.sfxBus; }
+  }
+
+  /** Sonidos sintetizados (base de v0.3–v0.5). */
+  private synth(name: string, power: number, v: number): void {
     switch (name) {
       case 'swing': this.noise(0.16, 0.35, 900, 3200, 0.8, 'bandpass'); this.tone(180, 0.1, 'sawtooth', 0.05, { slide: 0.5 }); break;
       case 'whoosh': this.noise(0.22, 0.28, 600, 1800, 0.7, 'bandpass'); break;
@@ -120,17 +176,195 @@ class AudioEngine {
       case 'rankup': [392, 523, 659, 784, 1046, 1318, 1568].forEach((f, i) => { this.tone(f, 0.7, 'triangle', 0.2, { delay: i * 0.09 }); this.tone(f / 2, 0.7, 'sine', 0.12, { delay: i * 0.09 }); }); this.noise(0.9, 0.25, 3000, 9000, 1, 'highpass', 0.5); break;
       case 'rankdown': [392, 330, 262].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.14, { delay: i * 0.15, slide: 0.9 })); break;
       case 'ko': this.tone(70, 0.9, 'sine', 0.9, { slide: 0.3 }); this.noise(0.9, 0.6, 1500, 80, 0.7, 'lowpass'); break;
+      // ---- v0.5: sonidos propios de cada clase (todo sintetizado)
+      case 'daggerSwing': this.noise(0.1, 0.3, 2400, 6000, 1.2, 'bandpass'); this.tone(900, 0.07, 'triangle', 0.05, { slide: 1.8 }); break;
+      case 'stab': this.noise(0.12, 0.4, 3000, 800, 1, 'bandpass'); this.tone(420, 0.1, 'sawtooth', 0.1, { slide: 0.4 }); this.tone(2200, 0.05, 'square', 0.05); break;
+      case 'stabCharge': this.tone(500, 0.28, 'triangle', 0.08, { slide: 2.2, attack: 0.2 }); break;
+      case 'shadow': this.tone(260, 0.25, 'sine', 0.3, { slide: 0.3 }); this.noise(0.3, 0.3, 4000, 300, 1.2, 'bandpass'); this.tone(90, 0.3, 'sine', 0.3, { slide: 0.5, delay: 0.05 }); break;
+      case 'evade': this.noise(0.4, 0.3, 500, 4000, 1, 'bandpass'); this.tone(700, 0.35, 'sine', 0.12, { slide: 2 }); this.tone(1050, 0.3, 'sine', 0.08, { slide: 1.8, delay: 0.05 }); break;
+      case 'shadowCharge': this.noise(0.3, 0.3, 300, 3000, 1.2, 'bandpass'); this.tone(140, 0.3, 'sawtooth', 0.08, { slide: 2.5, attack: 0.2 }); break;
+      case 'flurryStart': this.noise(0.25, 0.4, 600, 5000, 1, 'bandpass'); this.tone(200, 0.25, 'sawtooth', 0.12, { slide: 2 }); break;
+      case 'flurryHit': this.noise(0.06, 0.45, 4200, 900, 1.5, 'bandpass'); this.tone(1300 + Math.random() * 500, 0.06, 'square', 0.08); break;
+      case 'bowShot': this.tone(180, 0.09, 'triangle', 0.3, { slide: 0.4 }); this.noise(0.12, 0.25, 2500, 5000, 1, 'bandpass'); this.tone(1400, 0.1, 'sine', 0.06, { slide: 0.5 }); break;
+      case 'bowHeavy': this.tone(120, 0.18, 'triangle', 0.5, { slide: 0.35 }); this.noise(0.25, 0.4, 1800, 6000, 0.8, 'bandpass'); this.tone(900, 0.2, 'sawtooth', 0.07, { slide: 0.4 }); break;
+      case 'bowSnare': this.tone(150, 0.12, 'triangle', 0.35, { slide: 0.4 }); this.noise(0.18, 0.28, 2000, 7000, 1, 'bandpass'); this.tone(1800, 0.2, 'sine', 0.08, { slide: 0.6, delay: 0.04 }); break;
+      case 'bowDraw': this.noise(0.4, 0.14, 400, 1400, 3, 'bandpass'); this.tone(110, 0.45, 'triangle', 0.08, { slide: 1.6, attack: 0.3 }); break;
+      case 'arrowStick': this.tone(260, 0.05, 'square', 0.12, { slide: 0.6 }); this.noise(0.05, 0.2, 1500, 400, 1, 'lowpass'); break;
+      case 'snare': this.tone(1568, 0.25, 'sine', 0.14, { slide: 0.6 }); this.tone(2093, 0.3, 'triangle', 0.1, { slide: 0.5, delay: 0.05 }); this.noise(0.2, 0.3, 5000, 1500, 2, 'highpass'); break;
+      case 'leapHop': this.noise(0.14, 0.22, 800, 2600, 0.8, 'bandpass'); this.tone(320, 0.14, 'sine', 0.12, { slide: 1.8 }); break;
+      case 'leapLand': this.noise(0.08, 0.18, 600, 200, 1, 'lowpass'); this.tone(110, 0.1, 'sine', 0.2, { slide: 0.6 }); break;
+      case 'smokePuff': this.noise(0.5, 0.4, 1800, 300, 0.6, 'lowpass'); this.tone(130, 0.3, 'sine', 0.15, { slide: 0.5 }); this.noise(0.25, 0.25, 4000, 1500, 1, 'highpass', 0.02); break;
+      case 'smokeHit': this.noise(0.14, 0.25, 900, 250, 1, 'lowpass'); break;
+      case 'rainWarn': this.tone(520, 0.9, 'triangle', 0.1, { slide: 1.8, attack: 0.5 }); this.noise(0.9, 0.2, 800, 4000, 1.5, 'bandpass'); break;
+      case 'rainHit': this.noise(0.3, 0.5, 4500, 800, 0.8, 'bandpass'); for (let i = 0; i < 4; i++) this.tone(300 + i * 90, 0.06, 'square', 0.06, { delay: i * 0.04 }); this.tone(80, 0.2, 'sine', 0.3, { slide: 0.5 }); break;
+      case 'axeSwing': this.noise(0.22, 0.4, 500, 2200, 0.7, 'bandpass'); this.tone(130, 0.18, 'sawtooth', 0.09, { slide: 0.5 }); break;
+      case 'axeHeavy': this.noise(0.34, 0.55, 350, 2400, 0.6, 'bandpass'); this.tone(80, 0.3, 'sawtooth', 0.16, { slide: 0.4 }); this.tone(60, 0.25, 'sine', 0.4, { slide: 0.6 }); break;
+      case 'axeCharge': this.noise(0.55, 0.3, 200, 1600, 1.2, 'bandpass'); this.tone(75, 0.55, 'sawtooth', 0.12, { slide: 2.5, attack: 0.4 }); break;
+      case 'warLeap': this.noise(0.3, 0.45, 300, 2000, 0.8, 'bandpass'); this.tone(90, 0.3, 'sawtooth', 0.2, { slide: 2.2 }); break;
+      case 'warLand': this.noise(0.5, 0.8, 1500, 80, 0.6, 'lowpass'); this.tone(52, 0.5, 'sine', 0.95, { slide: 0.5 }); this.tone(130, 0.3, 'square', 0.1, { slide: 0.4 }); break;
+      case 'roarCharge': this.tone(80, 0.3, 'sawtooth', 0.1, { slide: 1.6, attack: 0.2 }); this.noise(0.3, 0.2, 200, 900, 2, 'bandpass'); break;
+      case 'roar': this.tone(95, 0.7, 'sawtooth', 0.4, { slide: 0.55 }); this.tone(142, 0.7, 'square', 0.12, { slide: 0.5 }); this.noise(0.65, 0.5, 700, 150, 1.3, 'bandpass'); this.tone(48, 0.6, 'sine', 0.6, { slide: 0.6 }); break;
+      case 'resist': this.tone(110, 0.4, 'sawtooth', 0.14, { slide: 1.3 }); this.noise(0.25, 0.3, 1800, 500, 2, 'bandpass'); this.tone(70, 0.4, 'sine', 0.35, { slide: 0.7 }); break;
+      case 'frenzyCharge': this.noise(0.4, 0.35, 150, 2500, 1, 'bandpass'); this.tone(65, 0.4, 'sawtooth', 0.18, { slide: 3, attack: 0.3 }); break;
+      case 'frenzy': this.tone(70, 0.8, 'sawtooth', 0.35, { slide: 0.5 }); this.noise(0.7, 0.6, 2500, 100, 0.7, 'lowpass'); [220, 330, 440].forEach((f, i) => this.tone(f, 0.5, 'square', 0.08, { delay: i * 0.05, slide: 0.7 })); break;
+      case 'poisonApply': this.tone(240, 0.18, 'sine', 0.14, { slide: 0.5 }); this.noise(0.12, 0.14, 1200, 400, 2, 'bandpass'); break;
+      case 'cleanse': [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.09, { delay: i * 0.05 })); break;
+      case 'daggerThrow': this.noise(0.14, 0.3, 1500, 4500, 1, 'bandpass'); this.tone(600, 0.12, 'triangle', 0.1, { slide: 1.5 }); break;
+      case 'trapPlace': this.tone(200, 0.08, 'square', 0.14, { slide: 0.5 }); this.tone(140, 0.12, 'square', 0.1, { delay: 0.06, slide: 0.6 }); this.noise(0.1, 0.15, 3000, 1000, 2, 'bandpass', 0.05); break;
+      case 'trapSnap': this.tone(1400, 0.08, 'square', 0.2, { slide: 0.3 }); this.noise(0.18, 0.55, 5000, 600, 1, 'highpass'); this.tone(110, 0.25, 'sine', 0.4, { slide: 0.5 }); this.tone(700, 0.2, 'triangle', 0.1, { slide: 0.4, delay: 0.03 }); break;
+      case 'ambushCharge': this.tone(200, 0.55, 'sine', 0.1, { slide: 3.5, attack: 0.4 }); this.noise(0.55, 0.18, 300, 2800, 1.5, 'bandpass'); break;
+      case 'ambushHit': this.noise(0.25, 0.7, 3500, 300, 1, 'lowpass'); this.tone(100, 0.3, 'sine', 0.7, { slide: 0.3 }); this.tone(1700, 0.1, 'square', 0.14); this.tone(2200, 0.12, 'square', 0.08, { delay: 0.04 }); break;
+      case 'ambushMiss': this.tone(300, 0.2, 'sine', 0.16, { slide: 0.4 }); this.noise(0.18, 0.2, 2000, 300, 1, 'bandpass'); break;
+      case 'trapSet': this.tone(300, 0.2, 'triangle', 0.06, { slide: 1.5, attack: 0.1 }); break;
       default: break;
     }
   }
 
+  // ---------------------------------------------------------------- muestras reales (v0.5.2)
+  /** Superficie de pisada según la arena (grupos `stepR/stepC/stepS`). */
+  setSurface(arena: string): void { this.surface = arena; }
+
+  /** Decodifica en segundo plano las muestras incluidas en el HTML (una sola vez, tras el primer gesto). */
+  private loadSamples(): void {
+    if (this.samplesStarted || !this.ctx) return;
+    const pack = typeof __AUDIO_PACKS__ !== 'undefined' ? __AUDIO_PACKS__ : undefined;
+    if (!pack) return;
+    this.samplesStarted = true;
+    const ctx = this.ctx;
+    // decodeAudioData con promesas no existe en Safari < 14.1: se usa la forma con callbacks
+    const decode = (buf: ArrayBuffer): Promise<AudioBuffer> => new Promise((res, rej) => { try { const r = ctx.decodeAudioData(buf, res, rej); if (r && typeof r.then === 'function') r.then(res, rej); } catch (e) { rej(e); } });
+    // en tandas pequeñas: evita decodificar ~70 muestras a la vez (pico de memoria/CPU en móviles)
+    const queue = Object.entries(pack.sfx);
+    const worker = async (): Promise<void> => {
+      for (let it = queue.shift(); it; it = queue.shift()) {
+        try { this.samples.set(it[0], await decode(dataUriBytes(it[1]).buffer as ArrayBuffer)); } catch { /* una muestra rota no impide el resto */ }
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]).then(() => { this.groups = groupSamples([...this.samples.keys()]); this.stats.sampleKeys = this.samples.size; });
+  }
+
+  private sample(key: string, gain: number, rate?: [number, number]): void {
+    const buf = this.samples.get(key); if (!buf) return;
+    const c = this.ctx!; const src = c.createBufferSource(); src.buffer = buf;
+    src.playbackRate.value = rate ? rate[0] + Math.random() * (rate[1] - rate[0]) : 1 + (Math.random() - 0.5) * 0.08;
+    const g = c.createGain(); g.gain.value = gain * (0.9 + Math.random() * 0.2);
+    src.connect(g); g.connect(this.sfxBus); src.start();
+    this.stats.samplePlays++;
+  }
+
+  /** Reproduce las muestras de un sonido y devuelve cuánta síntesis conservar (1 = sólo síntesis, si no hay muestras). */
+  private playLayer(name: string, v: number): number {
+    const L = LAYERS[name];
+    if (!L || !this.groups.size) return 1;
+    let played = false;
+    for (const ref of L.g) {
+      let prefix = Array.isArray(ref) ? ref[Math.floor(Math.random() * ref.length)] : ref;
+      if (prefix === '@step') prefix = SURFACE_STEP[this.surface] ?? 'stepR';
+      const keys = this.groups.get(prefix); if (!keys) continue;
+      const key = pickVariant(keys, this.lastPick.get(prefix), Math.random());
+      if (!key) continue;
+      this.lastPick.set(prefix, key);
+      this.sample(key, L.gain * v, L.rate); played = true;
+    }
+    if (!played) return 1;
+    if (L.duck) this.duck(L.duck);
+    return L.synth;
+  }
+
+  /** Baja la música un instante (ataque rápido, regreso lento) para que los golpes fuertes no queden tapados. */
+  private duck(depth: number): void {
+    const c = this.ctx!; const now = c.currentTime;
+    if (now - this.lastDuck < 0.12) return;
+    this.lastDuck = now; this.stats.ducks++;
+    const g = this.duckGain.gain;
+    g.cancelScheduledValues(now); g.setTargetAtTime(1 - depth, now, 0.02); g.setTargetAtTime(1, now + 0.2, 0.25);
+  }
+
+  // ---------------------------------------------------------------- pistas de música (v0.5.2)
+  /**
+   * Pide la música de una escena: 'menu' (menú, selección, ajustes, estadísticas, resultados), 'combat' (partida) o null (silencio).
+   * Cruza suavemente entre pistas (≈1,5 s). Antes del primer gesto sólo se recuerda la petición y se aplica en `unlock()`.
+   */
+  music(track: MusicTrack | null, fallbackTheme = 'coliseum'): void {
+    this.want = track; this.wantTheme = fallbackTheme;
+    this.applyMusic();
+  }
+
+  private hasTrack(t: MusicTrack): boolean {
+    const pack = typeof __AUDIO_PACKS__ !== 'undefined' ? __AUDIO_PACKS__ : undefined;
+    return !!pack?.music[t] && !this.trackFailed[t];
+  }
+
+  private makeTrack(t: MusicTrack): TrackState | null {
+    if (this.tracks[t]) return this.tracks[t]!;
+    const pack = typeof __AUDIO_PACKS__ !== 'undefined' ? __AUDIO_PACKS__ : undefined;
+    if (!this.ctx || !pack?.music[t]) return null;
+    try {
+      const el = new Audio();
+      // navegadores sin decodificador MP3 (p. ej. WebKit de Linux sin GStreamer): se evita cargar la pista (allí cuelga el proceso) y se usa el respaldo
+      if (!el.canPlayType('audio/mpeg')) { this.trackFailed[t] = true; return null; }
+      const url = URL.createObjectURL(new Blob([dataUriBytes(pack.music[t]).buffer as ArrayBuffer], { type: 'audio/mpeg' }));
+      el.loop = true; el.preload = 'auto'; el.src = url;
+      el.addEventListener('error', () => { this.trackFailed[t] = true; this.applyMusic(); });
+      const gain = this.ctx.createGain(); gain.gain.value = 0;
+      this.ctx.createMediaElementSource(el).connect(gain); gain.connect(this.trackIn);
+      this.tracks[t] = { el, gain, url };
+      this.stats.tracksCreated.push(t);
+      return this.tracks[t]!;
+    } catch (e) { console.warn('pista no disponible', t, e); this.trackFailed[t] = true; return null; }
+  }
+
+  private applyMusic(): void {
+    if (!this.ctx) return;
+    const want = this.want; const real = want !== null && this.hasTrack(want);
+    for (const t of ['menu', 'combat'] as MusicTrack[]) {
+      if (t === want && real) this.fadeIn(t); else this.fadeOut(t);
+    }
+    // sin pista real: la música de combate sigue siendo la sintetizada de v0.5; el menú, silencio
+    if (want === 'combat' && !real) this.startMusic(this.wantTheme); else this.stopMusic();
+  }
+
+  private fadeIn(t: MusicTrack): void {
+    const tr = this.makeTrack(t); if (!tr || !this.ctx) return;
+    window.clearTimeout(this.pauseTimers[t]);
+    const level = t === 'combat' ? 0.85 : 1; // el combate queda un poco por debajo para dejar espacio a los efectos
+    tr.gain.gain.cancelScheduledValues(this.ctx.currentTime); tr.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.5);
+    if (tr.el.paused && !document.hidden) {
+      if (t === 'combat' && tr.el.currentTime > 1) tr.el.currentTime = 0; // cada partida empieza la pista desde el principio
+      const pr = tr.el.play(); if (pr) pr.catch(() => { /* sin gesto aún o interrumpida: se reintenta en el próximo unlock() */ });
+    }
+  }
+
+  private fadeOut(t: MusicTrack): void {
+    const tr = this.tracks[t]; if (!tr || !this.ctx) return;
+    tr.gain.gain.cancelScheduledValues(this.ctx.currentTime); tr.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
+    window.clearTimeout(this.pauseTimers[t]);
+    this.pauseTimers[t] = window.setTimeout(() => { if (this.want !== t) tr.el.pause(); }, 2500);
+  }
+
+  /** Al volver a la pestaña/app (iOS suspende el audio en segundo plano) se reanuda lo que corresponda. */
+  onVisibility(): void {
+    if (!this.ctx) return;
+    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); return; }
+    if (this.ctx.state !== 'running') void this.ctx.resume();
+    this.applyMusic();
+  }
+
   // ---------------------------------------------------------------- música (generada, en bucle)
-  private readonly bpm = 104;
-  private readonly roots = [57, 53, 48, 55]; // Am, F, C, G (en MIDI): progresión épica
+  /** Temas originales por escenario (todo sintetizado): tempo, progresión de acordes (raíces MIDI), timbre de la melodía y percusión. */
+  private static readonly THEMES: Record<string, { bpm: number; roots: number[]; lead: OscillatorType; drums: number; leadVol: number }> = {
+    coliseum: { bpm: 104, roots: [57, 53, 48, 55], lead: 'square', drums: 1, leadVol: 0.035 },       // Am F C G: épico y marcial
+    ruins: { bpm: 94, roots: [50, 46, 41, 48], lead: 'triangle', drums: 0.8, leadVol: 0.07 },         // Dm Bb F C: sombrío y solemne
+    sanctuary: { bpm: 82, roots: [52, 48, 43, 50], lead: 'sine', drums: 0.35, leadVol: 0.09 },        // Em C G D: etéreo, percusión suave
+  };
+  private theme = AudioEngine.THEMES.coliseum;
+  private get bpm(): number { return this.theme.bpm; }
+  private get roots(): number[] { return this.theme.roots; }
   private readonly midi = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
 
-  startMusic(): void {
+  startMusic(theme = 'coliseum'): void {
     if (!this.ctx || this.musicOn) return;
+    this.theme = AudioEngine.THEMES[theme] ?? AudioEngine.THEMES.coliseum;
     this.musicOn = true; this.step = 0; this.nextTime = this.t() + 0.1;
     this.musicTimer = window.setInterval(() => this.scheduleMusic(), 120);
   }
@@ -165,9 +399,10 @@ class AudioEngine {
     const inBar = i % 8;
     const spb = 60 / this.bpm;
     // tambores: timbal grave en 1 y 3 + redoble
-    if (inBar === 0 || inBar === 4) { this.mtone(this.midi(root - 24), t0, 0.5, 'sine', 0.9, 0.004); this.mnoise(t0, 0.18, 0.22, 220, 'lowpass'); }
-    if (inBar === 2 || inBar === 6) this.mnoise(t0, 0.08, 0.09, 1800, 'highpass');
-    if (inBar === 7 && bar % 2 === 1) { this.mnoise(t0, 0.07, 0.12, 1500, 'highpass'); this.mnoise(t0 + spb / 4, 0.07, 0.12, 1500, 'highpass'); }
+    const dk = this.theme.drums;
+    if (inBar === 0 || inBar === 4) { this.mtone(this.midi(root - 24), t0, 0.5, 'sine', 0.9 * dk, 0.004); this.mnoise(t0, 0.18, 0.22 * dk, 220, 'lowpass'); }
+    if (inBar === 2 || inBar === 6) this.mnoise(t0, 0.08, 0.09 * dk, 1800, 'highpass');
+    if (inBar === 7 && bar % 2 === 1) { this.mnoise(t0, 0.07, 0.12 * dk, 1500, 'highpass'); this.mnoise(t0 + spb / 4, 0.07, 0.12 * dk, 1500, 'highpass'); }
     // acorde sostenido de cuerdas (cada 4 tiempos)
     if (inBar === 0) {
       for (const iv of [0, 7, 12, 15]) {
@@ -182,7 +417,7 @@ class AudioEngine {
       [12, -1, 10, -1, 7, -1, 5, -1], [7, 5, 3, -1, 2, -1, 0, -1],
     ][bar % 4];
     const n = phr[inBar];
-    if (n >= 0 && bar >= 2) this.mtone(this.midi(root + 12 + n), t0, spb * 0.9, 'square', 0.035, 0.015);
+    if (n >= 0 && bar >= 2) this.mtone(this.midi(root + 12 + n), t0, spb * 0.9, this.theme.lead, this.theme.leadVol, 0.015);
   }
 }
 

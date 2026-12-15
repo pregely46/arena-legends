@@ -11,6 +11,8 @@ import { packFor } from './spritePacks';
  * paquete externo sin tocar el combate (ver assets/README.md).
  */
 export interface CharacterSkin {
+  /** Contador de apoyos de pie del ciclo de carrera (sólo máscaras con animación por cuadros): el sonido de pasos se dispara con cada incremento. */
+  footsteps?: number;
   readonly cls: ClassId;
   /** Posición en pantalla de la cabeza (para barras, retratos, efectos). */
   headS: { x: number; y: number };

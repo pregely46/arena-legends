@@ -29,6 +29,7 @@ export class ResultsScene extends Phaser.Scene {
 
   create(d: ResultData): void {
     applyViewport(this);
+    this.time.delayedCall(2800, () => audio.music('menu')); // la música del menú vuelve con fundido después del jingle de victoria/derrota
     this.input.setDefaultCursor('default');
     menuBackdrop(this, 0.74);
     const win = d.winner === 0, draw = d.winner === -1;

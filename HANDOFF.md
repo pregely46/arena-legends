@@ -2,62 +2,62 @@
 
 Documento de traspaso: permite retomar desde una conversación nueva sin contexto previo. Complementa `CLAUDE.md` (reglas permanentes). **Actualizalo al final de cada sesión.**
 
-Última actualización: 2026-12-14 · Versión del juego: **v0.4** · Hito actual: **migración a Claude Code Web verificada**.
+Última actualización: 2026-12-14 · Versión del juego: **v0.5** (rama `claude/arena-legends-v0.5-expansion`, PR abierta **sin fusionar**, pendiente de revisión humana) · `main` = v0.4 migrado.
 
 ## Dónde estamos
-- El proyecto vino de Claude en Chrome como `arena-legends-v0.4-codigo-fuente.zip`. Se extrajo en la raíz del repo; el commit `Importar ARENA LEGENDS v0.4` contiene el código original sin modificaciones (salvo que se omitieron los `.pyc`). El ZIP sigue disponible en el historial de git (commit `019b85e`).
-- Cambios de la migración (commit aparte): `.gitignore` completo, `CLAUDE.md`, `HANDOFF.md`, versión de `package.json` 0.3.0 → 0.4.0 (estaba desfasada), rutas de las pruebas de navegador hechas portables (apuntaban a `/home/claude/...`), y el ZIP quitado del árbol de trabajo.
-- **No se desarrolló ninguna funcionalidad nueva.** No se regeneró ningún sprite.
+v0.5 agrega seis luchadores jugables (Guerrero, Mago + Asesino, Arquero, Bárbaro, Pícaro), tres arenas (Coliseo, Ruinas del Reino, Santuario de Hielo), música sintetizada por arena, IA por arquetipo, menú/selección/estadísticas renovados, carga a demanda de atlas y un proyecto Android (Capacitor) **sin compilar**. Detalle: `CHANGELOG.md`, `docs/V04_VS_V05.md`.
 
-## Verificación de la migración (2026-12-14, entorno Claude Code Web)
-| Comprobación | Resultado |
-|---|---|
-| `npm ci` | OK, 0 vulnerabilidades |
-| `tsc --noEmit` (TypeScript 7.0.2) | Sin errores |
-| `npm test` | 129/129 |
-| `npm run build` | `dist/index.html` ≈8,1 MB; `THIRD_PARTY_LICENSES.txt` se regenera idéntico |
-| keyboard / extremes / skin / ranked / touch (Chrome real, WebGL por software) | 30/30 · 24/24 · 11/11 · 23/23 · 45/45 |
-| sprites (build `--dev`) | 52/52 |
-| Escaneo de credenciales/datos personales | Nada hallado (sin `.env`, claves, tokens ni correos) |
-Coincide exactamente con la línea base de `KNOWN_ISSUES.md`. No se ejecutaron `tests/balance.ts`, `bench.ts`, `perf.py` ni el pipeline `bake_char.py`/Blender (no hacía falta para validar la migración).
+### Estado de verificación (ver `docs/TEST_RESULTS_v0.5.txt` para el detalle de la corrida final)
+- `tsc` limpio · 173 unitarias · navegador: keyboard, extremes, skin, ranked, touch (producción) + sprites y roster (`--dev`).
+- Equilibrio IA vs IA: `docs/BALANCE_RESULTS_v0.5_*`; contraataques marcados (Arquero>Mago, Asesino>Arquero, Mago>Pícaro) documentados, **no** corregidos a la fuerza.
+
+## v0.5.1 — iPhone / GitHub Pages
+Ver `docs/DESPLIEGUE_GITHUB_PAGES.md`. Rama de despliegue `claude/arena-legends-pages` (sólo `index.html`); activar Pages a mano (Settings → Pages → Deploy from a branch). Regenerar: `scripts/deploy-pages.sh` + push. Prueba WebKit: `tests/browser/webkit_ios.py` (WebKit se instala con `PLAYWRIGHT_BROWSERS_PATH=<dir> python3 -m playwright install webkit` + libs apt; hace falta permitir `cdn.playwright.dev`).
+
+## v0.5.2 — Audio
+Ver `docs/AUDIO.md`. Los MP3/WAV de Pixabay viven sólo en `assets-src/audio-private/` (**ignorado por git**; se regenera con `tools/audio/prepare_audio.py` desde los originales) y se incrustan en el HTML; Kenney (CC0) está en `assets/audio/sfx/`. `scripts/deploy-pages.sh` publica el HTML (con audio) en `claude/arena-legends-pages`. Si se pierde `assets-src/audio-private/`, pedir de nuevo los tres MP3 al usuario.
 
 ## Cómo arrancar una sesión nueva
 ```bash
-git checkout claude/arena-legends-migration-setup-i28gus   # o la rama que se indique
+git checkout claude/arena-legends-v0.5-expansion
 npm ci
-pip install playwright pillow          # sólo para pruebas de navegador / sprites
-npm run check                          # typecheck + 129 pruebas + build
+pip install playwright pillow          # sólo pruebas de navegador / sprites
+npm run check                          # typecheck + 184 pruebas + build
+node scripts/build.cjs --dev           # antes de sprites.py y roster.py
+npx tsx tests/matrix.ts 40 normal coliseum --write   # matriz 6×6 (≈ minutos)
 ```
-Lectura mínima: `CLAUDE.md` → este archivo → `KNOWN_ISSUES.md`. Sólo si el trabajo lo requiere: `DEVELOPMENT_STATE.md`, `docs/SPRITE_PIPELINE.md`, `docs/V03_VS_V04.md`.
+Lectura mínima: `CLAUDE.md` → este archivo → `KNOWN_ISSUES.md` → `docs/ARQUITECTURA_BASE_REUTILIZABLE.md` si vas a tocar estructura.
 
 ## Mapa del repositorio
 ```
-src/sim/        simulación pura (config/match/ai/nav/runner/geometry)  ← sin Phaser
-src/game/       escenas, skins/atlas, HUD, táctil, audio, perfil
-scripts/        build.cjs (empaquetado a un solo HTML)
-assets/sprites/ atlas WebP generados (Guerrero, Mago)   assets-src/ modelos KayKit CC0
-tools/          pipeline de sprites (Python+three.js) y capturas
-tests/          unitarias (*.test.ts), balance (*.ts), navegador (browser/*.py)
-docs/ licenses/ documentación, resultados de balance, licencias
+src/sim/        simulación pura (config=TODO el balance y las clases, match, ai, nav, runner)  ← sin Phaser
+src/game/       escenas, atlasSkin (SLOT_ANIM/TRAILS por clase), spritePacks+loader (carga a demanda),
+                arenaScene (Ruinas/Santuario), icons, vfx, audio (síntesis + temas), hud, táctil, perfil
+scripts/        build.cjs (un solo HTML), android-prepare.cjs
+android/        proyecto Capacitor 7 (no compilado)     assets/sprites/ atlas de las 6 clases
+tools/          pipeline de sprites (bake_char.py + specs/<clase>.json) y capturas
+tests/          *.test.ts unitarias; matrix.ts (36 combinaciones); browser/*.py
+docs/           informes, capturas (screenshots_v0.5, comparacion_v04_v05), resultados de balance
 ```
 
-## Limitaciones conocidas (resumen; detalle en KNOWN_ISSUES.md)
-- Sin medir: FPS reales en GPU/móvil, memoria de texturas (≈64 MB calculados), táctil en celular real, audio, balance con humanos, Safari/iOS.
-- Arte: sólo Guerrero y Mago; HUD/estadísticas/ajustes y arena sin rediseño; sin música real.
-- Blender (`blender_bake.py`) sin ejecutar. Capacitor/Android: sólo guía, sin proyecto.
-- Referencias a carpetas `capturas/` y `combates/` en `PROJECT_STATUS.md` que **no** vinieron en el ZIP (eran evidencia visual; `screenshots/` sí está).
-- `tests/browser/perf.py` y `tools/capture/*.py` no se ejecutaron en la migración.
+## Receta: agregar un luchador
+`docs/SPRITE_PIPELINE.md` (hornear) → clase en `src/sim/config.ts` (stats, `AbilityDef`, role/strengths/weaknesses/tips) → IA en `src/sim/ai.ts` → `SLOT_ANIM`/`TRAILS`/`CLASS_GLOW` en `atlasSkin.ts` → íconos (`icons.ts`), sonidos (`audio.ts`), `CLASS_COL` (`ui.ts`) → `tests/classes.test.ts`, `tests/roster.test.ts`, `matrix.ts` → `docs/`.
 
-## Próximos pasos sugeridos (a decidir con el usuario; ninguno iniciado)
-1. Revisar y aprobar la PR de migración → fusionar a `main`.
-2. Validación humana: probar en teclado y celular reales (fluidez, tamaño de botones, FPS). Si va lento: regenerar con `--scale 0.5`.
-3. Rediseño de HUD/estadísticas/ajustes y arena (columnas/arcos/multitud).
-4. Música y efectos reales (hoy sintetizados).
-5. Nueva clase (Asesino con `Rogue.glb`) siguiendo `docs/SPRITE_PIPELINE.md` → "Agregar una clase nueva".
-6. Capacitor/Android sólo tras validar 2 (sin publicar ni comprar).
-7. Base reutilizable para otros juegos: extraer lo genérico (paso fijo, pipeline de sprites, entrada táctil, perfil) cuando haya un segundo juego que lo justifique; hoy no está separado.
+## Limitaciones conocidas (detalle en KNOWN_ISSUES.md)
+- Sin medir: FPS/GPU/móvil real, táctil real, audio, balance humano, Safari/iOS. **No hay APK** (SDK bloqueado aquí).
+- Coliseo sin rediseñar. Contraataques fuertes en IA vs IA. Espejos Arquero/Pícaro ≈ 2 min. HTML ≈ 17,7 MB.
+- Etiqueta `v0.4` creada localmente; su push falló en la migración (reintentar).
+
+## Próximos pasos sugeridos
+1. Revisar la PR de v0.5 (no fusionada) y probar a mano: teclado, celular, audio, selección de arena.
+2. Balance con humanos; ajustar contraataques en `src/sim/config.ts` y rehacer matriz.
+3. Rediseñar el Coliseo (reutilizar `arenaScene.ts` como base).
+4. Compilar el APK en una máquina con Android SDK (`docs/ANDROID_CAPACITOR.md`), firma/ícono propios; **sin publicar ni pagar** sin autorización.
+5. Música compuesta/licenciada (CC0) en lugar de la sintetizada.
+6. Si algún móvil modesto va lento: regenerar atlas con `--scale 0.5` y/o reducir `MAX_EXTRA`.
 
 ## Registro de sesiones
 | Fecha | Qué se hizo | Estado |
 |---|---|---|
-| 2026-12-14 | Migración: extracción, verificación completa, CLAUDE.md, HANDOFF.md, .gitignore, commits y PR | Hecho; pendiente revisión humana |
+| 2026-12-14 | Migración v0.4 a Claude Code Web | Fusionada a `main` |
+| 2026-12-14 | Expansión v0.5 (seis luchadores, arenas, música, Android) | PR abierta, sin fusionar |

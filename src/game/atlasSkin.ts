@@ -11,14 +11,24 @@ const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(
 const SLOT_ANIM: Record<string, Partial<Record<SlotId, string>>> = {
   warrior: { basic: 'basic', a1: 'heavy', a2: 'charge', a3: 'bash', a4: 'guard', ult: 'fury', dodge: 'dodge' },
   mage: { basic: 'basic', a1: 'fireball', a2: 'blink', a3: 'nova', a4: 'barrier', ult: 'storm', dodge: 'dodge' },
+  assassin: { basic: 'basic', a1: 'stab', a3: 'cripple', a4: 'evade', ult: 'dance', dodge: 'dodge' },
+  archer: { basic: 'basic', a1: 'pierce', a2: 'leap', a3: 'snare', a4: 'smoke', ult: 'rain', dodge: 'dodge' },
+  barbarian: { basic: 'basic', a1: 'devastate', a2: 'leap', a3: 'roar', a4: 'guard', ult: 'frenzy', dodge: 'dodge' },
+  rogue: { basic: 'basic', a1: 'throw', a2: 'retreat', a3: 'trap', a4: 'smoke', ult: 'ambush', dodge: 'dodge' },
 };
 
-/** Dirección (0..7: N, NE, E, SE, S, SO, O, NO) más cercana a un ángulo de pantalla (0 = este, +π/2 = sur). */
-export function dirIndex(angle: number): number {
-  return (((Math.round(angle / (Math.PI / 4)) + 2) % 8) + 8) % 8;
-}
-/** Centro angular de una dirección. */
-export function dirAngle(d: number): number { return (d - 2) * (Math.PI / 4); }
+/** Estela del arma por clase: animaciones en que se dibuja, cuáles son "pesadas" y colores (ligero / pesado). */
+const TRAILS: Record<string, { anims: string[]; heavy: string[]; light: number; strong: number }> = {
+  warrior: { anims: ['basic', 'heavy', 'bash', 'fury', 'charge'], heavy: ['heavy', 'fury'], light: 0xeaf4ff, strong: 0xffb050 },
+  assassin: { anims: ['basic', 'stab', 'cripple', 'dance'], heavy: ['stab', 'dance'], light: 0xd9c4ff, strong: 0xb06aff },
+  barbarian: { anims: ['basic', 'devastate', 'roar', 'leap'], heavy: ['devastate', 'leap'], light: 0xffd0a0, strong: 0xff6a2a },
+  rogue: { anims: ['basic', 'ambush'], heavy: ['ambush'], light: 0xc8ff9a, strong: 0x6aff3a },
+};
+/** Color del brillo propio de cada clase (aura de estados). */
+const CLASS_GLOW: Record<string, number> = { warrior: 0xff6a4a, mage: 0x8f7aff, assassin: 0xb06aff, archer: 0xffd96a, barbarian: 0xff5a2a, rogue: 0x7aff4a };
+
+import { dirAngle, dirIndex } from './dirs';
+export { dirAngle, dirIndex };
 const angDiff = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /**
@@ -41,6 +51,11 @@ export class AtlasSkin implements CharacterSkin {
   private blinkT = 9; private flashT = 0; private scaleK = 1; private vis = true;
   private readonly slotAnim: Partial<Record<SlotId, string>>;
   private readonly refSpeed: number;
+  /** Apoyos de pie: dos por ciclo de carrera (cuadro 0 y mitad del ciclo); los pasos suenan con la animación, no con un temporizador aparte. */
+  footsteps = 0; private stepIdx = -1;
+  /** Duración visible de cada movimiento (distancia / velocidad de la habilidad), para repartir los cuadros. */
+  private readonly moveDur: Partial<Record<SlotId, number>> = {};
+  private dashSlotT = 0;
   headS = { x: 0, y: 0 };
   /** Estado visible para las pruebas de navegador. */
   debug = { anim: 'idle', frame: 0, dir: 4 };
@@ -48,6 +63,7 @@ export class AtlasSkin implements CharacterSkin {
   constructor(readonly scene: Phaser.Scene, readonly cls: ClassId, readonly side: number, private pack: LoadedPack) {
     this.slotAnim = SLOT_ANIM[cls] ?? {};
     this.refSpeed = CLASSES[cls].speed;
+    for (const sl of ['a2', 'dodge'] as SlotId[]) { const d = CLASSES[cls].abilities[sl]; if (d?.distance && d.speed) this.moveDur[sl] = d.distance / d.speed; }
     this.shadow = scene.add.ellipse(0, 0, 70, 24, 0x000000, 0.38);
     this.spr = scene.add.image(0, 0, pack.texKeys[0], frameName('idle', 4, 0));
     this.fx = scene.add.graphics();
@@ -88,18 +104,28 @@ export class AtlasSkin implements CharacterSkin {
     this.time += dt; this.blinkT += dt;
     const P = this.pack, A = P.m.anims;
     const speed = Math.hypot(s.vx, s.vy);
-    const acting = !!s.castSlot || !!this.one || s.dashing || s.rolling || s.guard || s.stun || s.dead || s.victory;
+    const acting = !!s.castSlot || !!this.one || s.dashing || s.rolling || !!s.leaping || !!s.channelSlot || s.guard || s.stun || s.dead || s.victory;
     // ---- qué animación toca (prioridad: muerte > victoria > aturdido > esquiva/carga > lanzamiento > recuperación > guardia > golpe > movimiento)
     let anim = 'idle'; let frame = 0; let play = true;
     const nf = (n: string): number => A[n]?.frames ?? 1;
     if (this.one) { this.one.t += dt; if (this.one.t >= this.one.dur) this.one = null; }
     if (s.rolling) this.rollT += dt; else this.rollT = 0;
     if (s.dashing) this.dashT += dt; else this.dashT = 0;
+    if (s.rolling || s.leaping) this.dashSlotT += dt; else this.dashSlotT = 0;
     if (s.dead && A.death) { anim = 'death'; frame = Math.min(nf('death') - 1, Math.floor(this.deathT(s) / (A.death.dur / nf('death')))); }
     else if (s.victory && A.victory) { anim = 'victory'; frame = Math.floor((this.time * nf('victory')) / A.victory.dur) % nf('victory'); }
     else if (s.stun && A.stun) { anim = 'stun'; frame = Math.floor((this.time * nf('stun')) / A.stun.dur) % nf('stun'); this.one = null; }
+    else if ((s.rolling || s.leaping) && s.dashSlot && s.dashSlot !== 'dodge' && this.slotAnim[s.dashSlot] && A[this.slotAnim[s.dashSlot]!]) {
+      // salto / retirada con animación propia (Salto evasivo, Salto de guerra, Retirada astuta): los cuadros se reparten en la duración real del movimiento
+      anim = this.slotAnim[s.dashSlot]!; const dur = this.moveDur[s.dashSlot] ?? 0.3;
+      frame = clamp(Math.floor((this.dashSlotT / dur) * nf(anim)), 0, nf(anim) - 1); this.one = null;
+    }
     else if (s.rolling && A.dodge) { anim = 'dodge'; frame = clamp(Math.floor((this.rollT / 0.2) * nf('dodge')), 0, nf('dodge') - 1); this.one = null; }
     else if (s.dashing && A.charge) { anim = 'charge'; frame = clamp(Math.floor((this.dashT / 0.26) * nf('charge')), 0, nf('charge') - 1); this.one = null; }
+    else if (s.channelSlot && this.slotAnim[s.channelSlot] && A[this.slotAnim[s.channelSlot]!]) {
+      // ráfaga (Danza de las sombras): la animación se repite mientras dura la canalización
+      anim = this.slotAnim[s.channelSlot]!; frame = Math.floor((this.time * nf(anim)) / Math.max(0.3, A[anim].dur * 0.5)) % nf(anim); this.one = null;
+    }
     else if (s.castSlot && this.slotAnim[s.castSlot] && A[this.slotAnim[s.castSlot]!]) {
       anim = this.slotAnim[s.castSlot]!; const d = A[anim]; const hit = d.hitFrame ?? d.frames - 1;
       frame = clamp(Math.round(s.castProgress * hit), 0, hit); this.lastCastAnim = anim; this.one = null;
@@ -114,9 +140,11 @@ export class AtlasSkin implements CharacterSkin {
       if (this.running ? speed < 14 : speed > 30) this.running = !this.running;
       if (this.running && A.run) {
         anim = 'run';
-        if (this.anim !== 'run') this.t = 0;
+        if (this.anim !== 'run') { this.t = 0; this.stepIdx = 0; }
         this.t += dt * clamp(speed / this.refSpeed, 0.5, 1.35);
         frame = Math.floor((this.t * nf('run')) / A.run.dur) % nf('run');
+        const si = Math.floor((this.t / A.run.dur) * 2); // apoyo cada medio ciclo
+        if (si !== this.stepIdx) { this.stepIdx = si; this.footsteps++; }
       } else { anim = 'idle'; frame = Math.floor((this.time * nf('idle')) / A.idle.dur) % nf('idle'); }
     }
     this.prevShield = s.shieldFrac;
@@ -134,7 +162,7 @@ export class AtlasSkin implements CharacterSkin {
     this.spr.setScale(sc).setOrigin((P.ax - fr[5]) / fr[3], (P.ay - fr[6]) / fr[4]);
     this.flashT = Math.max(0, this.flashT - dt);
     if (this.flashT > 0 && !reduceFlash) this.spr.setTintFill(0xffffff); else this.spr.clearTint();
-    this.spr.setAlpha(this.blinkT < 0.16 ? 0.25 + this.blinkT * 4 : 1);
+    this.spr.setAlpha((this.blinkT < 0.16 ? 0.25 + this.blinkT * 4 : 1) * (this.cls === 'assassin' && s.guard ? 0.55 : 1));
     this.spr.setPosition(s.x, s.y).setDepth(s.y + 0.1);
     this.shadow.setPosition(s.x, s.y + 2).setScale(sc * P.m.scale).setDepth(70).setAlpha(s.dead ? 0.25 : 1);
     this.fx.setPosition(0, 0).setDepth(s.y + 0.2);
@@ -146,11 +174,11 @@ export class AtlasSkin implements CharacterSkin {
 
   /** Estela del arma (espada) y destello del bastón durante los ataques y hechizos: se apoya en la posición real de la punta del arma. */
   private updateTrail(s: ViewState, anim: string, frame: number): void {
-    const A = this.pack.m.anims[anim];
-    const attack = ['basic', 'heavy', 'bash', 'fury', 'charge'].includes(anim) && this.cls === 'warrior';
+    const A = this.pack.m.anims[anim], T = TRAILS[this.cls];
+    const attack = !!T && T.anims.includes(anim);
     const hit = A?.hitFrame ?? 0;
     // la estela sólo se dibuja desde un poco antes del impacto: es el golpe, no la preparación
-    const live = attack && frame >= Math.max(0, hit - 2) && !s.dead && !s.stun;
+    const live = attack && (anim === 'dance' || anim === 'leap' ? true : frame >= Math.max(0, hit - 2)) && !s.dead && !s.stun;
     const p = this.tipWorld();
     if (live) this.trail.push({ x: p.x, y: p.y, t: this.time });
     while (this.trail.length && (this.time - this.trail[0].t > 0.16 || (!live && this.trail.length > 0 && this.time - this.trail[this.trail.length - 1].t > 0.03))) this.trail.shift();
@@ -159,9 +187,10 @@ export class AtlasSkin implements CharacterSkin {
 
   private drawTrail(g: Phaser.GameObjects.Graphics, heavy: boolean): void {
     const T = this.trail; if (T.length < 2) return;
+    const col = TRAILS[this.cls] ?? TRAILS.warrior;
     for (let i = 1; i < T.length; i++) {
       const a = (i / T.length) * (1 - (this.time - T[i].t) / 0.16);
-      g.lineStyle((heavy ? 9 : 6) * a + 1, heavy ? 0xffb050 : 0xeaf4ff, Math.max(0, a) * 0.9); g.lineBetween(T[i - 1].x, T[i - 1].y, T[i].x, T[i].y);
+      g.lineStyle((heavy ? 9 : 6) * a + 1, heavy ? col.strong : col.light, Math.max(0, a) * 0.9); g.lineBetween(T[i - 1].x, T[i - 1].y, T[i].x, T[i].y);
     }
   }
   private deadAt = -1;
@@ -171,7 +200,7 @@ export class AtlasSkin implements CharacterSkin {
     const g = this.fx; g.clear();
     if (!this.vis || s.dead) return;
     const ox = s.x, oy = s.y, t = this.time, k = 1.5 * this.scaleK;
-    this.drawTrail(g, this.anim === 'heavy' || this.anim === 'fury');
+    this.drawTrail(g, !!TRAILS[this.cls]?.heavy.includes(this.anim));
     if (this.cls === 'mage' && (s.castSlot || this.one) && this.anim !== 'barrier') {
       // el bastón se enciende mientras prepara un hechizo: más grande y más cálido cuanto más poderoso es
       const big = this.anim === 'fireball' || this.anim === 'storm', tip = this.tipWorld();
@@ -206,10 +235,71 @@ export class AtlasSkin implements CharacterSkin {
       g.lineStyle(3, 0xd8ccff, (0.4 + 0.3 * p) * (0.4 + 0.6 * s.shieldFrac)); g.strokeEllipse(ox, oy - 40 * k, 70 * k, 98 * k);
       g.lineStyle(1.5, 0xffffff, 0.35); g.strokeEllipse(ox - 6 * k, oy - 50 * k, 24 * k, 36 * k);
     }
+    this.drawClassAuras(g, s, ox, oy, t, k);
     if (this.blinkT < 0.3) {
       const a = 1 - this.blinkT / 0.3;
       g.lineStyle(3, 0xc9a8ff, a); g.strokeEllipse(ox, oy - 34 * k, (30 + this.blinkT * 220) * k, (50 + this.blinkT * 260) * k);
     }
+  }
+
+  /** Estados y brillos de las clases nuevas: veneno, debilidad, celeridad, frenesí, furia, tensado del arco, evasión y danza. */
+  private drawClassAuras(g: Phaser.GameObjects.Graphics, s: ViewState, ox: number, oy: number, t: number, k: number): void {
+    const glow = CLASS_GLOW[this.cls] ?? 0xffffff;
+    if (s.haste) {
+      // rayas de velocidad detrás del luchador
+      const a = Math.atan2(s.vy, s.vx), sp = Math.hypot(s.vx, s.vy);
+      if (sp > 40) for (let i = 0; i < 4; i++) {
+        const off = (i - 1.5) * 12 * k, bx = ox - Math.cos(a) * 20 * k + Math.cos(a + 1.57) * off, by = oy - 30 * k + Math.sin(a) * -20 * k + Math.sin(a + 1.57) * off * 0.6;
+        g.lineStyle(2.2, 0xffffff, 0.35); g.lineBetween(bx, by, bx - Math.cos(a) * 28 * k, by - Math.sin(a) * 18 * k);
+      }
+    }
+    if (s.buff) {
+      const p = 0.5 + 0.5 * Math.sin(t * 10);
+      g.fillStyle(0xff3a14, 0.1 + 0.07 * p); g.fillEllipse(ox, oy - 40 * k, 78 * k, 108 * k);
+      for (let i = 0; i < 5; i++) {
+        const ph = (t * 1.7 + i * 0.37) % 1, fx = ox + Math.sin(i * 2.4 + t * 3) * 22 * k;
+        g.fillStyle(i % 2 ? 0xffb050 : 0xff5a1a, 0.7 * (1 - ph)); g.fillTriangle(fx - 4 * k, oy - 10 * k - ph * 70 * k, fx + 4 * k, oy - 10 * k - ph * 70 * k, fx, oy - 30 * k - ph * 80 * k);
+      }
+    } else if ((s.rage ?? 0) > 0.25) {
+      // furia acumulada: un anillo rojo en el suelo que crece con la furia
+      const r = s.rage!, p = 0.5 + 0.5 * Math.sin(t * 6);
+      g.lineStyle(2 + 2 * r, 0xff4a2a, 0.25 + 0.35 * r * (0.7 + 0.3 * p)); g.strokeEllipse(ox, oy + 3 * k, (46 + 20 * r) * k, (20 + 8 * r) * k);
+    }
+    if ((s.poison ?? 0) > 0) {
+      // burbujas verdes que suben de la cabeza: una por acumulación
+      const n = Math.min(5, s.poison!);
+      for (let i = 0; i < n; i++) {
+        const ph = (t * 0.9 + i * 0.23) % 1, bx = ox + Math.sin(i * 2.1 + t * 2) * 14 * k, by = oy - 60 * k - ph * 34 * k;
+        g.fillStyle(0x7aff3a, 0.75 * (1 - ph)); g.fillCircle(bx, by, (2.5 + (i % 3)) * k); g.lineStyle(1, 0x2a6a10, 0.6 * (1 - ph)); g.strokeCircle(bx, by, (2.5 + (i % 3)) * k);
+      }
+      g.lineStyle(2, 0x7aff3a, 0.22 + 0.1 * Math.sin(t * 6)); g.strokeEllipse(ox, oy - 38 * k, 56 * k, 88 * k);
+    }
+    if (s.weaken) {
+      for (let i = 0; i < 2; i++) {
+        const yy = oy - 92 * k + i * 9 * k + ((t * 14) % 9) * 0.4;
+        g.fillStyle(0xc060ff, 0.85 - i * 0.3); g.fillTriangle(ox - 7 * k, yy, ox + 7 * k, yy, ox, yy + 8 * k);
+      }
+    }
+    if (this.cls === 'archer' && s.castSlot && (s.castSlot === 'a1' || s.castSlot === 'a3' || s.castSlot === 'basic')) {
+      // flecha cargándose: destello en la punta, más fuerte cuanto más tensa el arco
+      const tip = this.tipWorld(), pr = s.castProgress;
+      const col = s.castSlot === 'a1' ? 0xffd040 : s.castSlot === 'a3' ? 0x9ce4ff : 0xffffff;
+      g.fillStyle(col, 0.2 + 0.4 * pr); g.fillCircle(tip.x, tip.y, (s.castSlot === 'a1' ? 14 : 8) * (0.6 + pr * 0.6) * this.scaleK);
+    }
+    if (this.cls === 'barbarian' && s.castSlot === 'a1') {
+      // Golpe devastador: halo rojizo creciente durante la preparación larga
+      const pr = s.castProgress; g.lineStyle(3, 0xff6a2a, 0.2 + 0.5 * pr); g.strokeEllipse(ox, oy - 38 * k, (54 + 26 * pr) * k, (88 + 14 * pr) * k);
+    }
+    if (this.cls === 'rogue' && s.castSlot === 'ult') {
+      const pr = s.castProgress; g.lineStyle(3, 0x7aff3a, 0.2 + 0.5 * pr); g.strokeEllipse(ox, oy - 38 * k, (50 + 30 * pr) * k, (80 + 20 * pr) * k);
+    }
+    if (this.cls === 'assassin' && (s.guard || s.channelSlot)) {
+      // sombras: dos siluetas desplazadas y un velo púrpura
+      const p = 0.5 + 0.5 * Math.sin(t * 12);
+      g.fillStyle(0x7a3aff, 0.14 + 0.1 * p); g.fillEllipse(ox, oy - 38 * k, 66 * k, 98 * k);
+      for (let i = 0; i < 4; i++) { const a = t * 6 + i * 1.57; g.fillStyle(0xc9a8ff, 0.5); g.fillCircle(ox + Math.cos(a) * 26 * k, oy - 34 * k + Math.sin(a) * 30 * k, 3 * k); }
+    }
+    if (s.buff || s.haste) { g.lineStyle(1.5, glow, 0.25); g.strokeEllipse(ox, oy + 3 * k, 54 * k, 22 * k); }
   }
 
   private star(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {

@@ -3,6 +3,8 @@ import { generateArt } from '../art';
 import { makePortraits } from '../portraits';
 import { makeBadges } from '../badges';
 import { loadBundledPacks } from '../spritePacks';
+import { startWithPacks } from '../loader';
+import { ArenaId } from '../../sim/config';
 
 export class BootScene extends Phaser.Scene {
   constructor() { super('boot'); }
@@ -16,7 +18,10 @@ export class BootScene extends Phaser.Scene {
     document.getElementById('boot')?.remove();
     const q = new URLSearchParams(location.search);
     const go = q.get('scene');
-    if (go === 'fight') this.scene.start('fight', { player: q.get('p') ?? 'warrior', rival: q.get('r') ?? 'mage', difficulty: q.get('d') ?? 'normal', mode: q.get('mode') ?? 'duel', ranked: q.get('ranked') === '1' });
+    if (go === 'fight') {
+      const data = { player: q.get('p') ?? 'warrior', rival: q.get('r') ?? 'mage', difficulty: q.get('d') ?? 'normal', mode: q.get('mode') ?? 'duel', ranked: q.get('ranked') === '1', arena: (q.get('arena') ?? 'coliseum') as ArenaId };
+      startWithPacks(this, 'fight', data, [data.player, data.rival]);
+    }
     else this.scene.start(go ?? 'menu', { mode: q.get('mode') ?? 'casual' });
   }
 }

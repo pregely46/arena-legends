@@ -1,0 +1,195 @@
+{
+  "id": "assassin",
+  "model": "characters/Rogue_Hooded.glb",
+  "attach": [
+    {
+      "file": "weapons/dagger.gltf",
+      "bone": "handslot.r",
+      "tip": true
+    },
+    {
+      "file": "weapons/dagger.gltf",
+      "bone": "handslot.l"
+    }
+  ],
+  "animFiles": [
+    "General",
+    "MovementBasic",
+    "MovementAdvanced",
+    "CombatMelee",
+    "Simulation"
+  ],
+  "render": {
+    "cell": 224,
+    "elevation": 22,
+    "pxPerUnit": 56,
+    "anchorY": 0.14,
+    "supersample": 2
+  },
+  "anims": {
+    "idle": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Idle_A",
+          "t0": 0,
+          "t1": 1.0667,
+          "frames": 4
+        }
+      ]
+    },
+    "run": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Running_B",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 8
+        }
+      ]
+    },
+    "dodge": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Dodge_Forward",
+          "t0": 0,
+          "t1": 0.4,
+          "frames": 5
+        }
+      ]
+    },
+    "hurt": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Hit_A",
+          "t0": 0,
+          "t1": 0.5,
+          "frames": 4
+        }
+      ]
+    },
+    "stun": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Hit_B",
+          "t0": 0.1,
+          "t1": 0.87,
+          "frames": 5
+        }
+      ]
+    },
+    "death": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Death_A",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 7
+        }
+      ]
+    },
+    "victory": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Cheering",
+          "t0": 0,
+          "t1": 1.6667,
+          "frames": 6
+        }
+      ]
+    },
+    "basic": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_Dualwield_Attack_Slice",
+          "t0": 0.0,
+          "t1": 0.75,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.22
+    },
+    "stab": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_Dualwield_Attack_Stab",
+          "t0": 0.1,
+          "t1": 1.0,
+          "frames": 7
+        }
+      ],
+      "hitT": 0.42
+    },
+    "cripple": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_Dualwield_Attack_Chop",
+          "t0": 0.0,
+          "t1": 0.9,
+          "frames": 7
+        }
+      ],
+      "hitT": 0.4
+    },
+    "evade": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Dodge_Backward",
+          "t0": 0,
+          "t1": 0.4,
+          "frames": 5
+        }
+      ]
+    },
+    "dance": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_Dualwield_Attack_Slice",
+          "t0": 0.0,
+          "t1": 0.55,
+          "frames": 4
+        },
+        {
+          "clip": "Melee_Dualwield_Attack_Stab",
+          "t0": 0.25,
+          "t1": 0.8,
+          "frames": 4
+        },
+        {
+          "clip": "Melee_Dualwield_Attack_Chop",
+          "t0": 0.1,
+          "t1": 0.75,
+          "frames": 4
+        }
+      ],
+      "hitT": 0.3
+    }
+  },
+  "portrait": {
+    "cell": 192,
+    "pxPerUnit": 100,
+    "headY": 1.62,
+    "dir": 3
+  },
+  "tint": [
+    {
+      "mesh": ".",
+      "from": 70,
+      "to": 200,
+      "shift": 130,
+      "sat": 0.8,
+      "bright": 0.62
+    }
+  ]
+}

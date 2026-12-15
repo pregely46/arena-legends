@@ -20,7 +20,7 @@ export class Vfx {
   private texts: Pooled<Phaser.GameObjects.Text>[] = [];
   private ground: Phaser.GameObjects.Graphics;
   private overlay: Phaser.GameObjects.Rectangle;
-  private projViews = new Map<number, { core: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; fx: string; t: number }>();
+  private projViews = new Map<number, { core: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Image; fx: string; t: number }>();
   private hitStop = 0;
   private time = 0;
   /** Escala del tiempo de animación (la pausa de impacto la baja un instante; no afecta a la simulación). */
@@ -49,6 +49,9 @@ export class Vfx {
       this.texts.push({ obj: t, busy: false });
     }
   }
+
+  /** Color de las brasas / copos ambientales de la arena. */
+  setEmberTint(cols: number[]): void { this.embers.setParticleTint(cols[cols.length - 1]); }
 
   setEmberSpots(points: { x: number; y: number }[]): void {
     this.embers.addEmitZone({ type: 'random', source: { getRandomPoint: (v: Phaser.Types.Math.Vector2Like) => { const p = points[Math.floor(Math.random() * points.length)]; v.x = p.x + (Math.random() - 0.5) * 8; v.y = p.y + (Math.random() - 0.5) * 6; return v; } } as Phaser.Types.GameObjects.Particles.RandomZoneSource });
@@ -151,6 +154,7 @@ export class Vfx {
     }
     for (const z of m.zones) {
       const p = Math.min(1, z.t / z.delay), pulse = 0.5 + 0.5 * Math.sin(this.time * (8 + 12 * p));
+      if (z.kind === 'rain') { this.drawRain(g, z, p, pulse); continue; }
       g.fillStyle(0x7a2aff, 0.1 + 0.12 * pulse); g.fillCircle(z.x, z.y, z.r);
       g.fillStyle(0xff7a2a, 0.12 + 0.3 * p); g.fillCircle(z.x, z.y, z.r * p);
       g.lineStyle(4, 0xffb35a, 0.5 + 0.5 * p); g.strokeCircle(z.x, z.y, z.r);
@@ -161,6 +165,70 @@ export class Vfx {
       }
       if (Math.random() < 0.35) this.burst('arcane', z.x + (Math.random() - 0.5) * z.r, z.y + (Math.random() - 0.5) * z.r, 1);
     }
+    // marcador de la Emboscada mortal: se ve desde que empieza la preparación (se puede salir de él)
+    for (const f of m.fighters) {
+      const c = f.cast; if (!c || f.dead || c.def.kind !== 'ambush') continue;
+      const p = Math.min(1, c.t / c.total), r = c.def.radius!;
+      g.fillStyle(0x3aff3a, 0.08 + 0.14 * p); g.fillCircle(c.tx, c.ty, r);
+      g.lineStyle(3, 0x9aff6a, 0.6 + 0.4 * p); g.strokeCircle(c.tx, c.ty, r);
+      g.lineStyle(2, 0xffffff, 0.8 * p); g.strokeCircle(c.tx, c.ty, r * (1 - 0.8 * p));
+      g.lineStyle(2, 0x9aff6a, 0.7); g.lineBetween(c.tx - r * 0.3, c.ty, c.tx + r * 0.3, c.ty); g.lineBetween(c.tx, c.ty - r * 0.3, c.tx, c.ty + r * 0.3);
+    }
+    this.drawTraps(g, m);
+    this.drawSmokes(g, m);
+  }
+
+  /** Lluvia de flechas: aviso (círculo que se llena), luego oleadas con flechas cayendo dentro de la zona. */
+  private drawRain(g: Phaser.GameObjects.Graphics, z: Match['zones'][number], p: number, pulse: number): void {
+    const live = z.t >= z.delay;
+    g.fillStyle(0xffc040, live ? 0.14 + 0.08 * pulse : 0.07 + 0.1 * pulse); g.fillCircle(z.x, z.y, z.r);
+    if (!live) { g.fillStyle(0xffd860, 0.1 + 0.25 * p); g.fillCircle(z.x, z.y, z.r * p); }
+    g.lineStyle(4, live ? 0xff9a3a : 0xffe080, 0.55 + 0.45 * p); g.strokeCircle(z.x, z.y, z.r);
+    g.lineStyle(2, 0xffffff, 0.45); g.strokeCircle(z.x, z.y, z.r * 0.6);
+    // puntas de flecha apuntando al centro
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 + this.time * 0.6, rr = z.r * 0.9;
+      const x = z.x + Math.cos(a) * rr, y = z.y + Math.sin(a) * rr;
+      g.fillStyle(0xffe9a0, 0.7); g.fillTriangle(x + Math.cos(a + Math.PI) * 10, y + Math.sin(a + Math.PI) * 10, x + Math.cos(a + 1.9) * 6, y + Math.sin(a + 1.9) * 6, x + Math.cos(a - 1.9) * 6, y + Math.sin(a - 1.9) * 6);
+    }
+    if (live) {
+      // flechas cayendo (posiciones pseudoaleatorias que cambian a ~20 Hz; sólo visual)
+      const seed = Math.floor(this.time * 20);
+      for (let i = 0; i < 12; i++) {
+        const h = Math.sin((seed * 12.9898 + i * 78.233 + z.id * 3.7) * 43758.5453) * 0.5 + 0.5, h2 = Math.sin((seed * 4.1414 + i * 9.13 + z.id) * 24634.6345) * 0.5 + 0.5;
+        const a = h * Math.PI * 2, d = Math.sqrt(h2) * z.r * 0.95, x = z.x + Math.cos(a) * d, y = z.y + Math.sin(a) * d * 0.9;
+        g.lineStyle(2, 0xfff0b0, 0.8); g.lineBetween(x - 2, y - 46, x, y); g.fillStyle(0xffffff, 0.9); g.fillCircle(x, y, 2);
+      }
+    }
+  }
+
+  /** Trampas: disco con dientes. Mientras se arman están tenues; armadas, laten en el color del veneno. */
+  private drawTraps(g: Phaser.GameObjects.Graphics, m: Match): void {
+    for (const t of m.traps) {
+      const armed = t.arm <= 0, a = armed ? 0.95 : 0.35 + 0.3 * Math.sin(this.time * 14), pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
+      g.fillStyle(0x1a2210, 0.55 * a); g.fillEllipse(t.x, t.y, t.r * 2, t.r * 1.5);
+      g.lineStyle(3, armed ? 0x7aff3a : 0xd8d8b8, a); g.strokeEllipse(t.x, t.y, t.r * 2, t.r * 1.5);
+      for (let i = 0; i < 8; i++) {
+        const an = (i / 8) * Math.PI * 2 + 0.2, x = t.x + Math.cos(an) * t.r * 0.95, y = t.y + Math.sin(an) * t.r * 0.72;
+        g.fillStyle(armed ? 0xe8f0d0 : 0xb8b8a0, a); g.fillTriangle(x + Math.cos(an + 1.57) * 4, y + Math.sin(an + 1.57) * 3, x + Math.cos(an - 1.57) * 4, y + Math.sin(an - 1.57) * 3, x - Math.cos(an) * 7, y - Math.sin(an) * 5);
+      }
+      g.fillStyle(0x7aff3a, (armed ? 0.5 + 0.4 * pulse : 0.25) * a); g.fillCircle(t.x, t.y, 5 + 2 * pulse);
+      if (t.life < 2.5) { g.lineStyle(2, 0xffe080, 0.5 + 0.4 * Math.sin(this.time * 20)); g.strokeEllipse(t.x, t.y, t.r * 2.3, t.r * 1.8); } // a punto de desaparecer
+    }
+  }
+
+  /** Nubes de humo: cubren el suelo y se desvanecen en el último medio segundo. */
+  private drawSmokes(g: Phaser.GameObjects.Graphics, m: Match): void {
+    for (const sm of m.smokes) {
+      const left = sm.dur - sm.t, fade = Math.min(1, left / 0.5, sm.t / 0.15 + 0.2), choke = sm.kind === 'choke';
+      const col = choke ? 0x6a8a58 : 0x9aa8a0, edge = choke ? 0xb0e890 : 0xd8e4dc;
+      g.fillStyle(col, 0.3 * fade); g.fillEllipse(sm.x, sm.y, sm.r * 2, sm.r * 1.7);
+      for (let i = 0; i < 9; i++) {
+        const an = this.time * (i % 2 ? 0.5 : -0.4) + (i * Math.PI * 2) / 9, rr = sm.r * (0.35 + 0.4 * ((i * 37) % 10) / 10);
+        g.fillStyle(col, 0.34 * fade); g.fillCircle(sm.x + Math.cos(an) * rr, sm.y + Math.sin(an) * rr * 0.85 - 6, sm.r * 0.34);
+      }
+      g.lineStyle(2, edge, 0.4 * fade); g.strokeEllipse(sm.x, sm.y, sm.r * 2, sm.r * 1.7);
+    }
   }
 
   /** Proyectiles: se crean y destruyen siguiendo la lista de la simulación. */
@@ -169,26 +237,36 @@ export class Vfx {
     for (const p of m.projectiles) {
       alive.add(p.id);
       let v = this.projViews.get(p.id);
+      const arrow = p.fx.startsWith('arrow'), dagger = p.fx === 'dagger';
       if (!v) {
         const core = this.scene.add.image(p.x, p.y, 'glow').setBlendMode(BLEND_ADD).setDepth(9300);
         const halo = this.scene.add.image(p.x, p.y, 'glow').setBlendMode(BLEND_ADD).setDepth(9290);
-        v = { core, halo, fx: p.fx, t: 0 };
+        const body = arrow || dagger ? this.scene.add.image(p.x, p.y, arrow ? 'arrow' : 'dagger').setDepth(9310) : undefined;
+        v = { core, halo, body, fx: p.fx, t: 0 };
         this.projViews.set(p.id, v);
       }
       v.t += dt;
       const x = p.x - p.vx * (1 / 60) * (1 - alpha), y = p.y - p.vy * (1 / 60) * (1 - alpha) - 34;
+      if (v.body) {
+        const col = p.fx === 'arrowPierce' ? 0xffd040 : p.fx === 'arrowSnare' ? 0x9ce4ff : p.fx === 'dagger' ? 0x9aff6a : 0xfff0c0;
+        v.body.setPosition(x, y).setRotation(dagger ? v.t * 22 : Math.atan2(p.vy, p.vx)).setScale(p.fx === 'arrowPierce' ? 1.25 : 1);
+        v.core.setPosition(x, y).setTint(0xffffff).setScale(0.12);
+        v.halo.setPosition(x, y).setTint(col).setScale(p.fx === 'arrowPierce' ? 0.7 : 0.45).setAlpha(0.5);
+        if (p.fx !== 'arrow' && Math.random() < 0.6) this.burst('arcane', x - Math.cos(Math.atan2(p.vy, p.vx)) * 14, y - Math.sin(Math.atan2(p.vy, p.vx)) * 14, 1, undefined, 360, col);
+        continue;
+      }
       const fire = p.fx === 'fire';
       v.core.setPosition(x, y).setTint(fire ? 0xfff2b0 : 0xffffff).setScale((fire ? 0.34 : 0.22) * (1 + Math.sin(v.t * 30) * 0.08));
       v.halo.setPosition(x, y).setTint(fire ? 0xff6a14 : 0x7fb4ff).setScale(fire ? 0.95 : 0.6).setAlpha(fire ? 0.42 : 0.55);
       if (fire) { this.burst('fire', x, y, 1); if (Math.random() < 0.5) this.burst('smoke', x, y, 1); } else this.burst('arcane', x, y, 1);
     }
     for (const [id, v] of this.projViews) {
-      if (!alive.has(id)) { v.core.destroy(); v.halo.destroy(); this.projViews.delete(id); }
+      if (!alive.has(id)) { v.core.destroy(); v.halo.destroy(); v.body?.destroy(); this.projViews.delete(id); }
     }
   }
 
   clear(): void {
-    for (const v of this.projViews.values()) { v.core.destroy(); v.halo.destroy(); }
+    for (const v of this.projViews.values()) { v.core.destroy(); v.halo.destroy(); v.body?.destroy(); }
     this.projViews.clear();
     this.ground.clear();
     this.scene.tweens.killTweensOf(this.overlay); this.overlay.setAlpha(0);

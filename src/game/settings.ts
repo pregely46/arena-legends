@@ -1,4 +1,4 @@
-import { Difficulty } from '../sim/config';
+import { ARENA_IDS, ArenaId, Difficulty, FIGHTER_IDS } from '../sim/config';
 import { ClassId, KV, MatchInput, Outcome, PendingMatch, Profile, applyResult, clearPending, loadProfile, newProfile, resolvePending, savePending, saveProfile } from './profile';
 
 /** Preferencias y estadísticas locales (LocalStorage). Nada sale del navegador. */
@@ -33,7 +33,7 @@ export interface Settings {
   touchDebug: boolean;
   keys: Record<Action, string>;
   difficulty: Difficulty;
-  playerClass: ClassId; rivalClass: ClassId;
+  playerClass: ClassId; rivalClass: ClassId; arena: ArenaId;
 }
 /**
  * Perfiles de prueba: con `?profile=nombre` en la URL TODO se guarda con otro prefijo y el perfil real no se toca.
@@ -48,7 +48,7 @@ const SK = storageKey('arenaLegends.settings.v1');
 export const DEFAULT_SETTINGS: Settings = {
   master: 0.9, music: 0.5, sfx: 0.8, shake: true, flashes: true, damageNumbers: true, hitPause: true,
   particles: 1, quality: 'high', controlMode: 'keyboard', touch: 'auto', touchLayout: 'arc', touchScale: 1, touchOpacity: 0.7, touchDebug: false, keys: { ...DEFAULT_KEYS },
-  difficulty: 'normal', playerClass: 'warrior', rivalClass: 'mage',
+  difficulty: 'normal', playerClass: 'warrior', rivalClass: 'mage', arena: 'coliseum',
 };
 function load<T>(key: string, def: T): T {
   try {
@@ -72,8 +72,9 @@ export function sanitizeSettings(s: Settings): Settings {
   if (s.touchLayout !== 'arc' && s.touchLayout !== 'compact') s.touchLayout = d.touchLayout;
   s.touchScale = num(s.touchScale, d.touchScale, 0.8, 1.3); s.touchOpacity = num(s.touchOpacity, d.touchOpacity, 0.35, 1);
   if (!['easy', 'normal', 'hard'].includes(s.difficulty)) s.difficulty = d.difficulty;
-  if (!['warrior', 'mage'].includes(s.playerClass)) s.playerClass = d.playerClass;
-  if (!['warrior', 'mage'].includes(s.rivalClass)) s.rivalClass = d.rivalClass;
+  if (!(FIGHTER_IDS as readonly string[]).includes(s.playerClass)) s.playerClass = d.playerClass;
+  if (!(FIGHTER_IDS as readonly string[]).includes(s.rivalClass)) s.rivalClass = d.rivalClass;
+  if (!(ARENA_IDS as readonly string[]).includes(s.arena)) s.arena = d.arena;
   const keys = { ...DEFAULT_KEYS };
   const raw = (s.keys ?? {}) as Record<string, unknown>;
   for (const a of ACTIONS) { const k = raw[a]; if (typeof k === 'string' && k.length > 0 && k.length < 24 && !RESERVED_KEYS.includes(k)) keys[a] = k; }

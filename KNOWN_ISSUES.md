@@ -1,17 +1,46 @@
-# KNOWN_ISSUES — ARENA LEGENDS v0.4
+# KNOWN_ISSUES — ARENA LEGENDS v0.5
+
+## Audio (v0.5.2)
+- **Nadie escuchó el resultado.** Elección de muestras por nombre/duración; balance de volúmenes entre música, muestras y síntesis, y el *ducking*, sin evaluar a oído. Ajustes en `src/game/audioPlan.ts` (`gain`, `synth`, `duck`) y `AudioEngine`.
+- **iPhone real sin probar:** el flujo de música (`<audio>` + `MediaElementAudioSource`, activación de la pista de combate con el primer toque) sigue las reglas conocidas de iOS pero no se ejecutó en iOS. Si la música no suena en Safari, el juego sigue con efectos y la música de combate sintetizada. WebKit de Linux no tiene MP3 ni audio: no sirve para esto.
+- El silenciador físico del iPhone silencia el audio web.
+- El HTML pesa ≈ 25,4 MB (música y efectos incrustados); la primera carga en datos móviles es más lenta.
+- Las pistas de Pixabay no están en el repo: un checkout limpio compila sin ellas (música de combate sintetizada, menú en silencio) hasta regenerar `assets-src/audio-private/` con `tools/audio/prepare_audio.py`. Las pistas incrustadas en el HTML público son extraíbles.
+- Bucle de música: la pista termina con fundido y reinicia (no hay punto de bucle perfecto). El instante exacto de apoyo del pie respecto del sprite no se midió.
+- Los sonidos mágicos, rugidos, UI y jingles siguen siendo sintetizados.
+
+## iPhone / Safari (v0.5.1)
+- **No probado en un iPhone real**: sólo WebKit de Linux (Playwright). Sin medir rendimiento, memoria ni audio en iOS; sin multitáctil real en WebKit.
+- Abrir el HTML como archivo en el iPhone (vista previa de Archivos, apps) no ejecuta JavaScript: usar la URL de GitHub Pages (`docs/DESPLIEGUE_GITHUB_PAGES.md`). Pages requiere activación manual en Settings.
+- Un toque más corto que un cuadro (≈16 ms) sobre el botón de ataque básico podría no registrarse (el básico es de mantener); los toques humanos duran ≥ 40 ms. No se cambió.
+- El silenciador físico del iPhone silencia el audio web.
+
+## Novedades de v0.5 (pendientes / sin verificar)
+- **APK no compilado:** el proyecto Capacitor existe pero `dl.google.com` está bloqueado y no hay Android SDK; sin APK de prueba. Faltan firma, icono y ficha (no se publicó ni compró nada). `appId` `com.example.arenalegends` es provisional.
+- **Coliseo Antiguo sin rediseñar** (se reutilizó el arte de v0.4).
+- **Contraataques marcados** (IA vs IA, normal, Coliseo): Arquero > Mago ≈ 90 %, Asesino > Arquero ≈ 88 %, Mago > Pícaro ≈ 87 %. Fácil: Asesino 19 % global. Arquero en Santuario 34 %. Ver `docs/V04_VS_V05.md`. No se fuerza 50 %; revisar con jugadores.
+- **Espejos largos:** Arquero ≈ 116 s y Pícaro ≈ 126 s (juego a distancia sin cierre).
+- **Memoria/FPS:** HTML ≈ 17,7 MB; con 4 atlas cargados el pico de texturas se estima ≈ 100 MB (calculado, no medido en GPU/móvil). La carga a demanda de un atlas nuevo puede notarse como una pausa breve en móviles lentos.
+- **Asesino y Pícaro** comparten modelo base (se distinguen por tinte, capucha y arma).
+- **Música/sonido:** sintetizados; no se escucharon ni evaluaron aquí.
+- **`npm audit`:** `tar` (transitiva de `@capacitor/cli`, sólo desarrollo) con aviso; no entra en el juego.
+- La etiqueta git `v0.4` se creó localmente; su `push` falló durante la migración ("remote end hung up").
+
+---
+(Resto: lista de v0.4, vigente salvo lo indicado arriba.)
 
 ## Sin verificar (no hay GPU, ni dispositivos reales, ni parlantes en el entorno de desarrollo)
 - **FPS reales y memoria de GPU:** se midió sólo CPU en Chrome con WebGL por software. No se afirma 60 FPS. Las texturas de los dos personajes suman ≈64 MB (calculado, no medido en un teléfono). Si un móvil modesto falla: regenerar con `--scale 0.5` (≈28 MB).
 - **Táctil en celular real:** probado con toques simulados por CDP en Chrome de escritorio (45 comprobaciones, incluyendo borde de pantalla, cancelaciones y multitáctil). No se probó tamaño real de dedos, latencia, gestos del sistema, notch ni teclado virtual.
 - **Sonido y música:** no se pueden escuchar aquí. El audio es el de v0.3 (sintetizado); no se agregó música nueva.
-- **Capacitor / Google Play:** sólo guía (`docs/ANDROID_CAPACITOR.md`). No se creó el proyecto Android.
+- **Capacitor / Google Play:** v0.5 generó el proyecto Android pero no lo compiló (ver arriba).
 - **Script de Blender (`tools/sprites/blender_bake.py`):** no ejecutado (Blender no instalado). Es un punto de partida.
 - **Balance con personas:** sólo IA contra IA (`docs/BALANCE_RESULTS_v0.4.txt`).
 - Navegadores distintos de Chrome, Safari/iOS, pantalla completa, teclado físico real.
 
 ## Arte
 - El Caballero es mayormente gris (colores originales de KayKit). Se reutilizan algunas poses (barrera del Mago = pose de bloqueo).
-- Sólo el Guerrero y el Mago tienen sprites; Asesino/Arquero/Bárbaro están preparados en el pipeline pero no existen en el juego.
+- (v0.5: ya hay seis luchadores con sprites.)
 - La arena conserva la geometría y la estructura de v0.3: sólo cambió el suelo. No hay multitud animada, arcos ni columnas nuevas.
 - La caída del Guerrero al morir puede terminar cerca del borde superior de la arena, debajo de la barra de vida.
 - Con FPS bajos (software), 12 cuadros de carrera a ≈15 fps no se aprecian con fluidez: no se pudo juzgar el "pie que patina" a velocidad real.

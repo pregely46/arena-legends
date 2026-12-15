@@ -5,7 +5,7 @@ import { CLASS_COL, hexPoints } from './ui';
 /** Retratos redondos del HUD, dibujados con el mismo esqueleto 2.5D que los personajes. */
 export function makePortraits(scene: Phaser.Scene): void {
   const SIZE = 96, C = SIZE / 2;
-  for (const cls of ['warrior', 'mage', 'dummy'] as const) {
+  for (const cls of ['warrior', 'mage', 'assassin', 'archer', 'barbarian', 'rogue', 'dummy'] as const) {
     const photo = scene.textures.exists(`px_${cls}_portrait`) ? `px_${cls}_portrait` : null;
     const v = new FighterView(scene, cls, 0);
     v.setPreviewScale(cls === 'mage' ? 1.8 : 1.95);
@@ -14,7 +14,7 @@ export function makePortraits(scene: Phaser.Scene): void {
     const rt = scene.add.renderTexture(0, 0, SIZE, SIZE).setVisible(false);
     // fondo
     const bg = scene.add.graphics();
-    const top = cls === 'warrior' ? 0xb23a2c : cls === 'mage' ? 0x4d4ad8 : 0x6a5a40, bot = cls === 'warrior' ? 0x2a0c0a : cls === 'mage' ? 0x120e44 : 0x2a2418;
+    const top = cls === 'warrior' ? 0xb23a2c : cls === 'mage' ? 0x4d4ad8 : cls === 'dummy' ? 0x6a5a40 : CLASS_COL[cls].main, bot = cls === 'warrior' ? 0x2a0c0a : cls === 'mage' ? 0x120e44 : CLASS_COL[cls].dark;
     bg.fillGradientStyle(top, top, bot, bot, 1); bg.fillRect(0, 0, SIZE, SIZE);
     rt.draw(bg, 0, 0);
     if (photo) {

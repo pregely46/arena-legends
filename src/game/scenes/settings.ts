@@ -19,6 +19,7 @@ export class SettingsScene extends Phaser.Scene {
   constructor() { super('settings'); }
 
   create(): void {
+    audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
     menuBackdrop(this, 0.72);

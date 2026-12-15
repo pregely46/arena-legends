@@ -1,6 +1,7 @@
-import { Difficulty } from '../sim/config';
+import { Difficulty, FIGHTER_IDS } from '../sim/config';
 
-export type ClassId = 'warrior' | 'mage';
+/** Los seis luchadores jugables. */
+export type ClassId = (typeof FIGHTER_IDS)[number];
 
 /**
  * Perfil local: ranking clasificatorio contra IA + estadísticas. Todo es local y se valida al cargar.
@@ -65,7 +66,7 @@ export const newProfile = (): Profile => ({
   v: 2, rating: START_RATING, bestRating: START_RATING, played: 0, wins: 0, losses: 0, draws: 0,
   rankedPlayed: 0, rankedWins: 0, rankedLosses: 0, rankedDraws: 0, streak: 0, bestStreak: 0,
   damageDealt: 0, damageTaken: 0, totalTime: 0, fastestWin: 0, interrupts: 0, projFired: 0, projHit: 0, meleeThrown: 0, meleeHit: 0,
-  byClass: { warrior: emptyClass(), mage: emptyClass() },
+  byClass: Object.fromEntries(FIGHTER_IDS.map(c => [c, emptyClass()])) as Record<ClassId, ClassRec>,
   byDifficulty: { easy: { played: 0, wins: 0 }, normal: { played: 0, wins: 0 }, hard: { played: 0, wins: 0 } },
   history: [], recent: [],
 });
@@ -115,7 +116,7 @@ export function applyResult(p: Profile, m: MatchInput): Outcome {
 // ------------------------------------------------------------------ validación y almacenamiento
 const num = (v: unknown, def: number, lo = 0, hi = 1e9): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
 const int = (v: unknown, def: number, lo = 0, hi = 1e9): number => Math.round(num(v, def, lo, hi));
-const isClass = (v: unknown): v is ClassId => v === 'warrior' || v === 'mage';
+const isClass = (v: unknown): v is ClassId => (FIGHTER_IDS as readonly unknown[]).includes(v);
 const isDiff = (v: unknown): v is Difficulty => v === 'easy' || v === 'normal' || v === 'hard';
 
 /** Devuelve un perfil válido a partir de cualquier cosa leída del almacenamiento (datos dañados → valores por defecto). */
@@ -129,7 +130,7 @@ export function sanitizeProfile(raw: unknown): Profile {
   p.streak = int(r.streak, 0, -100000, 100000);
   for (const k of ['damageDealt', 'damageTaken', 'totalTime', 'fastestWin'] as const) p[k] = num(r[k], 0);
   const bc = (r.byClass ?? {}) as Record<string, Record<string, unknown>>;
-  for (const c of ['warrior', 'mage'] as ClassId[]) { const x = bc[c] ?? {}; p.byClass[c] = { played: int(x.played, 0), wins: int(x.wins, 0), losses: int(x.losses, 0), draws: int(x.draws, 0), damage: num(x.damage, 0) }; }
+  for (const c of FIGHTER_IDS as readonly ClassId[]) { const x = bc[c] ?? {}; p.byClass[c] = { played: int(x.played, 0), wins: int(x.wins, 0), losses: int(x.losses, 0), draws: int(x.draws, 0), damage: num(x.damage, 0) }; }
   const bd = (r.byDifficulty ?? {}) as Record<string, Record<string, unknown>>;
   for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) { const x = bd[d] ?? {}; p.byDifficulty[d] = { played: int(x.played, 0), wins: int(x.wins, 0) }; }
   if (Array.isArray(r.history)) {
@@ -152,7 +153,7 @@ export function migrateV1(raw: unknown): Profile {
   for (const k of ['played', 'wins', 'losses', 'draws'] as const) p[k] = int(r[k], 0);
   for (const k of ['damageDealt', 'damageTaken', 'totalTime', 'fastestWin'] as const) p[k] = num(r[k], 0);
   const bc = (r.byClass ?? {}) as Record<string, Record<string, unknown>>;
-  for (const c of ['warrior', 'mage'] as ClassId[]) { const x = bc[c] ?? {}; p.byClass[c] = { played: int(x.played, 0), wins: int(x.wins, 0), losses: int(x.losses, 0), draws: int(x.draws, 0), damage: num(x.damage, 0) }; }
+  for (const c of FIGHTER_IDS as readonly ClassId[]) { const x = bc[c] ?? {}; p.byClass[c] = { played: int(x.played, 0), wins: int(x.wins, 0), losses: int(x.losses, 0), draws: int(x.draws, 0), damage: num(x.damage, 0) }; }
   const bd = (r.byDifficulty ?? {}) as Record<string, Record<string, unknown>>;
   for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) { const x = bd[d] ?? {}; p.byDifficulty[d] = { played: int(x.played, 0), wins: int(x.wins, 0) }; }
   return p;
@@ -179,8 +180,9 @@ export function saveProfile(store: KV | null, p: Profile): boolean {
 // ------------------------------------------------------------------ derivados para mostrar
 export const winPct = (p: Profile): number => (p.played > 0 ? Math.round((p.wins / p.played) * 100) : 0);
 export function mostUsedClass(p: Profile): ClassId | null {
-  const w = p.byClass.warrior.played, m = p.byClass.mage.played;
-  if (w === 0 && m === 0) return null; return w >= m ? 'warrior' : 'mage';
+  let best: ClassId | null = null, n = 0;
+  for (const c of FIGHTER_IDS) if (p.byClass[c].played > n) { n = p.byClass[c].played; best = c; }
+  return best;
 }
 export const accuracy = (p: Profile): number | null => { const t = p.projFired + p.meleeThrown; return t > 0 ? Math.round(((p.projHit + p.meleeHit) / t) * 100) : null; };
 

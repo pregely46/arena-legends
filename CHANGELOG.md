@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## v0.5.2 — 2026-12-15 · Renovación sonora
+- **Música real** con fundidos: *Fantasy Medieval Epic Music* (menú, selección, ajustes, estadísticas) y *Medieval Adventure Cinematic Epic Trailer* (combate). Streaming por `<audio>` enrutado por Web Audio (volumen de música independiente también en iOS). Sin música antes del primer toque; la pista de combate se activa en silencio en ese toque (requisito de iOS).
+- **Efectos reales** (Kenney Impact Sounds + RPG Audio, CC0, y *Armor Impact From Sword*) superpuestos a la síntesis: impactos contra armadura, pasos según la arena, esquivas/saltos, filos, trampas. Variantes, tono y volumen aleatorios (`src/game/audioPlan.ts`).
+- Pasos sincronizados con los apoyos de la animación de carrera; *ducking* de la música en golpes fuertes; ecualizador suave en la música.
+- Reanudación del audio tras `interrupted`/segundo plano; decodificación en tandas.
+- Licencias: Kenney versionado; los tres archivos de Pixabay **no** se versionan (`assets-src/audio-private/` ignorado) y viajan sólo dentro del HTML. `docs/AUDIO.md`, `ASSET_LICENSES.md`, `licenses/`.
+- Pruebas: unitarias 173 → 184 (`audioPlan.test.ts`), navegador `audio.py` (20). HTML ≈ 25,4 MB.
+- Sin personajes, funciones ni rediseños nuevos. Sin escuchar: ver `docs/AUDIO.md`.
+
+## v0.5.1 — 2026-12-15 · Jugable desde iPhone (GitHub Pages)
+- Compatibilidad con Safari de iOS: metas de app web, `100dvh`, `touch-action:none`, mensaje de error visible en el arranque, desbloqueo de audio con el primer toque. Sin cambios de personajes, estética ni jugabilidad.
+- `scripts/deploy-pages.sh` + `docs/DESPLIEGUE_GITHUB_PAGES.md` (rama `claude/arena-legends-pages`); `tests/browser/webkit_ios.py` (WebKit, 7).
+
+## v0.5 — 2026-12-14 · Expansión: seis luchadores, tres arenas, música y base Android
+### Contenido
+- **Cuatro luchadores jugables nuevos**: Asesino, Arquero, Bárbaro y Pícaro (modelos KayKit CC0 horneados con el pipeline v0.4: 8 direcciones, atlas WebP, retrato). Guerrero y Mago **no** se regeneraron.
+- Cada uno con ataque básico, 4 habilidades, definitiva y esquiva propias (Asesino: Corte doble / Puñalada letal / Paso sombrío / Golpe incapacitante / Evasión / Danza de las sombras; Arquero: Disparo / Flecha perforante / Salto evasivo / Flecha inmovilizadora / Cortina de humo / Lluvia de flechas; Bárbaro: Hachazo / Golpe devastador / Salto de guerra / Rugido / Resistencia salvaje / Frenesí; Pícaro: Corte envenenado / Daga tóxica / Retirada astuta / Trampa debilitante / Bomba de humo / Emboscada mortal), íconos procedurales, sonidos distintos, descripción, fortalezas/debilidades y consejos (también visibles en pausa).
+- **Simulación** (`src/sim/`): habilidades dirigidas por datos (`AbilityDef`), tipos nuevos (salto, retirada, trampa, humo, emboscada, golpes múltiples, bonificación, lluvia), estados veneno/debilitar/prisa/furia/canalización, trampas y zonas persistentes. Sigue siendo pura y determinista.
+- **IA** por arquetipo para las seis clases, con las tres dificultades y sin ventajas ocultas.
+- **Tres arenas** elegibles en la selección: Coliseo Antiguo (arte de v0.4, sin rediseñar), **Ruinas del Reino** y **Santuario de Hielo** (arte y distribución de obstáculos propios).
+- **Música sintetizada** por arena (acordes y tempo distintos) y ~40 efectos nuevos; volúmenes independientes (ya existían).
+### Interfaz y efectos
+- Menú con logotipo y plantel rotativo; selección de seis luchadores con retratos, fortalezas/debilidades/consejo y fila de arena; estadísticas por luchador (seis); HUD con íconos de estado (veneno ×n, debilitado, frenesí/prisa) y barra de furia del Bárbaro.
+- Efectos sincronizados con eventos reales de la simulación: estelas por clase, auras de estado, zonas de lluvia, trampas, humo, marca de emboscada, números de daño por veneno.
+### Rendimiento / arquitectura
+- Carga **a demanda** de atlas (`ensurePacks`): residentes Guerrero y Mago, máx. 2 extra en memoria (LRU), retratos siempre. HTML ≈17,7 MB.
+- `src/game/dirs.ts` separa utilidades de dirección (probables sin Phaser).
+### Android
+- Proyecto Capacitor 7 generado (`android/`, `scripts/android-prepare.cjs`, `capacitor.config.json`), orientación horizontal, pantalla inmersiva. **No se compiló APK** (SDK no descargable en el entorno). `docs/ANDROID_CAPACITOR.md`.
+### Pruebas y documentación
+- Unitarias 129 → **173** (clases nuevas 35, plantel 9). Navegador: nueva `tests/browser/roster.py` (46). Resultados en `docs/TEST_RESULTS_v0.5.txt`.
+- Equilibrio: `tests/matrix.ts` (36 combinaciones, dificultad/arena); informes `docs/BALANCE_RESULTS_v0.5_*`.
+- Docs nuevas: `docs/V04_VS_V05.md`, `docs/ARQUITECTURA_BASE_REUTILIZABLE.md`. Capturas reales: `docs/screenshots_v0.5/`, `docs/comparacion_v04_v05/`.
+- Licencias: modelos KayKit adicionales (CC0) y Capacitor (MIT) registrados en `ASSET_LICENSES.md`.
+### Lo que NO se hizo
+Rediseño del Coliseo, APK compilado, FPS/audio/táctil reales, balance con humanos, música compuesta por una persona (la actual es sintetizada).
+
 ## v0.4 — 2026-12-14 · Transformación artística, jugabilidad y calidad comercial
 ### Arte (etapas A–D)
 - **Personajes 3D convertidos a sprites 2D de 8 direcciones**: Caballero (espada + escudo) y Mago (bastón + libro de hechizos) de KayKit (CC0). El juego sigue siendo Phaser 3 + TypeScript en 2D; three.js sólo se usa en herramientas de generación.

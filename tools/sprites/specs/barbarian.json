@@ -1,0 +1,181 @@
+{
+  "id": "barbarian",
+  "model": "characters/Barbarian.glb",
+  "attach": [
+    {
+      "file": "weapons/axe_2handed.gltf",
+      "bone": "handslot.r",
+      "tip": true
+    }
+  ],
+  "animFiles": [
+    "General",
+    "MovementBasic",
+    "MovementAdvanced",
+    "CombatMelee",
+    "Simulation"
+  ],
+  "render": {
+    "cell": 224,
+    "elevation": 22,
+    "pxPerUnit": 56,
+    "anchorY": 0.14,
+    "supersample": 2
+  },
+  "anims": {
+    "idle": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Melee_2H_Idle",
+          "t0": 0,
+          "t1": 1.0667,
+          "frames": 4
+        }
+      ]
+    },
+    "run": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Running_B",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 8
+        }
+      ]
+    },
+    "dodge": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Dodge_Forward",
+          "t0": 0,
+          "t1": 0.4,
+          "frames": 5
+        }
+      ]
+    },
+    "hurt": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Hit_A",
+          "t0": 0,
+          "t1": 0.5,
+          "frames": 4
+        }
+      ]
+    },
+    "stun": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Hit_B",
+          "t0": 0.1,
+          "t1": 0.87,
+          "frames": 5
+        }
+      ]
+    },
+    "death": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Death_A",
+          "t0": 0,
+          "t1": 0.8,
+          "frames": 7
+        }
+      ]
+    },
+    "victory": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Cheering",
+          "t0": 0,
+          "t1": 1.6667,
+          "frames": 6
+        }
+      ]
+    },
+    "basic": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_2H_Attack_Slice",
+          "t0": 0.0,
+          "t1": 1.0,
+          "frames": 7
+        }
+      ],
+      "hitT": 0.35
+    },
+    "devastate": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_2H_Attack_Chop",
+          "t0": 0.0,
+          "t1": 1.5,
+          "frames": 9
+        }
+      ],
+      "hitT": 0.85
+    },
+    "leap": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_1H_Attack_Jump_Chop",
+          "t0": 0.0,
+          "t1": 1.3,
+          "frames": 8
+        }
+      ],
+      "hitT": 0.85
+    },
+    "roar": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Cheering",
+          "t0": 0.2,
+          "t1": 1.0,
+          "frames": 6
+        }
+      ],
+      "hitT": 0.4
+    },
+    "guard": {
+      "loop": true,
+      "segments": [
+        {
+          "clip": "Melee_Blocking",
+          "t0": 0,
+          "t1": 1.0667,
+          "frames": 4
+        }
+      ]
+    },
+    "frenzy": {
+      "loop": false,
+      "segments": [
+        {
+          "clip": "Melee_2H_Attack_Spin",
+          "t0": 0.3,
+          "t1": 1.4,
+          "frames": 7
+        }
+      ],
+      "hitT": 0.5
+    }
+  },
+  "portrait": {
+    "cell": 192,
+    "pxPerUnit": 100,
+    "headY": 1.62,
+    "dir": 3
+  }
+}

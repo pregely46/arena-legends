@@ -1,3 +1,6 @@
+# Audio de Pixabay (licencia: no redistribuir como recurso independiente) — sólo local; viaja dentro del HTML compilado
+assets-src/audio-private/
+
 # Dependencias y compilación (se regeneran: npm ci && npm run build)
 node_modules/
 dist/

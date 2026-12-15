@@ -1,4 +1,4 @@
-import { ARENA, AbilityDef, CLASSES, ClassDef, ClassId, RULES, SLOTS, SlotId } from './config';
+import { ARENA, AbilityDef, ArenaId, CLASSES, ClassDef, ClassId, RULES, SLOTS, SlotId, useArena } from './config';
 import { angDiff, clamp, dist, insideFloor, lerp, overlapsColumn, resolveStatic, segmentBlocked } from './geometry';
 
 export interface Input {
@@ -21,11 +21,25 @@ export interface Stats {
   casts: number; meleeThrown: number; meleeHit: number;
   projFired: number; projHit: number; interrupts: number;
   abilitiesUsed: Partial<Record<SlotId, number>>;
+  // v0.5 (informes de equilibrio)
+  /** Daño por veneno (pasa por encima de guardias y escudos). */
+  dotDamage: number;
+  /** Veces que el rival activó una trampa propia / segundos que este luchador pasó controlado (aturdido o inmovilizado). */
+  trapHits: number; ccTime: number;
+  /** Distancia recorrida (px) y segundos con una columna entre ambos (cobertura). */
+  distMoved: number; coverTime: number;
+  /** Proyectiles propios detenidos por columnas / por humo. */
+  projBlockedCol: number; projBlockedSmoke: number;
+  /** Disparos y golpes propios que fallaron por estar el rival fuera de alcance. */
+  poisonApplied: number;
 }
-const newStats = (): Stats => ({ damageDealt: 0, damageTaken: 0, blocked: 0, casts: 0, meleeThrown: 0, meleeHit: 0, projFired: 0, projHit: 0, interrupts: 0, abilitiesUsed: {} });
+const newStats = (): Stats => ({ damageDealt: 0, damageTaken: 0, blocked: 0, casts: 0, meleeThrown: 0, meleeHit: 0, projFired: 0, projHit: 0, interrupts: 0, abilitiesUsed: {}, dotDamage: 0, trapHits: 0, ccTime: 0, distMoved: 0, coverTime: 0, projBlockedCol: 0, projBlockedSmoke: 0, poisonApplied: 0 });
 
 interface Cast { slot: SlotId; def: AbilityDef; t: number; total: number; aimAngle: number; tx: number; ty: number }
-interface Dash { dx: number; dy: number; left: number; speed: number; damage: number; kind: 'charge' | 'roll'; hit: boolean }
+interface Dash { dx: number; dy: number; left: number; speed: number; damage: number; kind: 'charge' | 'roll' | 'leap'; hit: boolean; slot: SlotId }
+/** Golpe pendiente de un combo (Corte doble) o de una ráfaga canalizada (Danza de las sombras). */
+interface Strike { t: number; def: AbilityDef; slot: SlotId; n: number }
+interface Channel { slot: SlotId; def: AbilityDef; left: number; next: number }
 
 export interface Fighter {
   idx: number;
@@ -46,8 +60,14 @@ export interface Fighter {
   slowT: number; slowMul: number;
   hp: number; maxHp: number;
   shield: number; shieldT: number;
-  guardT: number;
+  guardT: number; guardRed: number;
   stunT: number; rootT: number; ccImmune: number;
+  /** v0.5: veneno (acumulaciones y tiempo), debilitar (daño propio reducido), aceleración, potenciación, furia y reducción por humo. */
+  poison: { stacks: number; t: number; tick: number; src: number };
+  weakT: number; weakMul: number; hasteT: number; hasteMul: number;
+  buffT: number; buff: { dmgMul: number; speedMul: number; cdRate: number } | null;
+  rage: number; rageIdle: number; smokeRed: number;
+  strikes: Strike[]; channel: Channel | null;
   cd: Record<SlotId, number>;
   gcd: number; recover: number;
   cast: Cast | null; dash: Dash | null;
@@ -61,13 +81,26 @@ export interface Fighter {
 export interface Projectile {
   id: number; owner: number; x: number; y: number; vx: number; vy: number; r: number;
   damage: number; life: number; age: number; fx: string; alive: boolean; slot: SlotId;
+  /** Definición de la habilidad (efectos al impactar: inmovilizar, veneno, perforar). */
+  def?: AbilityDef;
 }
-export interface Zone { id: number; owner: number; x: number; y: number; r: number; t: number; delay: number; dmgMax: number; dmgMin: number; alive: boolean }
+export interface Zone {
+  id: number; owner: number; x: number; y: number; r: number; t: number; delay: number; dmgMax: number; dmgMin: number; alive: boolean;
+  /** Lluvia: oleadas restantes, separación y reloj de la siguiente. `kind` 'storm' = una sola explosión con caída de daño. */
+  kind: 'storm' | 'rain'; pulses: number; gap: number; next: number; fx: string; slot: SlotId;
+}
+/** Trampa visible: se arma tras `arm` s, dura `life` s y se activa cuando el rival PISA el círculo (rodar, cargar o saltar sobre ella no la activa). */
+export interface Trap { id: number; owner: number; x: number; y: number; r: number; arm: number; life: number; alive: boolean; def: AbilityDef }
+/** Nube de humo. */
+export interface Smoke { id: number; owner: number; x: number; y: number; r: number; t: number; dur: number; kind: 'cover' | 'choke'; def: AbilityDef }
 
 export type EventType =
   | 'countdown' | 'start' | 'cast' | 'interrupted' | 'swing' | 'hit' | 'damage' | 'projectile' | 'projHit' | 'projBlock'
   | 'dash' | 'dashEnd' | 'blink' | 'nova' | 'fury' | 'zone' | 'zoneBlast' | 'status' | 'shieldBreak' | 'guard' | 'shield'
-  | 'ccResist' | 'lock' | 'ready' | 'denied' | 'end' | 'dummyReset' | 'roll';
+  | 'ccResist' | 'lock' | 'ready' | 'denied' | 'end' | 'dummyReset' | 'roll'
+  // v0.5
+  | 'leapLand' | 'trap' | 'trapTrigger' | 'trapGone' | 'smoke' | 'smokeEnd' | 'zonePulse' | 'poison' | 'cleanse' | 'buff' | 'buffEnd'
+  | 'rage' | 'ambush' | 'channel' | 'flurryHit' | 'shadow' | 'weaken';
 
 export interface SimEvent {
   type: EventType;
@@ -82,7 +115,7 @@ export type MatchState = 'countdown' | 'fighting' | 'ended';
 export interface MatchResult { winner: number; reason: 'ko' | 'time' | 'draw' | 'double-ko' }
 export type MatchMode = 'duel' | 'training';
 
-export interface MatchOptions { a: ClassId; b: ClassId; mode?: MatchMode; roundTime?: number }
+export interface MatchOptions { a: ClassId; b: ClassId; mode?: MatchMode; roundTime?: number; arena?: ArenaId }
 
 export class Match {
   readonly dt = RULES.fixedDt;
@@ -90,6 +123,9 @@ export class Match {
   readonly fighters: [Fighter, Fighter];
   readonly projectiles: Projectile[] = [];
   readonly zones: Zone[] = [];
+  readonly traps: Trap[] = [];
+  readonly smokes: Smoke[] = [];
+  readonly arena: ArenaId;
   state: MatchState = 'countdown';
   countdownLeft: number = RULES.countdown;
   time = 0;
@@ -101,6 +137,7 @@ export class Match {
   private lastCountdownShown = 99;
 
   constructor(opts: MatchOptions) {
+    this.arena = useArena(opts.arena ?? 'coliseum').id;
     this.mode = opts.mode ?? 'duel';
     this.roundTime = opts.roundTime ?? RULES.roundTime;
     this.fighters = [this.makeFighter(0, opts.a), this.makeFighter(1, this.mode === 'training' ? 'dummy' : opts.b)];
@@ -120,7 +157,8 @@ export class Match {
     return {
       idx, cls, x: sp.x, y: sp.y, px: sp.x, py: sp.y, vx: 0, vy: 0, aim: face, aimX: sp.x + Math.cos(face) * 100, aimY: sp.y,
       heading: face, face, faceHold: 0, locked: true, drLevel: 0, drT: 0, slowT: 0, slowMul: 1,
-      hp: cls.hp, maxHp: cls.hp, shield: 0, shieldT: 0, guardT: 0, stunT: 0, rootT: 0, ccImmune: 0,
+      hp: cls.hp, maxHp: cls.hp, shield: 0, shieldT: 0, guardT: 0, guardRed: 0, stunT: 0, rootT: 0, ccImmune: 0,
+      poison: { stacks: 0, t: 0, tick: 0, src: 1 - idx }, weakT: 0, weakMul: 1, hasteT: 0, hasteMul: 1, buffT: 0, buff: null, rage: 0, rageIdle: 0, smokeRed: 0, strikes: [], channel: null,
       cd, gcd: 0, recover: 0, cast: null, dash: null, buffered: null, dead: false, stats: newStats(),
       lastHitT: -99, lastActT: -99, lastSlot: null,
     };
@@ -153,8 +191,12 @@ export class Match {
     for (const f of order) this.updateFighter(f, inputs[f.idx], dt, live);
     if (live) {
       this.time += dt;
+      this.updateSmokes(dt);
       this.updateProjectiles(dt);
       this.updateZones(dt);
+      this.updateTraps(dt);
+      const [fa, fb] = this.fighters;
+      if (segmentBlocked(fa.x, fa.y, fb.x, fb.y, 0)) { fa.stats.coverTime += dt; fb.stats.coverTime += dt; }
     }
     this.separate();
     if (live) this.checkEnd();
@@ -166,16 +208,18 @@ export class Match {
     this.updateAim(f, inp, dt, live);
 
     // reutilizaciones
+    const cdRate = f.buff ? f.buff.cdRate : 1;
     for (const s of SLOTS) {
       if (f.cd[s] > 0) {
-        f.cd[s] = Math.max(0, f.cd[s] - dt);
+        f.cd[s] = Math.max(0, f.cd[s] - dt * cdRate);
         if (f.cd[s] === 0 && live) this.emit({ type: 'ready', who: f.idx, slot: s });
       }
     }
     f.gcd = Math.max(0, f.gcd - dt);
     f.recover = Math.max(0, f.recover - dt);
     f.ccImmune = Math.max(0, f.ccImmune - dt);
-    if (f.guardT > 0) { f.guardT = Math.max(0, f.guardT - dt); if (f.guardT === 0) this.emit({ type: 'status', who: f.idx, text: 'guardEnd' }); }
+    if (f.guardT > 0) { f.guardT = Math.max(0, f.guardT - dt); if (f.guardT === 0) { f.guardRed = 0; this.emit({ type: 'status', who: f.idx, text: 'guardEnd' }); } }
+    if (live) this.tickStatus(f, dt);
     if (f.shieldT > 0) {
       f.shieldT = Math.max(0, f.shieldT - dt);
       if (f.shieldT === 0 && f.shield > 0) { f.shield = 0; this.emit({ type: 'shieldBreak', who: f.idx, text: 'expired' }); }
@@ -205,11 +249,14 @@ export class Match {
         if (f.cd[s] > 0) { this.emit({ type: 'denied', who: f.idx, slot: s }); continue; }
         f.buffered = { slot: s, ttl: RULES.inputBuffer };
       }
-      if (!f.cast && !f.dash && f.gcd <= 0 && f.recover <= 0) {
+      if (!f.cast && !f.dash && !f.channel && f.gcd <= 0 && f.recover <= 0) {
         if (f.buffered && this.canStart(f, f.buffered.slot)) { const s = f.buffered.slot; f.buffered = null; this.startAbility(f, s, inp); }
         else if (inp.basic && f.cls.abilities.basic && f.cd.basic <= 0) this.startAbility(f, 'basic', inp);
       }
     }
+
+    // golpes pendientes de un combo y ráfaga canalizada (se cancelan al aturdir)
+    if (can && !stunned) this.stepStrikes(f, dt);
 
     // preparación en curso
     if (f.cast) {
@@ -221,6 +268,54 @@ export class Match {
     }
 
     this.move(f, inp, dt, can && !stunned);
+  }
+
+  /** Veneno, debilitar, aceleración, potenciación, furia y reducción por humo. */
+  private tickStatus(f: Fighter, dt: number): void {
+    if (f.stunT > 0 || f.rootT > 0) f.stats.ccTime += dt;
+    if (f.weakT > 0) { f.weakT = Math.max(0, f.weakT - dt); if (f.weakT === 0) { f.weakMul = 1; this.emit({ type: 'status', who: f.idx, text: 'weakEnd' }); } }
+    if (f.hasteT > 0) { f.hasteT = Math.max(0, f.hasteT - dt); if (f.hasteT === 0) f.hasteMul = 1; }
+    if (f.buffT > 0) {
+      f.buffT = Math.max(0, f.buffT - dt);
+      if (f.buffT === 0) { f.buff = null; this.emit({ type: 'buffEnd', who: f.idx, slot: 'ult' }); }
+    }
+    if (f.cls.rage) {
+      f.rageIdle += dt;
+      if (f.buff) f.rage = 100;
+      else if (f.rageIdle > 3 && f.rage > 0) f.rage = Math.max(0, f.rage - RULES.rageDecay * dt);
+    }
+    if (f.poison.stacks > 0 && !f.dead) {
+      f.poison.t -= dt; f.poison.tick -= dt;
+      if (f.poison.tick <= 0) {
+        f.poison.tick += RULES.poisonTick;
+        this.dot(this.fighters[f.poison.src], f, f.poison.stacks * RULES.poisonDps * RULES.poisonTick);
+      }
+      if (f.poison.t <= 0) { f.poison.stacks = 0; this.emit({ type: 'poison', target: f.idx, text: 'end', n: 0 }); }
+    }
+    // humo asfixiante propio: reducción de daño mientras el dueño está dentro (se recalcula cada paso)
+    f.smokeRed = 0;
+    for (const sm of this.smokes) if (sm.owner === f.idx && sm.kind === 'choke' && dist(f.x, f.y, sm.x, sm.y) <= sm.r) f.smokeRed = Math.max(f.smokeRed, sm.def.reduction ?? 0);
+  }
+
+  private stepStrikes(f: Fighter, dt: number): void {
+    if (f.strikes.length) {
+      for (const k of f.strikes) k.t -= dt;
+      while (f.strikes.length && f.strikes[0].t <= 0) { const k = f.strikes.shift()!; this.strikeMelee(f, k.def, k.slot, k.n); }
+    }
+    const ch = f.channel;
+    if (ch) {
+      ch.next -= dt;
+      f.face = f.aim; f.faceHold = 0.2;
+      while (f.channel && ch.next <= 0 && ch.left > 0) {
+        ch.next += ch.def.interval ?? 0.14; ch.left--;
+        const foe = this.opponent(f);
+        const d = dist(f.x, f.y, foe.x, foe.y);
+        const ok = !foe.dead && d <= (ch.def.range ?? 100) + foe.cls.radius && !segmentBlocked(f.x, f.y, foe.x, foe.y, 0);
+        this.emit({ type: 'flurryHit', who: f.idx, slot: ch.slot, x: f.x, y: f.y, angle: f.aim, n: ok ? 1 : 0, fx: ch.def.fx });
+        if (ok) this.hit(f, foe, ch.def.damage ?? 0, ch.slot, ch.def.fx);
+      }
+      if (f.channel && ch.left <= 0) { f.channel = null; f.recover = Math.max(f.recover, ch.def.recover ?? 0); }
+    }
   }
 
   /**
@@ -265,11 +360,18 @@ export class Match {
     f.lastActT = this.time; f.lastSlot = slot;
     f.stats.abilitiesUsed[slot] = (f.stats.abilitiesUsed[slot] ?? 0) + 1;
     if (slot !== 'basic') f.stats.casts++;
+    // regla común: toda habilidad defensiva (Q) purga el veneno propio
+    if (slot === 'a4') this.cleanse(f);
     switch (def.kind) {
       case 'guard':
-        f.guardT = def.duration!;
+        f.guardT = def.duration!; f.guardRed = def.reduction ?? 0;
         this.emit({ type: 'guard', who: f.idx, dur: def.duration, slot, fx: def.fx });
+        if (def.haste) this.giveHaste(f, def.haste.dur, def.haste.mul);
         f.gcd = RULES.gcd;
+        return;
+      case 'smoke':
+        this.placeSmoke(f, def, slot);
+        f.gcd = RULES.gcd; f.recover = def.recover ?? 0;
         return;
       case 'shield':
         f.shield = def.absorb!; f.shieldT = def.duration!;
@@ -279,8 +381,26 @@ export class Match {
       case 'dash': {
         const a = this.moveAngle(f, inp);
         f.face = a; f.faceHold = 0.25;
-        f.dash = { dx: Math.cos(a), dy: Math.sin(a), left: def.distance!, speed: def.speed!, damage: def.damage ?? 0, kind: 'charge', hit: false };
+        f.dash = { dx: Math.cos(a), dy: Math.sin(a), left: def.distance!, speed: def.speed!, damage: def.damage ?? 0, kind: 'charge', hit: false, slot };
         this.emit({ type: 'dash', who: f.idx, slot, angle: a, fx: def.fx, x: f.x, y: f.y });
+        return;
+      }
+      case 'leap': {
+        const a = this.moveAngle(f, inp);
+        f.face = a; f.faceHold = 0.35;
+        f.dash = { dx: Math.cos(a), dy: Math.sin(a), left: def.distance!, speed: def.speed!, damage: def.damage ?? 0, kind: 'leap', hit: false, slot };
+        this.emit({ type: 'dash', who: f.idx, slot, angle: a, fx: def.fx, x: f.x, y: f.y, text: 'leap' });
+        return;
+      }
+      case 'retreat': {
+        // se aleja del rival; si el jugador corre en un sentido que no lo acerca al rival, respeta ese sentido
+        const foe = this.opponent(f);
+        let a = Math.atan2(f.y - foe.y, f.x - foe.x);
+        if (Math.hypot(inp.mx, inp.my) > 0.1) { const ia = Math.atan2(inp.my, inp.mx); if (Math.abs(angDiff(a, ia)) < (100 * Math.PI) / 180) a = ia; }
+        f.face = a + Math.PI; f.faceHold = 0.3;
+        f.dash = { dx: Math.cos(a), dy: Math.sin(a), left: def.distance!, speed: def.speed!, damage: 0, kind: 'roll', hit: false, slot };
+        if (def.haste) this.giveHaste(f, def.haste.dur, def.haste.mul);
+        this.emit({ type: 'roll', who: f.idx, slot, angle: a, fx: def.fx, x: f.x, y: f.y });
         return;
       }
       case 'roll': {
@@ -288,21 +408,26 @@ export class Match {
         const l = Math.hypot(dx, dy);
         if (l < 0.1) { const a0 = this.moveAngle(f, inp); dx = Math.cos(a0); dy = Math.sin(a0); } else { dx /= l; dy /= l; }
         f.face = Math.atan2(dy, dx); f.faceHold = 0.2;
-        f.dash = { dx, dy, left: def.distance!, speed: def.speed!, damage: 0, kind: 'roll', hit: false };
+        f.dash = { dx, dy, left: def.distance!, speed: def.speed!, damage: 0, kind: 'roll', hit: false, slot };
         this.emit({ type: 'roll', who: f.idx, slot, angle: Math.atan2(dy, dx), fx: def.fx, x: f.x, y: f.y });
         return;
       }
       case 'blink':
         this.doBlink(f, def, slot, this.moveAngle(f, inp));
         f.recover = def.recover ?? 0; f.gcd = RULES.gcd;
+        if (def.haste) this.giveHaste(f, def.haste.dur, def.haste.mul);
         return;
       default: {
         let tx = f.aimX, ty = f.aimY;
-        if (def.kind === 'zone') {
+        if (def.kind === 'zone' || def.kind === 'rain' || def.kind === 'ambush') {
           const d = dist(f.x, f.y, tx, ty);
           const k = d > def.range! ? def.range! / d : 1;
           tx = f.x + (tx - f.x) * k; ty = f.y + (ty - f.y) * k;
           tx = clamp(tx, ARENA.floor.x0 + 20, ARENA.floor.x1 - 20); ty = clamp(ty, ARENA.floor.y0 + 20, ARENA.floor.y1 - 20);
+        } else if (def.kind === 'trap') {
+          tx = f.x + Math.cos(f.aim) * (def.place ?? 80); ty = f.y + Math.sin(f.aim) * (def.place ?? 80);
+          tx = clamp(tx, ARENA.floor.x0 + 24, ARENA.floor.x1 - 24); ty = clamp(ty, ARENA.floor.y0 + 24, ARENA.floor.y1 - 24);
+          if (overlapsColumn(tx, ty, (def.radius ?? 36) * 0.6)) { tx = f.x; ty = f.y; }
         }
         f.face = f.aim; f.faceHold = Math.max(0.35, def.windup + 0.25);
         f.cast = { slot, def, t: 0, total: def.windup, aimAngle: f.aim, tx, ty };
@@ -319,22 +444,15 @@ export class Match {
     f.gcd = RULES.gcd;
     switch (def.kind) {
       case 'melee': {
-        f.stats.meleeThrown++;
-        const landed = this.meleeHits(f, foe, def.range!, def.arcDeg!);
-        this.emit({ type: 'swing', who: f.idx, slot: c.slot, angle: f.aim, radius: def.range, arc: def.arcDeg, fx: def.fx, x: f.x, y: f.y, n: landed ? 1 : 0 });
-        if (landed) {
-          f.stats.meleeHit++;
-          this.hit(f, foe, def.damage ?? 0, c.slot, def.fx);
-          if (def.stun) this.applyCC(f, foe, 'stun', def.stun);
-          if (def.slow) this.applySlow(f, foe, def.slow.dur, def.slow.mul);
-        }
+        this.strikeMelee(f, def, c.slot, 0);
+        if (def.combo) for (let i = 1; i < def.combo.hits; i++) f.strikes.push({ t: def.combo.gap * i, def, slot: c.slot, n: i });
         break;
       }
       case 'projectile': {
         const a = f.aim;
         const p: Projectile = {
           id: this.nextId++, owner: f.idx, x: f.x + Math.cos(a) * (f.cls.radius + 6), y: f.y + Math.sin(a) * (f.cls.radius + 6),
-          vx: Math.cos(a) * def.speed!, vy: Math.sin(a) * def.speed!, r: def.radius!, damage: def.damage!, life: Math.min(def.life ?? 1.5, RULES.maxProjectileLife), age: 0, fx: def.fx, alive: true, slot: c.slot,
+          vx: Math.cos(a) * def.speed!, vy: Math.sin(a) * def.speed!, r: def.radius!, damage: def.damage!, life: Math.min(def.life ?? 1.5, RULES.maxProjectileLife), age: 0, fx: def.fx, alive: true, slot: c.slot, def,
         };
         this.projectiles.push(p);
         f.stats.projFired++;
@@ -346,19 +464,158 @@ export class Match {
         this.emit({ type: def.kind, who: f.idx, slot: c.slot, x: f.x, y: f.y, radius: def.radius, fx: def.fx });
         if (!foe.dead && dist(f.x, f.y, foe.x, foe.y) <= def.radius! + foe.cls.radius && !segmentBlocked(f.x, f.y, foe.x, foe.y, 0)) {
           this.hit(f, foe, def.damage ?? 0, c.slot, def.fx);
+          if (def.stun) this.applyCC(f, foe, 'stun', def.stun);
           if (def.root) this.applyCC(f, foe, 'root', def.root);
           if (def.slow) this.applySlow(f, foe, (def.root ?? 0) + def.slow.dur, def.slow.mul);
+          if (def.weaken) this.applyWeaken(f, foe, def.weaken.dur, def.weaken.mul);
         }
         break;
       }
+      case 'rain': {
+        const z: Zone = { id: this.nextId++, owner: f.idx, x: c.tx, y: c.ty, r: def.radius!, t: 0, delay: def.duration!, dmgMax: def.damage!, dmgMin: def.damage!, alive: true, kind: 'rain', pulses: def.pulses ?? 4, gap: def.gap ?? 0.35, next: 0, fx: def.fx, slot: c.slot };
+        this.zones.push(z);
+        this.emit({ type: 'zone', who: f.idx, slot: c.slot, x: z.x, y: z.y, radius: z.r, dur: z.delay, fx: def.fx, n: z.id });
+        break;
+      }
+      case 'trap': {
+        const mine = this.traps.filter(t => t.owner === f.idx);
+        if (mine.length >= (def.trap?.max ?? 2)) { const old = mine[0]; old.alive = false; this.emit({ type: 'trapGone', who: f.idx, x: old.x, y: old.y, n: old.id, text: 'replaced' }); this.traps.splice(this.traps.indexOf(old), 1); }
+        const t: Trap = { id: this.nextId++, owner: f.idx, x: c.tx, y: c.ty, r: def.radius ?? 36, arm: def.trap?.arm ?? 0.7, life: def.trap?.life ?? 14, alive: true, def };
+        this.traps.push(t);
+        this.emit({ type: 'trap', who: f.idx, slot: c.slot, x: t.x, y: t.y, radius: t.r, dur: t.arm, fx: def.fx, n: t.id });
+        break;
+      }
+      case 'buff': {
+        const b = def.buff!;
+        f.buffT = b.dur; f.buff = { dmgMul: b.dmgMul, speedMul: b.speedMul, cdRate: b.cdRate };
+        if (f.cls.rage) { f.rage = 100; f.rageIdle = 0; }
+        this.emit({ type: 'buff', who: f.idx, slot: c.slot, dur: b.dur, fx: def.fx, x: f.x, y: f.y });
+        break;
+      }
+      case 'ambush': {
+        // el marcador quedó fijado al empezar la preparación; el rival puede salir de él
+        const hitSpot = !foe.dead && dist(c.tx, c.ty, foe.x, foe.y) <= def.radius! + foe.cls.radius * 0.5;
+        const fromX = f.x, fromY = f.y;
+        const ang = Math.atan2(c.ty - f.y, c.tx - f.x);
+        let nx = c.tx, ny = c.ty;
+        if (hitSpot) { // aparece pegado a la espalda del rival, sin invadir su círculo
+          const back = f.cls.radius + foe.cls.radius + 4;
+          nx = foe.x + Math.cos(ang) * back; ny = foe.y + Math.sin(ang) * back;
+          if (!insideFloor(nx, ny, f.cls.radius) || overlapsColumn(nx, ny, f.cls.radius + 2)) { nx = foe.x - Math.cos(ang) * back; ny = foe.y - Math.sin(ang) * back; }
+        }
+        if (insideFloor(nx, ny, f.cls.radius) && !overlapsColumn(nx, ny, f.cls.radius + 2) && dist(nx, ny, foe.x, foe.y) >= f.cls.radius + foe.cls.radius) { f.x = nx; f.y = ny; }
+        else { const p = { x: nx, y: ny }; resolveStatic(p, f.cls.radius); f.x = p.x; f.y = p.y; }
+        f.vx = f.vy = 0;
+        f.face = Math.atan2(foe.y - f.y, foe.x - f.x); f.faceHold = 0.4;
+        this.emit({ type: 'ambush', who: f.idx, slot: c.slot, x: fromX, y: fromY, x2: f.x, y2: f.y, n: hitSpot ? 1 : 0, radius: def.radius, fx: def.fx });
+        if (hitSpot) {
+          const st = foe.poison.stacks;
+          this.hit(f, foe, (def.damage ?? 0) + (def.perStack ?? 0) * st, c.slot, def.fx);
+          if (st > 0) { foe.poison.stacks = 0; foe.poison.t = 0; this.emit({ type: 'poison', target: foe.idx, text: 'cashed', n: st, x: foe.x, y: foe.y }); }
+        } else f.recover = Math.max(f.recover, 0.8); // falló: queda expuesto
+        break;
+      }
+      case 'flurry': {
+        this.pullToFoe(f, def);
+        f.channel = { slot: c.slot, def, left: def.hits ?? 6, next: 0.04 };
+        f.face = f.aim; f.faceHold = 0.3;
+        this.emit({ type: 'channel', who: f.idx, slot: c.slot, x: f.x, y: f.y, dur: (def.hits ?? 6) * (def.interval ?? 0.14), fx: def.fx });
+        f.recover = 0; // el tiempo de recuperación llega al terminar la ráfaga
+        break;
+      }
       case 'zone': {
-        const z: Zone = { id: this.nextId++, owner: f.idx, x: c.tx, y: c.ty, r: def.radius!, t: 0, delay: def.duration!, dmgMax: def.damage!, dmgMin: def.damageMin ?? 0, alive: true };
+        const z: Zone = { id: this.nextId++, owner: f.idx, x: c.tx, y: c.ty, r: def.radius!, t: 0, delay: def.duration!, dmgMax: def.damage!, dmgMin: def.damageMin ?? 0, alive: true, kind: 'storm', pulses: 1, gap: 0, next: 0, fx: def.fx, slot: c.slot };
         this.zones.push(z);
         this.emit({ type: 'zone', who: f.idx, slot: c.slot, x: z.x, y: z.y, radius: z.r, dur: z.delay, fx: def.fx, n: z.id });
         break;
       }
       default: break;
     }
+  }
+
+  /** Un golpe cuerpo a cuerpo (el primero de la habilidad o un golpe extra de combo). */
+  private strikeMelee(f: Fighter, def: AbilityDef, slot: SlotId, n: number): void {
+    const foe = this.opponent(f);
+    f.stats.meleeThrown++;
+    const landed = this.meleeHits(f, foe, def.range!, def.arcDeg!);
+    this.emit({ type: 'swing', who: f.idx, slot, angle: f.aim, radius: def.range, arc: def.arcDeg, fx: def.fx, x: f.x, y: f.y, n: landed ? 1 : 0, dur: n });
+    if (!landed) return;
+    f.stats.meleeHit++;
+    const vuln = def.bonusVuln && this.vulnerable(foe);
+    this.hit(f, foe, (def.damage ?? 0) * (vuln ? def.bonusVuln! : 1), slot, vuln ? def.fx + 'Crit' : def.fx);
+    if (def.stun) this.applyCC(f, foe, 'stun', def.stun);
+    if (def.slow) this.applySlow(f, foe, def.slow.dur, def.slow.mul);
+    if (def.weaken) this.applyWeaken(f, foe, def.weaken.dur, def.weaken.mul);
+    if (def.poison) this.applyPoison(f, foe, def.poison);
+  }
+
+  /** Vulnerable: aturdido, inmovilizado, ralentizado o preparando una habilidad. */
+  vulnerable(t: Fighter): boolean { return t.stunT > 0 || t.rootT > 0 || (t.slowT > 0 && t.slowMul < 0.95) || !!t.cast; }
+
+  private giveHaste(f: Fighter, dur: number, mul: number): void {
+    f.hasteT = Math.max(f.hasteT, dur); f.hasteMul = Math.max(f.hasteMul, mul);
+  }
+
+  /** Purga el veneno propio (habilidades defensivas). */
+  private cleanse(f: Fighter): void {
+    if (f.poison.stacks > 0) { f.poison.stacks = 0; f.poison.t = 0; this.emit({ type: 'cleanse', who: f.idx, x: f.x, y: f.y }); }
+  }
+
+  applyPoison(src: Fighter, tgt: Fighter, stacks: number): void {
+    if (tgt.dead) return;
+    tgt.poison.stacks = Math.min(RULES.poisonMax, tgt.poison.stacks + stacks);
+    if (tgt.poison.t <= 0) tgt.poison.tick = RULES.poisonTick;
+    tgt.poison.t = RULES.poisonDur; tgt.poison.src = src.idx;
+    src.stats.poisonApplied += stacks;
+    this.emit({ type: 'poison', who: src.idx, target: tgt.idx, n: tgt.poison.stacks, text: 'apply', x: tgt.x, y: tgt.y });
+  }
+
+  applyWeaken(src: Fighter, tgt: Fighter, dur: number, mul: number): void {
+    if (tgt.dead) return;
+    tgt.weakT = Math.max(tgt.weakT, dur); tgt.weakMul = tgt.weakMul < 1 ? Math.min(tgt.weakMul, mul) : mul;
+    this.emit({ type: 'weaken', who: src.idx, target: tgt.idx, dur, x: tgt.x, y: tgt.y });
+  }
+
+  /** Daño por veneno: pasa por encima de guardias y escudos (la defensa es purgarlo con una habilidad Q). */
+  private dot(src: Fighter, tgt: Fighter, amount: number): void {
+    if (tgt.dead || this.state === 'ended') return;
+    const loss = Math.min(tgt.hp, amount);
+    tgt.hp -= loss; src.stats.damageDealt += loss; src.stats.dotDamage += loss; tgt.stats.damageTaken += loss;
+    this.emit({ type: 'damage', who: src.idx, target: tgt.idx, x: tgt.x, y: tgt.y, amount: loss, text: 'poison', mitigated: 0, absorbed: 0 });
+    if (tgt.hp <= 0) {
+      if (this.mode === 'training' && tgt.cls.id === 'dummy') { tgt.hp = tgt.maxHp; this.emit({ type: 'dummyReset', target: tgt.idx }); }
+      else tgt.hp = 0;
+    }
+  }
+
+  /** Ráfaga y Paso sombrío: se coloca pegado al rival si está al alcance y a la vista. */
+  private pullToFoe(f: Fighter, def: AbilityDef): void {
+    const foe = this.opponent(f);
+    if (!def.toward || foe.dead) return;
+    const d = dist(f.x, f.y, foe.x, foe.y);
+    if (d > def.toward || segmentBlocked(f.x, f.y, foe.x, foe.y, 0)) return;
+    const a = Math.atan2(foe.y - f.y, foe.x - f.x), gap = f.cls.radius + foe.cls.radius + 4;
+    // por detrás del rival (el lado opuesto al que está); si no cabe, por delante
+    for (const sgn of [1, -1]) {
+      const px = sgn === 1 ? foe.x + Math.cos(a) * gap : foe.x - Math.cos(a) * gap, py = sgn === 1 ? foe.y + Math.sin(a) * gap : foe.y - Math.sin(a) * gap;
+      if (insideFloor(px, py, f.cls.radius) && !overlapsColumn(px, py, f.cls.radius + 2)) {
+        const fx = f.x, fy = f.y; f.x = px; f.y = py; f.vx = f.vy = 0;
+        f.aim = Math.atan2(foe.y - f.y, foe.x - f.x); f.face = f.aim; f.faceHold = 0.35;
+        this.emit({ type: 'shadow', who: f.idx, x: fx, y: fy, x2: f.x, y2: f.y, fx: def.fx });
+        return;
+      }
+    }
+  }
+
+  private placeSmoke(f: Fighter, def: AbilityDef, slot: SlotId): void {
+    const d = def.place ?? 0;
+    let x = f.x + Math.cos(f.aim) * d, y = f.y + Math.sin(f.aim) * d;
+    x = clamp(x, ARENA.floor.x0 + 10, ARENA.floor.x1 - 10); y = clamp(y, ARENA.floor.y0 + 10, ARENA.floor.y1 - 10);
+    const sm: Smoke = { id: this.nextId++, owner: f.idx, x, y, r: def.radius ?? 105, t: 0, dur: def.duration ?? 4, kind: def.smoke ?? 'cover', def };
+    for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].owner === f.idx) { this.emit({ type: 'smokeEnd', who: f.idx, n: this.smokes[i].id }); this.smokes.splice(i, 1); }
+    this.smokes.push(sm);
+    f.face = f.aim; f.faceHold = 0.3;
+    this.emit({ type: 'smoke', who: f.idx, slot, x, y, radius: sm.r, dur: sm.dur, fx: def.fx, n: sm.id, text: sm.kind });
   }
 
   private meleeHits(f: Fighter, foe: Fighter, range: number, arcDeg: number): boolean {
@@ -374,6 +631,11 @@ export class Match {
   private doBlink(f: Fighter, def: AbilityDef, slot: SlotId, a: number): void {
     const foe = this.opponent(f);
     f.face = a; f.faceHold = 0.25;
+    if (def.toward && !foe.dead && dist(f.x, f.y, foe.x, foe.y) <= def.toward && !segmentBlocked(f.x, f.y, foe.x, foe.y, 0)) {
+      const before = { x: f.x, y: f.y };
+      this.pullToFoe(f, def);
+      if (f.x !== before.x || f.y !== before.y) { this.emit({ type: 'blink', who: f.idx, slot, x: before.x, y: before.y, x2: f.x, y2: f.y, fx: def.fx }); return; }
+    }
     const cx = Math.cos(a), cy = Math.sin(a);
     const fromX = f.x, fromY = f.y;
     let t = def.distance!;
@@ -393,15 +655,16 @@ export class Match {
   /** Daño con reducción (Defensa de acero) y absorción (Barrera). Devuelve la vida realmente perdida. */
   hit(src: Fighter, tgt: Fighter, amount: number, slot: SlotId, fx: string, x?: number, y?: number): number {
     if (tgt.dead || this.state === 'ended') return 0;
-    let dmg = amount;
+    let dmg = amount * this.damageMul(src);
     let mitigated = 0;
-    if (tgt.guardT > 0) {
-      const red = tgt.cls.abilities.a4?.reduction ?? 0;
+    const pierce = !!src.cls.abilities[slot]?.pierce;
+    const red = pierce ? 0 : Math.max(tgt.guardT > 0 ? tgt.guardRed : 0, tgt.smokeRed);
+    if (red > 0) {
       mitigated += dmg * red;
       dmg -= dmg * red;
     }
     let absorbed = 0;
-    if (tgt.shield > 0) {
+    if (tgt.shield > 0 && !pierce) {
       absorbed = Math.min(tgt.shield, dmg);
       tgt.shield -= absorbed;
       dmg -= absorbed;
@@ -413,6 +676,8 @@ export class Match {
     tgt.stats.damageTaken += hpLoss;
     tgt.stats.blocked += mitigated + absorbed;
     tgt.lastHitT = this.time;
+    if (src.cls.rage && hpLoss > 0) { src.rage = Math.min(100, src.rage + hpLoss * RULES.rageDealt); src.rageIdle = 0; }
+    if (tgt.cls.rage && hpLoss > 0) { tgt.rage = Math.min(100, tgt.rage + hpLoss * RULES.rageTaken); tgt.rageIdle = 0; }
     const px = x ?? tgt.x, py = y ?? tgt.y;
     this.emit({ type: 'hit', who: src.idx, target: tgt.idx, slot, fx, x: px, y: py, amount: hpLoss, mitigated, absorbed });
     this.emit({ type: 'damage', who: src.idx, target: tgt.idx, slot, x: px, y: py, amount: hpLoss, mitigated, absorbed });
@@ -421,6 +686,15 @@ export class Match {
       else tgt.hp = 0;
     }
     return hpLoss;
+  }
+
+  /** Multiplicador de daño de quien ataca: debilitado (Rugido, trampa), potenciado (Frenesí) y furia acumulada (Bárbaro). */
+  damageMul(src: Fighter): number {
+    let m = 1;
+    if (src.weakT > 0) m *= src.weakMul;
+    if (src.buff) m *= src.buff.dmgMul;
+    if (src.cls.rage && !src.buff) m *= 1 + (src.rage / 100) * RULES.rageMaxBonus;
+    return m;
   }
 
   /** Ralentización: no está sujeta al rendimiento decreciente, pero no se acumula (se queda la más fuerte). */
@@ -449,6 +723,8 @@ export class Match {
         this.emit({ type: 'interrupted', who: src.idx, target: tgt.idx, slot: c.slot, x: tgt.x, y: tgt.y });
       }
       if (tgt.dash) { tgt.dash = null; }
+      if (tgt.channel) { tgt.channel = null; src.stats.interrupts++; this.emit({ type: 'interrupted', who: src.idx, target: tgt.idx, slot: 'ult', x: tgt.x, y: tgt.y }); }
+      tgt.strikes.length = 0;
       tgt.vx = tgt.vy = 0;
       tgt.buffered = null;
     } else {
@@ -467,39 +743,57 @@ export class Match {
       let mx = inp.mx, my = inp.my;
       const l = Math.hypot(mx, my);
       if (l > 1) { mx /= l; my /= l; }
-      const mult = (f.cast ? f.cast.def.castMove : 1) * (f.slowT > 0 ? f.slowMul : 1);
+      const cm = f.cast ? f.cast.def.castMove : f.channel ? f.channel.def.castMove : 1;
+      const mult = cm * (f.slowT > 0 ? f.slowMul : 1) * (f.hasteT > 0 ? f.hasteMul : 1) * (f.buff ? f.buff.speedMul : 1);
       tx = mx * f.cls.speed * mult; ty = my * f.cls.speed * mult;
     }
     const k = 1 - Math.exp(-16 * dt);
     f.vx += (tx - f.vx) * k; f.vy += (ty - f.vy) * k;
     if (Math.abs(f.vx) < 0.5 && tx === 0) f.vx = 0;
     if (Math.abs(f.vy) < 0.5 && ty === 0) f.vy = 0;
+    const ox = f.x, oy = f.y;
     f.x += f.vx * dt; f.y += f.vy * dt;
     resolveStatic(f, f.cls.radius);
+    f.stats.distMoved += Math.hypot(f.x - ox, f.y - oy);
   }
 
   private stepDash(f: Fighter, dt: number): void {
     const d = f.dash!;
     const foe = this.opponent(f);
+    const def = f.cls.abilities[d.slot];
     const steps = 3;
     for (let i = 0; i < steps && f.dash; i++) {
       const len = Math.min(d.left, (d.speed * dt) / steps);
       f.x += d.dx * len; f.y += d.dy * len;
+      f.stats.distMoved += len;
       d.left -= len;
       const pushed = resolveStatic(f, f.cls.radius);
       if (d.kind === 'charge' && !d.hit && !foe.dead && dist(f.x, f.y, foe.x, foe.y) <= f.cls.radius + foe.cls.radius + 3) {
         d.hit = true;
-        this.hit(f, foe, d.damage, 'a2', 'charge');
-        const cs = f.cls.abilities.a2?.slow;
+        this.hit(f, foe, d.damage, d.slot, 'charge');
+        const cs = def?.slow;
         if (cs) this.applySlow(f, foe, cs.dur, cs.mul);
         this.emit({ type: 'dashEnd', who: f.idx, text: 'hit', x: f.x, y: f.y });
         f.dash = null;
       } else if (pushed || d.left <= 0.01) {
         this.emit({ type: 'dashEnd', who: f.idx, text: pushed ? 'blocked' : 'done', x: f.x, y: f.y });
+        if (d.kind === 'leap') this.land(f, foe, d, def);
         f.dash = null;
       }
     }
-    if (!f.dash) { f.vx = f.vy = 0; f.recover = Math.max(f.recover, f.cls.abilities[d.kind === 'charge' ? 'a2' : 'dodge']?.recover ?? 0); f.gcd = RULES.gcd; }
+    if (!f.dash) { f.vx = f.vy = 0; f.recover = Math.max(f.recover, def?.recover ?? 0); f.gcd = RULES.gcd; }
+  }
+
+  /** Aterrizaje de un salto: daño en área opcional (Salto de guerra). El Salto evasivo del Arquero no hace daño. */
+  private land(f: Fighter, foe: Fighter, d: Dash, def: AbilityDef | undefined): void {
+    const r = def?.radius ?? 0;
+    this.emit({ type: 'leapLand', who: f.idx, slot: d.slot, x: f.x, y: f.y, radius: r, fx: def?.fx });
+    if (!def || r <= 0 || foe.dead) return;
+    if (dist(f.x, f.y, foe.x, foe.y) <= r + foe.cls.radius && !segmentBlocked(f.x, f.y, foe.x, foe.y, 0)) {
+      this.hit(f, foe, def.damage ?? 0, d.slot, def.fx);
+      if (def.stun) this.applyCC(f, foe, 'stun', def.stun);
+      if (def.slow) this.applySlow(f, foe, def.slow.dur, def.slow.mul);
+    }
   }
 
   private separate(): void {
@@ -529,13 +823,21 @@ export class Match {
         p.x += (p.vx * dt) / steps; p.y += (p.vy * dt) / steps;
         const f = ARENA.floor;
         if (p.x < f.x0 || p.x > f.x1 || p.y < f.y0 || p.y > f.y1) { this.killProjectile(p, 'wall'); break; }
-        if (overlapsColumn(p.x, p.y, p.r * 0.6)) { this.killProjectile(p, 'column'); break; }
+        if (overlapsColumn(p.x, p.y, p.r * 0.6)) { this.fighters[p.owner].stats.projBlockedCol++; this.killProjectile(p, 'column'); break; }
+        if (this.smokes.some(sm => sm.owner !== p.owner && dist(p.x, p.y, sm.x, sm.y) <= sm.r)) { this.fighters[p.owner].stats.projBlockedSmoke++; this.killProjectile(p, 'smoke'); break; }
         if (!foe.dead && dist(p.x, p.y, foe.x, foe.y) <= p.r + foe.cls.radius) {
           p.alive = false;
           const src = this.fighters[p.owner];
           src.stats.projHit++;
           this.emit({ type: 'projHit', who: p.owner, target: foe.idx, x: p.x, y: p.y, fx: p.fx, n: p.id });
           this.hit(src, foe, p.damage, p.slot, p.fx, p.x, p.y);
+          const d = p.def;
+          if (d) {
+            if (d.root) this.applyCC(src, foe, 'root', d.root);
+            if (d.stun) this.applyCC(src, foe, 'stun', d.stun);
+            if (d.slow) this.applySlow(src, foe, d.slow.dur, d.slow.mul);
+            if (d.poison) this.applyPoison(src, foe, d.poison);
+          }
           break;
         }
       }
@@ -554,9 +856,20 @@ export class Match {
       if (!z.alive) continue;
       z.t += dt;
       if (z.t < z.delay) continue;
-      z.alive = false;
       const src = this.fighters[z.owner];
       const foe = this.fighters[1 - z.owner];
+      if (z.kind === 'rain') {
+        // varias oleadas separadas `gap` s; cada una golpea si el rival sigue dentro del círculo (aviso previo = `delay`)
+        z.next -= dt;
+        if (z.next <= 0 && z.pulses > 0) {
+          z.next += z.gap; z.pulses--;
+          this.emit({ type: 'zonePulse', who: z.owner, x: z.x, y: z.y, radius: z.r, fx: z.fx, n: z.id });
+          if (!foe.dead && dist(z.x, z.y, foe.x, foe.y) <= z.r + foe.cls.radius * 0.5) this.hit(src, foe, z.dmgMax, z.slot, z.fx, foe.x, foe.y);
+        }
+        if (z.pulses <= 0) z.alive = false;
+        continue;
+      }
+      z.alive = false;
       this.emit({ type: 'zoneBlast', who: z.owner, x: z.x, y: z.y, radius: z.r, fx: 'storm', n: z.id });
       const d = dist(z.x, z.y, foe.x, foe.y);
       if (!foe.dead && d <= z.r + foe.cls.radius * 0.5) {
@@ -565,6 +878,39 @@ export class Match {
       }
     }
     for (let i = this.zones.length - 1; i >= 0; i--) if (!this.zones[i].alive) this.zones.splice(i, 1);
+  }
+
+  private updateTraps(dt: number): void {
+    for (const t of this.traps) {
+      if (!t.alive) continue;
+      t.life -= dt;
+      if (t.arm > 0) { t.arm = Math.max(0, t.arm - dt); continue; }
+      if (t.life <= 0) { t.alive = false; this.emit({ type: 'trapGone', who: t.owner, x: t.x, y: t.y, n: t.id, text: 'expired' }); continue; }
+      const src = this.fighters[t.owner], foe = this.fighters[1 - t.owner];
+      // sólo se activa al pisarla: quien rueda, carga o salta por encima no la activa
+      if (foe.dead || foe.dash || dist(t.x, t.y, foe.x, foe.y) > t.r + foe.cls.radius * 0.4) continue;
+      t.alive = false;
+      src.stats.trapHits++;
+      this.emit({ type: 'trapTrigger', who: t.owner, target: foe.idx, x: t.x, y: t.y, radius: t.r, n: t.id, fx: t.def.fx });
+      const d = t.def;
+      if (d.root) this.applyCC(src, foe, 'root', d.root);
+      if (d.slow) this.applySlow(src, foe, (d.root ?? 0) + d.slow.dur, d.slow.mul);
+      if (d.weaken) this.applyWeaken(src, foe, d.weaken.dur, d.weaken.mul);
+      if (d.poison) this.applyPoison(src, foe, d.poison);
+    }
+    for (let i = this.traps.length - 1; i >= 0; i--) if (!this.traps[i].alive) this.traps.splice(i, 1);
+  }
+
+  private updateSmokes(dt: number): void {
+    for (const sm of this.smokes) {
+      sm.t += dt;
+      if (sm.kind === 'choke') {
+        const foe = this.fighters[1 - sm.owner];
+        const sl = sm.def.slow;
+        if (!foe.dead && sl && dist(sm.x, sm.y, foe.x, foe.y) <= sm.r) { foe.slowT = Math.max(foe.slowT, sl.dur); foe.slowMul = Math.min(foe.slowMul, sl.mul); }
+      }
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i].t >= this.smokes[i].dur) { this.emit({ type: 'smokeEnd', who: this.smokes[i].owner, n: this.smokes[i].id }); this.smokes.splice(i, 1); }
   }
 
   // ------------------------------------------------------------------ fin de partida
@@ -588,11 +934,13 @@ export class Match {
     this.state = 'ended';
     for (const f of this.fighters) {
       f.dead = f.hp <= 0;
-      f.cast = null; f.dash = null; f.buffered = null;
+      f.cast = null; f.dash = null; f.buffered = null; f.channel = null; f.strikes.length = 0;
     }
     for (const p of this.projectiles) p.alive = false;
     this.projectiles.length = 0;
     this.zones.length = 0;
+    this.traps.length = 0;
+    this.smokes.length = 0;
     this.emit({ type: 'end', n: res.winner, text: res.reason });
   }
 

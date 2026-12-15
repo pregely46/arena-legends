@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CLASSES, ClassId, SlotId } from '../sim/config';
 import { Fighter, Match } from '../sim/match';
 import { Action, keyLabel, settings } from './settings';
-import { CLASS_COL, GOLD, text } from './ui';
+import { CLASS_COL, GOLD, HEAD_Y, text } from './ui';
 
 const BAR_W = 380, BAR_H = 24;
 const SLOT_ORDER: SlotId[] = ['basic', 'a1', 'a2', 'a3', 'a4', 'ult', 'dodge'];
@@ -52,7 +52,7 @@ export class Hud {
       this.names.push(name); this.hpTexts.push(hp);
       this.objs.push(name, hp);
       for (let k = 0; k < 4; k++) { const ic = scene.add.image(0, 0, 'star').setVisible(false).setDepth(D - 90).setScale(0.8); this.statusIcons[i].push(ic); this.objs.push(ic); }
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 6; k++) {
         const ic = scene.add.image(0, 0, 'star').setVisible(false).setDepth(D + 2); const tx = text(scene, 0, 0, '', 15, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setVisible(false).setDepth(D + 2);
         this.fxIcons[i].push(ic); this.fxTexts[i].push(tx); this.objs.push(ic, tx);
       }
@@ -176,6 +176,14 @@ export class Hud {
     for (let k = 1; k < 5; k++) { const tx = x + (BAR_W * k) / 5; g.lineBetween(tx + (left ? SK * 0.5 : -SK * 0.5), y, tx - (left ? SK * 0.0 : 0), y + BAR_H); }
     g.lineStyle(2.5, GOLD, 1); g.strokePoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true, true);
     g.lineStyle(2, col.main, 1); g.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
+    if (f.cls.rage) {
+      // furia: barra fina bajo la de vida; se llena al hacer y recibir daño (el Frenesí la deja llena)
+      const rf = Math.max(0, Math.min(1, f.rage / 100)), ry = y + BAR_H + 9, rw = BAR_W * 0.5, rx = left ? x : x + BAR_W - rw;
+      g.fillStyle(0x000000, 0.6); g.fillRoundedRect(rx - 2, ry - 2, rw + 4, 10, 3);
+      g.fillStyle(0x3a1408, 1); g.fillRect(rx, ry, rw, 6);
+      g.fillStyle(f.buffT > 0 ? 0xffd36a : rf > 0.66 ? 0xff5a1a : 0xe0762a, 1); g.fillRect(left ? rx : rx + rw * (1 - rf), ry, rw * rf, 6);
+      g.lineStyle(1, 0xffb070, 0.9); g.strokeRect(rx, ry, rw, 6);
+    }
     this.hpTexts[i].setText(`${Math.ceil(f.hp)} / ${f.maxHp}` + (f.shield > 0 ? `  (+${Math.ceil(f.shield)})` : ''));
   }
 
@@ -183,17 +191,21 @@ export class Hud {
   private effects(m: Match): void {
     for (let i = 0; i < 2; i++) {
       const f = m.fighters[i], left = i === 0;
-      const list: { tex: string; t: number; col: string }[] = [];
+      const list: { tex: string; t: number; col: string; n?: number }[] = [];
       if (f.stunT > 0) list.push({ tex: 'icon_stun', t: f.stunT, col: '#ffe36a' });
       if (f.rootT > 0) list.push({ tex: 'icon_nova', t: f.rootT, col: '#9ad8ff' });
       if (f.guardT > 0) list.push({ tex: 'icon_guard', t: f.guardT, col: '#ffc890' });
       if (f.shield > 0) list.push({ tex: 'icon_barrier', t: -1, col: '#d8ccff' });
+      if (f.poison.stacks > 0) list.push({ tex: 'icon_venom', t: f.poison.t, col: '#9aff5a', n: f.poison.stacks });
+      if (f.weakT > 0) list.push({ tex: 'icon_roar', t: f.weakT, col: '#d098ff' });
+      if (f.buffT > 0) list.push({ tex: 'icon_frenzy', t: f.buffT, col: '#ffb060' });
+      else if (f.hasteT > 0) list.push({ tex: 'icon_retreat', t: f.hasteT, col: '#d8ffd0' });
       this.fxIcons[i].forEach((ic, k) => {
         const tx = this.fxTexts[i][k];
         if (k < list.length) {
-          const e = list[k], px = left ? 124 + k * 66 : 1156 - k * 66;
-          ic.setVisible(!this.hidden).setTexture(e.tex).setDisplaySize(26, 26).setPosition(px, 94);
-          tx.setVisible(!this.hidden).setText(e.t < 0 ? '' : e.t.toFixed(1)).setColor(e.col).setPosition(px + (left ? 18 : -18), 94).setOrigin(left ? 0 : 1, 0.5);
+          const e = list[k], px = left ? 124 + k * 62 : 1156 - k * 62;
+          ic.setVisible(!this.hidden).setTexture(e.tex).setDisplaySize(26, 26).setPosition(px, 100);
+          tx.setVisible(!this.hidden).setText((e.n && e.n > 1 ? `×${e.n} ` : '') + (e.t < 0 ? '' : e.t.toFixed(1))).setColor(e.col).setPosition(px + (left ? 18 : -18), 100).setOrigin(left ? 0 : 1, 0.5);
         } else { ic.setVisible(false); tx.setVisible(false); }
       });
     }
@@ -232,7 +244,7 @@ export class Hud {
     for (let i = 0; i < 2; i++) {
       const f = m.fighters[i];
       if (f.dead && m.state === 'ended') { this.castTxt[i].setVisible(false); continue; }
-      const x = f.x, y = f.y - (f.cls.id === 'mage' ? 146 : f.cls.id === 'warrior' ? 126 : 104);
+      const x = f.x, y = f.y - (HEAD_Y[f.cls.id] ?? 104);
       const w = 54, h = 7, frac = f.hp / f.maxHp;
       g.fillStyle(0x000000, 0.65); g.fillRoundedRect(x - w / 2 - 1.5, y - 1.5, w + 3, h + 3, 3);
       g.fillStyle(0x3a1008, 1); g.fillRect(x - w / 2, y, w, h);
@@ -255,7 +267,7 @@ export class Hud {
       } else ct.setVisible(false);
       // iconos de estado
       const st: string[] = [];
-      if (f.stunT > 0) st.push('icon_stun'); if (f.rootT > 0) st.push('icon_nova'); if (f.guardT > 0) st.push('icon_guard'); if (f.shield > 0) st.push('icon_barrier');
+      if (f.stunT > 0) st.push('icon_stun'); if (f.rootT > 0) st.push('icon_nova'); if (f.guardT > 0) st.push('icon_guard'); if (f.shield > 0) st.push('icon_barrier'); if (f.poison.stacks > 0) st.push('icon_venom'); if (f.weakT > 0) st.push('icon_roar');
       this.statusIcons[i].forEach((ic, k) => {
         if (k < st.length) ic.setVisible(true).setTexture(st[k]).setDisplaySize(18, 18).setPosition(x - ((st.length - 1) * 11) + k * 22, y - 14).setTint(0xffffff);
         else ic.setVisible(false);
