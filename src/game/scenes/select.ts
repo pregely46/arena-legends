@@ -38,6 +38,7 @@ export class SelectScene extends Phaser.Scene {
   init(d: { mode?: PlayMode }): void { this.mode = d?.mode ?? 'casual'; this.views = [null, null]; this.info = [[], []]; this.valueTexts = []; this.tok = [0, 0]; }
 
   create(): void {
+    audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
     menuBackdrop(this, 0.7);

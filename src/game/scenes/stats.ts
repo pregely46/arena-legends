@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CLASSES, FIGHTER_IDS } from '../../sim/config';
+import { audio } from '../audio';
 import { Nav, btnRow } from '../nav';
 import { accuracy, mostUsedClass, nextRank, rankOf, winPct } from '../profile';
 import { profile, resetProfile } from '../settings';
@@ -13,6 +14,7 @@ export class StatsScene extends Phaser.Scene {
   constructor() { super('stats'); }
 
   create(): void {
+    audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
     menuBackdrop(this, 0.72);

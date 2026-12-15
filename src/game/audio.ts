@@ -1,14 +1,39 @@
 import { settings } from './settings';
+import { LAYERS, SURFACE_STEP, dataUriBytes, groupSamples, pickVariant } from './audioPlan';
+
+declare const __AUDIO_PACKS__: { music: Record<string, string>; sfx: Record<string, string> } | undefined;
+export type MusicTrack = 'menu' | 'combat';
+interface TrackState { el: HTMLAudioElement; gain: GainNode; url: string }
 
 /**
- * Audio 100 % procedural (Web Audio API): no hay archivos de sonido ni licencias externas.
- * Música y efectos tienen volumen independiente.
+ * Audio (Web Audio API). Base procedural (v0.3–v0.5) + capa de muestras reales (v0.5.2, ver `audioPlan.ts` y `docs/AUDIO.md`):
+ *  - Efectos: muestras WAV cortas (Kenney CC0 + impacto de armadura) superpuestas a los sonidos sintetizados, con variantes, tono y volumen aleatorios.
+ *    Se decodifican en segundo plano tras el primer gesto; hasta entonces (o si fallan) suena la síntesis completa.
+ *  - Música: dos pistas MP3 en elementos <audio> (streaming, sin decodificar toda la pista en memoria: importante en iPhone) enrutadas por Web Audio
+ *    para tener volumen independiente (iOS ignora `HTMLMediaElement.volume`). Se crea cada pista sólo cuando se pide por primera vez.
+ *  - Música, efectos y general tienen volumen independiente. Si no hay pistas, la música de combate es la sintetizada.
  */
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode; private sfxBus!: GainNode; private musicBus!: GainNode;
   private noiseBuf!: AudioBuffer;
   private musicTimer: number | null = null;
+  // --- v0.5.2: muestras, pistas, ducking
+  private curBus!: GainNode;
+  private trackIn!: GainNode; private duckGain!: GainNode;
+  private samples = new Map<string, AudioBuffer>();
+  private groups = new Map<string, string[]>();
+  private lastPick = new Map<string, string>();
+  private surface = 'coliseum';
+  private lastDuck = -1;
+  private tracks: Partial<Record<MusicTrack, TrackState>> = {};
+  private trackFailed: Partial<Record<MusicTrack, boolean>> = {};
+  private want: MusicTrack | null = null;
+  private wantTheme = 'coliseum';
+  private pauseTimers: Partial<Record<MusicTrack, number>> = {};
+  private samplesStarted = false;
+  /** Contadores para pruebas/diagnóstico (se exponen con ?debug=1). */
+  readonly stats = { samplePlays: 0, sampleKeys: 0, tracksCreated: [] as string[], ducks: 0 };
   private step = 0;
   private nextTime = 0;
   musicOn = false;
@@ -16,6 +41,7 @@ class AudioEngine {
 
   /** Debe llamarse tras un gesto del usuario (los navegadores bloquean el audio antes). */
   unlock(): void {
+    const needs = !this.ctx || this.ctx.state !== 'running' || (this.want !== null && !!this.tracks[this.want]?.el.paused);
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
@@ -26,13 +52,35 @@ class AudioEngine {
       this.master.connect(comp); comp.connect(this.ctx.destination);
       this.sfxBus = this.ctx.createGain(); this.sfxBus.connect(this.master);
       this.musicBus = this.ctx.createGain(); this.musicBus.connect(this.master);
+      this.curBus = this.sfxBus;
+      // pistas: compuerta de ducking -> ecualizador suave (libera 2–4 kHz para los efectos) -> bus de música
+      this.duckGain = this.ctx.createGain();
+      const eq = this.ctx.createBiquadFilter(); eq.type = 'peaking'; eq.frequency.value = 3000; eq.Q.value = 0.7; eq.gain.value = -2.5;
+      this.trackIn = this.ctx.createGain(); this.trackIn.connect(this.duckGain); this.duckGain.connect(eq); eq.connect(this.musicBus);
+      this.ctx.onstatechange = () => { if (this.ctx && this.ctx.state === 'running') this.applyMusic(); };
       const len = this.ctx.sampleRate * 1.5;
       this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.applyVolumes();
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // en iOS el estado puede ser 'interrupted' (llamada, bloqueo): también hay que reanudar
+    if (this.ctx.state !== 'running') void this.ctx.resume();
+    this.loadSamples();
+    if (needs) { this.applyMusic(); this.primeCombat(); }
+  }
+
+  /**
+   * iOS sólo deja iniciar un <audio> dentro de un gesto del usuario. La pista de combate se crea y se "activa" (play+pausa, sin sonido) con el primer toque,
+   * para que luego pueda arrancar sin gesto directo cuando empiece una partida. No se decodifica nada más hasta que suene.
+   */
+  private primed = false;
+  private primeCombat(): void {
+    if (this.primed || !this.hasTrack('combat')) return;
+    this.primed = true;
+    const tr = this.makeTrack('combat'); if (!tr) return;
+    const pr = tr.el.play();
+    if (pr) pr.then(() => { if (this.want !== 'combat') tr.el.pause(); }).catch(() => { this.primed = false; });
   }
   applyVolumes(): void {
     if (!this.ctx) return;
@@ -54,7 +102,7 @@ class AudioEngine {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(vol, t0 + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g); g.connect(opt.bus ?? this.sfxBus);
+    o.connect(g); g.connect(opt.bus ?? this.curBus);
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
   private noise(dur: number, vol: number, f0: number, f1: number, q = 1, type: BiquadFilterType = 'bandpass', delay = 0, bus?: GainNode): void {
@@ -65,7 +113,7 @@ class AudioEngine {
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.02, dur / 3));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    s.connect(f); f.connect(g); g.connect(bus ?? this.sfxBus);
+    s.connect(f); f.connect(g); g.connect(bus ?? this.curBus);
     s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
   }
 
@@ -80,6 +128,14 @@ class AudioEngine {
   play(name: string, power = 1): void {
     if (!this.ctx || this.ctx.state !== 'running' || !this.gate(name, 35)) return;
     const v = Math.min(1, 0.5 + power * 0.5);
+    const mix = this.playLayer(name, v);
+    if (mix <= 0) return;
+    if (mix < 1) { const g = this.ctx.createGain(); g.gain.value = mix; g.connect(this.sfxBus); this.curBus = g; }
+    try { this.synth(name, power, v); } finally { this.curBus = this.sfxBus; }
+  }
+
+  /** Sonidos sintetizados (base de v0.3–v0.5). */
+  private synth(name: string, power: number, v: number): void {
     switch (name) {
       case 'swing': this.noise(0.16, 0.35, 900, 3200, 0.8, 'bandpass'); this.tone(180, 0.1, 'sawtooth', 0.05, { slide: 0.5 }); break;
       case 'whoosh': this.noise(0.22, 0.28, 600, 1800, 0.7, 'bandpass'); break;
@@ -162,6 +218,136 @@ class AudioEngine {
       case 'trapSet': this.tone(300, 0.2, 'triangle', 0.06, { slide: 1.5, attack: 0.1 }); break;
       default: break;
     }
+  }
+
+  // ---------------------------------------------------------------- muestras reales (v0.5.2)
+  /** Superficie de pisada según la arena (grupos `stepR/stepC/stepS`). */
+  setSurface(arena: string): void { this.surface = arena; }
+
+  /** Decodifica en segundo plano las muestras incluidas en el HTML (una sola vez, tras el primer gesto). */
+  private loadSamples(): void {
+    if (this.samplesStarted || !this.ctx) return;
+    const pack = typeof __AUDIO_PACKS__ !== 'undefined' ? __AUDIO_PACKS__ : undefined;
+    if (!pack) return;
+    this.samplesStarted = true;
+    const ctx = this.ctx;
+    // decodeAudioData con promesas no existe en Safari < 14.1: se usa la forma con callbacks
+    const decode = (buf: ArrayBuffer): Promise<AudioBuffer> => new Promise((res, rej) => { try { const r = ctx.decodeAudioData(buf, res, rej); if (r && typeof r.then === 'function') r.then(res, rej); } catch (e) { rej(e); } });
+    // en tandas pequeñas: evita decodificar ~70 muestras a la vez (pico de memoria/CPU en móviles)
+    const queue = Object.entries(pack.sfx);
+    const worker = async (): Promise<void> => {
+      for (let it = queue.shift(); it; it = queue.shift()) {
+        try { this.samples.set(it[0], await decode(dataUriBytes(it[1]).buffer as ArrayBuffer)); } catch { /* una muestra rota no impide el resto */ }
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]).then(() => { this.groups = groupSamples([...this.samples.keys()]); this.stats.sampleKeys = this.samples.size; });
+  }
+
+  private sample(key: string, gain: number, rate?: [number, number]): void {
+    const buf = this.samples.get(key); if (!buf) return;
+    const c = this.ctx!; const src = c.createBufferSource(); src.buffer = buf;
+    src.playbackRate.value = rate ? rate[0] + Math.random() * (rate[1] - rate[0]) : 1 + (Math.random() - 0.5) * 0.08;
+    const g = c.createGain(); g.gain.value = gain * (0.9 + Math.random() * 0.2);
+    src.connect(g); g.connect(this.sfxBus); src.start();
+    this.stats.samplePlays++;
+  }
+
+  /** Reproduce las muestras de un sonido y devuelve cuánta síntesis conservar (1 = sólo síntesis, si no hay muestras). */
+  private playLayer(name: string, v: number): number {
+    const L = LAYERS[name];
+    if (!L || !this.groups.size) return 1;
+    let played = false;
+    for (const ref of L.g) {
+      let prefix = Array.isArray(ref) ? ref[Math.floor(Math.random() * ref.length)] : ref;
+      if (prefix === '@step') prefix = SURFACE_STEP[this.surface] ?? 'stepR';
+      const keys = this.groups.get(prefix); if (!keys) continue;
+      const key = pickVariant(keys, this.lastPick.get(prefix), Math.random());
+      if (!key) continue;
+      this.lastPick.set(prefix, key);
+      this.sample(key, L.gain * v, L.rate); played = true;
+    }
+    if (!played) return 1;
+    if (L.duck) this.duck(L.duck);
+    return L.synth;
+  }
+
+  /** Baja la música un instante (ataque rápido, regreso lento) para que los golpes fuertes no queden tapados. */
+  private duck(depth: number): void {
+    const c = this.ctx!; const now = c.currentTime;
+    if (now - this.lastDuck < 0.12) return;
+    this.lastDuck = now; this.stats.ducks++;
+    const g = this.duckGain.gain;
+    g.cancelScheduledValues(now); g.setTargetAtTime(1 - depth, now, 0.02); g.setTargetAtTime(1, now + 0.2, 0.25);
+  }
+
+  // ---------------------------------------------------------------- pistas de música (v0.5.2)
+  /**
+   * Pide la música de una escena: 'menu' (menú, selección, ajustes, estadísticas, resultados), 'combat' (partida) o null (silencio).
+   * Cruza suavemente entre pistas (≈1,5 s). Antes del primer gesto sólo se recuerda la petición y se aplica en `unlock()`.
+   */
+  music(track: MusicTrack | null, fallbackTheme = 'coliseum'): void {
+    this.want = track; this.wantTheme = fallbackTheme;
+    this.applyMusic();
+  }
+
+  private hasTrack(t: MusicTrack): boolean {
+    const pack = typeof __AUDIO_PACKS__ !== 'undefined' ? __AUDIO_PACKS__ : undefined;
+    return !!pack?.music[t] && !this.trackFailed[t];
+  }
+
+  private makeTrack(t: MusicTrack): TrackState | null {
+    if (this.tracks[t]) return this.tracks[t]!;
+    const pack = typeof __AUDIO_PACKS__ !== 'undefined' ? __AUDIO_PACKS__ : undefined;
+    if (!this.ctx || !pack?.music[t]) return null;
+    try {
+      const el = new Audio();
+      // navegadores sin decodificador MP3 (p. ej. WebKit de Linux sin GStreamer): se evita cargar la pista (allí cuelga el proceso) y se usa el respaldo
+      if (!el.canPlayType('audio/mpeg')) { this.trackFailed[t] = true; return null; }
+      const url = URL.createObjectURL(new Blob([dataUriBytes(pack.music[t]).buffer as ArrayBuffer], { type: 'audio/mpeg' }));
+      el.loop = true; el.preload = 'auto'; el.src = url;
+      el.addEventListener('error', () => { this.trackFailed[t] = true; this.applyMusic(); });
+      const gain = this.ctx.createGain(); gain.gain.value = 0;
+      this.ctx.createMediaElementSource(el).connect(gain); gain.connect(this.trackIn);
+      this.tracks[t] = { el, gain, url };
+      this.stats.tracksCreated.push(t);
+      return this.tracks[t]!;
+    } catch (e) { console.warn('pista no disponible', t, e); this.trackFailed[t] = true; return null; }
+  }
+
+  private applyMusic(): void {
+    if (!this.ctx) return;
+    const want = this.want; const real = want !== null && this.hasTrack(want);
+    for (const t of ['menu', 'combat'] as MusicTrack[]) {
+      if (t === want && real) this.fadeIn(t); else this.fadeOut(t);
+    }
+    // sin pista real: la música de combate sigue siendo la sintetizada de v0.5; el menú, silencio
+    if (want === 'combat' && !real) this.startMusic(this.wantTheme); else this.stopMusic();
+  }
+
+  private fadeIn(t: MusicTrack): void {
+    const tr = this.makeTrack(t); if (!tr || !this.ctx) return;
+    window.clearTimeout(this.pauseTimers[t]);
+    const level = t === 'combat' ? 0.85 : 1; // el combate queda un poco por debajo para dejar espacio a los efectos
+    tr.gain.gain.cancelScheduledValues(this.ctx.currentTime); tr.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.5);
+    if (tr.el.paused && !document.hidden) {
+      if (t === 'combat' && tr.el.currentTime > 1) tr.el.currentTime = 0; // cada partida empieza la pista desde el principio
+      const pr = tr.el.play(); if (pr) pr.catch(() => { /* sin gesto aún o interrumpida: se reintenta en el próximo unlock() */ });
+    }
+  }
+
+  private fadeOut(t: MusicTrack): void {
+    const tr = this.tracks[t]; if (!tr || !this.ctx) return;
+    tr.gain.gain.cancelScheduledValues(this.ctx.currentTime); tr.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
+    window.clearTimeout(this.pauseTimers[t]);
+    this.pauseTimers[t] = window.setTimeout(() => { if (this.want !== t) tr.el.pause(); }, 2500);
+  }
+
+  /** Al volver a la pestaña/app (iOS suspende el audio en segundo plano) se reanuda lo que corresponda. */
+  onVisibility(): void {
+    if (!this.ctx) return;
+    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); return; }
+    if (this.ctx.state !== 'running') void this.ctx.resume();
+    this.applyMusic();
   }
 
   // ---------------------------------------------------------------- música (generada, en bucle)

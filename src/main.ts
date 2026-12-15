@@ -26,9 +26,11 @@ const game = new Phaser.Game({
   scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, StatsScene],
 });
 (window as unknown as { __game: Phaser.Game }).__game = game;
+if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __audio: unknown }).__audio = audio;
 window.addEventListener('resize', () => refit(game));
 window.addEventListener('orientationchange', () => setTimeout(() => refit(game), 200));
 if (new URLSearchParams(location.search).has('debug')) { (window as unknown as { __FV: unknown }).__FV = FighterView; (window as unknown as { __SKIN: unknown }).__SKIN = SKIN; (window as unknown as { __ATLAS: unknown }).__ATLAS = { ...ATLAS, ...PACKS }; }
 
 // iOS/Safari sólo habilita el audio dentro de un gesto (touchend/click): se desbloquea con el primer toque en cualquier lugar.
-for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, () => audio.unlock(), { once: true });
+for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, () => audio.unlock());
+document.addEventListener('visibilitychange', () => audio.onVisibility());

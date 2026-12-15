@@ -51,7 +51,7 @@ export class FightScene extends Phaser.Scene {
   rankedLive = false;
   private confirming = false;
   private endTimer = -1;
-  private ghostT = 0; private dustT = 0; private stepT = [0, 0];
+  private ghostT = 0; private dustT = 0; private stepT = [0, 0]; private stepSeen = [0, 0];
   private distTxt!: Phaser.GameObjects.Text;
   private tipTxt!: Phaser.GameObjects.Text;
   private moved = 0; private lockToggled = false; private tipIdx = -1; private tipT = 0;
@@ -64,7 +64,7 @@ export class FightScene extends Phaser.Scene {
   init(d: FightData): void {
     this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
     (this as { runner?: MatchRunner }).runner = undefined; (this as { match?: Match }).match = undefined;
-    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0];
+    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
   }
 
   create(): void {
@@ -138,9 +138,9 @@ export class FightScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVis);
     this.game.events.on(Phaser.Core.Events.BLUR, () => { dropInput(); this.autoPause(); });
     this.cleanup.push(() => { document.removeEventListener('visibilitychange', onVis); this.game.events.off(Phaser.Core.Events.BLUR); });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.stopMusic(); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); });
 
-    audio.unlock(); audio.applyVolumes(); audio.startMusic(arenaId);
+    audio.unlock(); audio.applyVolumes(); audio.setSurface(arenaId); audio.music('combat', arenaId);
     if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __arena: FightScene }).__arena = this;
   }
 
@@ -221,7 +221,7 @@ export class FightScene extends Phaser.Scene {
       dealt: a.stats.damageDealt, taken: a.stats.damageTaken, interrupts: a.stats.interrupts, projFired: a.stats.projFired, projHit: a.stats.projHit, meleeThrown: a.stats.meleeThrown, meleeHit: a.stats.meleeHit,
     }));
     clearRankedPending();
-    audio.stopMusic();
+    audio.music(null);
     this.scene.start('results', { data: this.data0, winner: 1, reason: 'abandon', time: m.time, hp: [a.hp / a.maxHp, b.hp / b.maxHp], stats: [a.stats, b.stats], names: [CLASSES[a.cls.id].name, CLASSES[b.cls.id].name], outcome });
   }
 
@@ -361,7 +361,11 @@ export class FightScene extends Phaser.Scene {
     const sp = Math.hypot(vx, vy);
     this.dustT -= dt / 2;
     if (sp > 150 && Math.random() < dt * 9 * settings.particles) this.vfx.burst('dust', f.x - (vx / sp) * 12, f.y + 6, 1);
-    if (sp > 90 && !dash) { this.stepT[i] -= dt * (sp / 240); if (this.stepT[i] <= 0) { this.stepT[i] = 0.3; if (i === 0 || sp > 120) audio.play(f.cls.id === 'warrior' || f.cls.id === 'barbarian' ? 'stepHeavy' : 'step', i === 0 ? 1 : 0.4); } } else this.stepT[i] = 0.05;
+    const view = this.views[i]; const fs = view?.footsteps;
+    if (fs !== undefined) {
+      // pasos sincronizados con los apoyos reales de la animación de carrera
+      if (fs !== this.stepSeen[i]) { this.stepSeen[i] = fs; if (sp > 90 && !dash && (i === 0 || sp > 120)) audio.play(f.cls.id === 'warrior' || f.cls.id === 'barbarian' ? 'stepHeavy' : 'step', i === 0 ? 1 : 0.4); }
+    } else if (sp > 90 && !dash) { this.stepT[i] -= dt * (sp / 240); if (this.stepT[i] <= 0) { this.stepT[i] = 0.3; if (i === 0 || sp > 120) audio.play(f.cls.id === 'warrior' || f.cls.id === 'barbarian' ? 'stepHeavy' : 'step', i === 0 ? 1 : 0.4); } } else this.stepT[i] = 0.05;
     if (dash === 'charge' && f.cls.id === 'warrior') {
       this.ghostT -= dt;
       if (this.ghostT <= 0) {
@@ -602,7 +606,7 @@ export class FightScene extends Phaser.Scene {
   private onEnd(e: SimEvent): void {
     const m = this.match;
     const r = m.result!;
-    audio.stopMusic();
+    audio.music(null);
     const ko = r.reason === 'ko' || r.reason === 'double-ko';
     this.announce(ko ? '¡K.O.!' : r.reason === 'time' ? '¡TIEMPO!' : 'EMPATE', 2.0, 120);
     if (ko) { audio.play('ko'); this.vfx.shake(0.008, 300); this.vfx.flashScreen(0xffffff, 0.2, 260); this.vfx.hitPause(160); }

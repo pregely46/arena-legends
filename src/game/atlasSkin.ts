@@ -51,6 +51,8 @@ export class AtlasSkin implements CharacterSkin {
   private blinkT = 9; private flashT = 0; private scaleK = 1; private vis = true;
   private readonly slotAnim: Partial<Record<SlotId, string>>;
   private readonly refSpeed: number;
+  /** Apoyos de pie: dos por ciclo de carrera (cuadro 0 y mitad del ciclo); los pasos suenan con la animación, no con un temporizador aparte. */
+  footsteps = 0; private stepIdx = -1;
   /** Duración visible de cada movimiento (distancia / velocidad de la habilidad), para repartir los cuadros. */
   private readonly moveDur: Partial<Record<SlotId, number>> = {};
   private dashSlotT = 0;
@@ -138,9 +140,11 @@ export class AtlasSkin implements CharacterSkin {
       if (this.running ? speed < 14 : speed > 30) this.running = !this.running;
       if (this.running && A.run) {
         anim = 'run';
-        if (this.anim !== 'run') this.t = 0;
+        if (this.anim !== 'run') { this.t = 0; this.stepIdx = 0; }
         this.t += dt * clamp(speed / this.refSpeed, 0.5, 1.35);
         frame = Math.floor((this.t * nf('run')) / A.run.dur) % nf('run');
+        const si = Math.floor((this.t / A.run.dur) * 2); // apoyo cada medio ciclo
+        if (si !== this.stepIdx) { this.stepIdx = si; this.footsteps++; }
       } else { anim = 'idle'; frame = Math.floor((this.time * nf('idle')) / A.idle.dur) % nf('idle'); }
     }
     this.prevShield = s.shieldFrac;

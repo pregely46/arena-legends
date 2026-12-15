@@ -52,9 +52,9 @@ with sync_playwright() as p:
     pos1=pg.evaluate("(()=>{const f=window.__arena.match.fighters[0];return [f.x,f.y]})()")
     pg.mouse.up()
     check('arrastrar el joystick mueve al personaje',abs(pos1[0]-pos0[0])>30,f'{pos0}->{pos1}')
-    b=pg.evaluate("(()=>{const b=window.__arena.touch.buttons.find(b=>b.key==='basic');return [b.x,b.y,b.r]})()")
+    bt=pg.evaluate("(()=>{const b=window.__arena.touch.buttons.find(b=>b.key==='basic');return [b.x,b.y,b.r]})()")
     n0=pg.evaluate("window.__arena.match.stats?JSON.stringify(window.__arena.match.stats):''")
-    bx,by=css(b[0],b[1])
+    bx,by=css(bt[0],bt[1])
     u0=pg.evaluate("window.__arena.match.fighters[0].stats.abilitiesUsed.basic||0")
     pg.mouse.move(bx,by); pg.mouse.down(); pg.wait_for_timeout(120); pg.mouse.up(); pg.wait_for_timeout(600)
     u1=pg.evaluate("window.__arena.match.fighters[0].stats.abilitiesUsed.basic||0")
@@ -65,3 +65,5 @@ with sync_playwright() as p:
     print('errores:',logs[:6])
     print(sum(res),'/',len(res))
     b.close()
+
+sys.exit(0 if all(res) else 1)
