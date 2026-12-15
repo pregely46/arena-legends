@@ -1,0 +1,26 @@
+ARENA LEGENDS v0.6 — Resultados de pruebas (2026-12-15, Claude Code Web; Chrome real con WebGL por software, sin GPU)
+
+npx tsc --noEmit ............................ sin errores
+npm test (node:test vía tsx) ................ 221/221 (184 de v0.5.2 + 37 nuevas: perfil/progresión e idiomas)
+Navegador, compilación de producción (26.188.519 B):
+  keyboard .................................. 31/31   (menú, pestañas de ajustes por teclado, partida, revancha, pausa)
+  extremes .................................. 24/24   (reasignación de teclas, datos dañados, teclas simultáneas, ratón)
+  skin ...................................... 11/11
+  ranked .................................... 23/23   (abandono con confirmación, cierre de página = 1 derrota, sin doble castigo)
+  touch ..................................... 61/61   (v0.5: 45 + pantallas nuevas con toques + clasificatoria táctil)
+  teams (NUEVA) ............................. 46/46   (6 espejos + 4 cruces: anillo azul/rojo, recoloración selectiva, marcas, etiquetas)
+  meta (NUEVA) .............................. 36/36   (partida única, sin duplicados, XP/maestría, recarga, idioma, nombre, exportar/importar/borrar, migración v2, datos dañados)
+  audio ..................................... 20/20
+Navegador, compilación --dev:
+  sprites ................................... 52/52
+  roster (seis luchadores, 3 arenas) ........ 46/46
+WebKit (Linux, perfil iPhone 14 horizontal): webkit_ios.py 7/7 + humo de 8 pantallas nuevas y espejo Mago vs Mago en francés con el shader de equipo (sin errores; sin audio: ese WebKit no tiene dispositivo de sonido)
+Rendimiento / tamaño vs v0.5.2: docs/V05_VS_V06.md (HTML +0,9 %; carga igual; +0,8 ms de CPU de render en combate por software)
+
+Nota sobre las unitarias: 184 (v0.5.2) → 221 al sumar tests/profile.test.ts, tests/meta.test.ts y tests/i18n.test.ts (rangos y puntos, XP/niveles, maestría, desafíos, logros, cosméticos, copia de seguridad, migración y recuperación, claves de idiomas).
+Los cambios en pruebas existentes: se fijó locale es-AR; claves de almacenamiento v3; menú y ajustes con la navegación nueva (cuadrícula 2×3, pestañas).
+
+Recorrido de aceptación (automatizado, Chromium): abrir → perfil/nivel/rango visibles → cambiar idioma → seleccionar personaje y ver habilidades → clasificatoria → combate → resultados (XP, maestría, puntos, ascenso, desafíos, logros) → cerrar y reabrir (progreso guardado) → otra partida.
+  Cubierto por: meta.py (partida, recarga, idioma), touch.py (clasificatoria táctil), ranked.py (pendiente/abandono) y las capturas de tools/capture/v06.py (resultados con ascenso de rango).
+
+NO verificado: iPhone/Android reales (el WebKit/Chromium de aquí no es un dispositivo), FPS/GPU, multitáctil real, audio a oído, jugadores humanos (balance de puntos, dificultad de Leyenda, comodidad), revisión de traducciones por hablantes nativos, APK.

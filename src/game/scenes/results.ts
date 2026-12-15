@@ -5,7 +5,7 @@ import { FightData } from './fight';
 import { Nav, btnRow } from '../nav';
 import { CLASS_COL, button, fit, menuBackdrop, panel, text, title } from '../ui';
 import { applyViewport } from '../layout';
-import { profile, progress } from '../settings';
+import { profile, progress, settings } from '../settings';
 import { Report } from '../../meta/progress';
 import { MatchSummary } from '../../meta/types';
 import { RANKS, rankInfo, recommendedDiff } from '../../meta/ranks';
@@ -49,6 +49,16 @@ export class ResultsScene extends Phaser.Scene {
     menuBackdrop(this, 0.74);
     const win = d.winner === 0, draw = d.winner === -1, rep = d.report, ab = d.reason === 'abandon';
     const head = ab ? t('res.abandon') : draw ? t('res.draw') : win ? t('res.victory') : t('res.defeat');
+    // efecto de victoria equipado (cosmético, sin efecto en el juego): chispas que suben desde el banner; se omite con «efectos reducidos»
+    if (win && !ab && !settings.reduceEffects) {
+      const art = COS_BY_ID[progress.equipped.fx]?.art ?? {};
+      const cols = [art.c1 ?? 0xffe08a, art.c2 ?? art.c1 ?? 0xffe08a];
+      const n = settings.quality === 'low' ? 14 : 30;
+      for (let i = 0; i < n; i++) {
+        const sp = this.add.image(640 + (Math.random() - 0.5) * 760, 112 + Math.random() * 30, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(cols[i % 2]).setScale(0.12 + Math.random() * 0.16).setAlpha(0).setDepth(-10);
+        this.tweens.add({ targets: sp, y: sp.y + 90 + Math.random() * 150, x: sp.x + (Math.random() - 0.5) * 120, alpha: { from: 0.9, to: 0 }, delay: Math.random() * 900, duration: 1400 + Math.random() * 900, ease: 'Quad.easeOut', onStart: () => sp.setAlpha(0.9), onComplete: () => sp.destroy() });
+      }
+    }
     // banner de resultado: franja con el color del resultado y los retratos de ambos luchadores (el ganador, resaltado)
     const tone = draw ? 0x8aa0b8 : win ? 0xd9b45a : 0xc0392b;
     const band = this.add.graphics().setDepth(-20);
