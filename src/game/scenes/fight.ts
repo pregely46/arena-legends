@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ArenaId, CLASSES, ClassId, Difficulty, SlotId, useArena } from '../../sim/config';
+import { ArenaId, ClassId, Difficulty, SlotId, useArena } from '../../sim/config';
 import { buildScenery } from '../arenaScene';
 import { startWithPacks } from '../loader';
 import { bundledIds, packFor } from '../spritePacks';
@@ -12,9 +12,13 @@ import { CharacterSkin, createSkin } from '../skin';
 import { applyGrace, newGrace } from '../inputGrace';
 import { Hud } from '../hud';
 import { Action, clearRankedPending, keyLabel, markRankedStarted, recordMatch, settings } from '../settings';
-import { abandonCost, abandonInput } from '../profile';
+import { abandonCost } from '../../meta/profile';
+import { MatchSummary } from '../../meta/types';
+import { COS_BY_ID } from '../../meta/cosmetics';
+import { t, tk } from '../../i18n';
+import { className } from '../../i18n/game';
 type Fid = Exclude<ClassId, 'dummy'>;
-import { profile } from '../settings';
+import { profile, progress } from '../settings';
 import { HEAD_Y, button, panel, text } from '../ui';
 import { TeamMarks, teamOf } from '../teams';
 import { Nav, btnRow } from '../nav';
@@ -98,8 +102,10 @@ export class FightScene extends Phaser.Scene {
     // identificación de equipos: jugador azul / rival rojo, también en espejo (ver teams.ts)
     this.marks = [0, 1].map(i => {
       const tm = teamOf(i), cls = i === 0 ? d.player : training ? 'dummy' : d.rival;
-      if (!(training && i === 1)) this.views[i].setTeam?.(tm.hue);
-      return new TeamMarks(this, { team: tm, label: i === 0 ? 'TÚ' : training ? 'MUÑECO' : 'IA', ring: 'plain' }, HEAD_Y[cls] ?? 104);
+      const toneHue = i === 0 ? COS_BY_ID[progress.equipped.tone]?.art.hue : undefined;
+      if (!(training && i === 1)) this.views[i].setTeam?.(toneHue ?? tm.hue);
+      const ring = i === 0 ? (progress.equipped.ring.replace('rg_', '') as 'plain') : 'plain';
+      return new TeamMarks(this, { team: tm, label: i === 0 ? t('hud.you') : training ? t('team.dummy') : t('hud.ai'), ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
     });
     this.hud = new Hud(this, d.player, training ? 'dummy' : d.rival, training, s => this.pressSlot(s));
     this.touch = new TouchControls(this, d.player, { press: s => this.pressSlot(s), lock: () => { this.lockToggled = true; this.toggleLock(); }, pause: () => this.togglePause(true), paused: () => this.paused });
@@ -111,7 +117,7 @@ export class FightScene extends Phaser.Scene {
       this.tipTxt = text(this, 640, 112, '', 16, '#ffe9a0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 0).setDepth(10001);
       this.distTxt = text(this, 640, 300, '', 13, '#e9d6a6', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(9001).setVisible(false);
     }
-    const hint = text(this, 1262 + view.off, 705, settings.controlMode === 'mouse' ? 'Esc: pausa' : `Esc: pausa · ${keyLabel(settings.keys.lock)}: objetivo`, 12, '#a89878', { stroke: '#000', strokeThickness: 2 }).setOrigin(1, 1).setDepth(10001).setAlpha(0.8);
+    const hint = text(this, 1262 + view.off, 705, settings.controlMode === 'mouse' ? t('fight.hintMouse') : t('fight.hintKeys', { k: keyLabel(settings.keys.lock) }), 12, '#a89878', { stroke: '#000', strokeThickness: 2 }).setOrigin(1, 1).setDepth(10001).setAlpha(0.8);
     hint.setVisible(!this.touch.visible);
 
     // ---- entrada ----
@@ -171,23 +177,24 @@ export class FightScene extends Phaser.Scene {
       this.touch.reset(); this.runner.pause(); audio.suspend(); this.mouseHeld = false; this.input.setDefaultCursor('default'); this.crosshair.setVisible(false);
       const bg = this.add.rectangle(640, 360, 2400, 720, 0x000000, 0.62).setDepth(30000).setInteractive();
       const pn = panel(this, 640, 360, 760, 520).setDepth(30001);
-      const t = text(this, 640, 140, 'PAUSA', 44, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 8 }).setOrigin(0.5).setDepth(30002);
-      const b1 = button(this, 640, 220, 'CONTINUAR', () => this.togglePause(false), { w: 320, primary: true, depth: 30002 });
+      const ptitle = text(this, 640, 140, t('pause.title'), 44, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 8 }).setOrigin(0.5).setDepth(30002);
+      const b1 = button(this, 640, 220, t('pause.resume'), () => this.togglePause(false), { w: 320, primary: true, depth: 30002 });
       const live = this.rankedLive;
       // En una clasificatoria en juego no se puede reiniciar (evitaría la derrota); sólo abandonar, con confirmación.
-      const b2 = live ? null : button(this, 640, 288, 'REINICIAR', () => { this.scene.restart({ ...this.data0, matchId: undefined }); }, { w: 320, depth: 30002 });
-      const b3 = button(this, 640, live ? 288 : 356, live ? 'ABANDONAR (DERROTA)' : 'SALIR AL MENÚ', () => { if (live) this.askAbandon(); else this.scene.start('menu'); }, { w: 320, depth: 30002 });
+      const b2 = live ? null : button(this, 640, 288, t('pause.restart'), () => { this.scene.restart({ ...this.data0, matchId: undefined }); }, { w: 320, depth: 30002 });
+      const b3 = button(this, 640, live ? 288 : 356, live ? t('pause.forfeit') : t('pause.quitMenu'), () => { if (live) this.askAbandon(); else this.scene.start('menu'); }, { w: 320, depth: 30002 });
       const K = settings.keys, kl = (a: Action): string => keyLabel(K[a]);
       const mouse = settings.controlMode === 'mouse';
+      const mv = `${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}`, abl = `${kl('a1')} ${kl('a2')} ${kl('a3')} ${kl('a4')}`;
       const lines = mouse
-        ? [`Mover: ${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}   ·   Apuntar: ratón   ·   Ataque: clic o ${kl('basic')}`, `Habilidades: ${kl('a1')} ${kl('a2')} ${kl('a3')} ${kl('a4')}   ·   Definitiva: ${kl('ult')}   ·   Esquivar: ${kl('dodge')}`]
-        : [`Mover y orientar: ${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}   ·   Ataque básico (mantener): ${kl('basic')}`, `Habilidades: ${kl('a1')} ${kl('a2')} ${kl('a3')} ${kl('a4')}   ·   Definitiva: ${kl('ult')}   ·   Esquivar: ${kl('dodge')}`, `Fijar / liberar objetivo: ${kl('lock')}   ·   Pausa: ESC`];
-      const h = text(this, 640, 430, lines.join('\n') + '\nLos tiempos y reutilizaciones están detenidos.', 14, '#d8c9a2', { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0).setDepth(30002);
-      const tips = CLASSES[this.data0.player].tips ?? [];
-      const tipT = tips.length ? text(this, 640, 546, `Consejo (${CLASSES[this.data0.player].name}): ${tips[Math.floor(this.time.now / 1000) % tips.length]}`, 13, '#ffe9a0', { align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5, 0).setDepth(30002) : null;
-      const hint = text(this, 640, 600, '↑ ↓ elegir     ENTER aceptar     ESC continuar', 13, '#a89878').setOrigin(0.5).setDepth(30002);
+        ? [t('pause.ctlMouse1', { mv, b: kl('basic') }), t('pause.ctl2', { ab: abl, u: kl('ult'), d: kl('dodge') })]
+        : [t('pause.ctlKeys1', { mv, b: kl('basic') }), t('pause.ctl2', { ab: abl, u: kl('ult'), d: kl('dodge') }), t('pause.ctl3', { l: kl('lock') })];
+      const h = text(this, 640, 430, lines.join('\n') + '\n' + t('pause.frozen'), 14, '#d8c9a2', { align: 'center', lineSpacing: 6 }).setOrigin(0.5, 0).setDepth(30002);
+      const tips = [tk(`cls.${this.data0.player}.tip1`), tk(`cls.${this.data0.player}.tip2`)];
+      const tipT = tips.length ? text(this, 640, 546, t('pause.tip', { cls: className(this.data0.player), tip: tips[Math.floor(this.time.now / 1000) % tips.length] }), 13, '#ffe9a0', { align: 'center', wordWrap: { width: 680 } }).setOrigin(0.5, 0).setDepth(30002) : null;
+      const hint = text(this, 640, 600, t('pause.hint'), 13, '#a89878').setOrigin(0.5).setDepth(30002);
       this.pauseNav = new Nav(this, [b1, b2, b3].filter((b): b is NonNullable<typeof b> => !!b).map(btnRow), { start: 0 });
-      this.pauseUi = [bg, pn, t, b1, ...(b2 ? [b2] : []), b3, h, hint, ...(tipT ? [tipT] : [])];
+      this.pauseUi = [bg, pn, ptitle, b1, ...(b2 ? [b2] : []), b3, h, hint, ...(tipT ? [tipT] : [])];
     } else {
       for (const o of this.pauseUi) o.destroy();
       this.pauseUi = []; this.pauseNav?.destroy(); this.pauseNav = null;
@@ -202,12 +209,12 @@ export class FightScene extends Phaser.Scene {
     this.pauseNav?.destroy(); this.pauseNav = null;
     const cost = abandonCost(profile.points, this.data0.difficulty);
     const pn = panel(this, 640, 360, 620, 300).setDepth(30010);
-    const t = text(this, 640, 262, '¿ABANDONAR LA PARTIDA?', 34, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5).setDepth(30011);
-    const msg = text(this, 640, 330, `Es una partida clasificatoria: abandonar cuenta como DERROTA\ny perdés ${Math.abs(cost)} puntos. Cerrar o recargar la página también cuenta.`, 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
-    const stay = button(this, 520, 420, 'SEGUIR LUCHANDO', () => this.closeConfirm(), { w: 240, primary: true, depth: 30011 });
-    const quit = button(this, 760, 420, 'ABANDONAR', () => this.abandon(), { w: 240, depth: 30011 });
-    const hint = text(this, 640, 478, '← → elegir     ENTER aceptar     ESC seguir luchando', 13, '#a89878').setOrigin(0.5).setDepth(30011);
-    this.confirmUi = [pn, t, msg, stay, quit, hint];
+    const atitle = text(this, 640, 262, t('abandon.title'), 34, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5).setDepth(30011);
+    const msg = text(this, 640, 330, t('abandon.msg', { n: Math.abs(cost) }), 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
+    const stay = button(this, 520, 420, t('abandon.stay'), () => this.closeConfirm(), { w: 240, primary: true, depth: 30011 });
+    const quit = button(this, 760, 420, t('abandon.quit'), () => this.abandon(), { w: 240, depth: 30011 });
+    const hint = text(this, 640, 478, t('abandon.hint'), 13, '#a89878').setOrigin(0.5).setDepth(30011);
+    this.confirmUi = [pn, atitle, msg, stay, quit, hint];
     this.pauseNav = new Nav(this, [stay, quit].map(btnRow), { start: 0, axis: 'h' });
   }
   private confirmUi: Phaser.GameObjects.GameObject[] = [];
@@ -224,13 +231,11 @@ export class FightScene extends Phaser.Scene {
   private abandon(): void {
     if (this.finished) return;
     this.finished = true;
-    const m = this.match, [a, b] = m.fighters, d0 = this.data0;
-    const outcome = recordMatch(abandonInput({ id: d0.matchId!, player: d0.player as Fid, rival: d0.rival as Fid, diff: d0.difficulty }, m.time, {
-      dealt: a.stats.damageDealt, taken: a.stats.damageTaken, interrupts: a.stats.interrupts, projFired: a.stats.projFired, projHit: a.stats.projHit, meleeThrown: a.stats.meleeThrown, meleeHit: a.stats.meleeHit,
-    }));
+    const m = this.match, [a, b] = m.fighters;
+    const report = recordMatch(this.summary(1, true));
     clearRankedPending();
     audio.music(null);
-    this.scene.start('results', { data: this.data0, winner: 1, reason: 'abandon', time: m.time, hp: [a.hp / a.maxHp, b.hp / b.maxHp], stats: [a.stats, b.stats], names: [CLASSES[a.cls.id].name, CLASSES[b.cls.id].name], outcome });
+    this.scene.start('results', { data: this.data0, winner: 1, reason: 'abandon', time: m.time, hp: [a.hp / a.maxHp, b.hp / b.maxHp], stats: [a.stats, b.stats], report, summary: this.lastSummary });
   }
 
   toggleLock(): void {
@@ -337,19 +342,20 @@ export class FightScene extends Phaser.Scene {
     const f = this.match.fighters[0], K = settings.keys, kl = (a: Action): string => keyLabel(K[a]);
     const mouse = settings.controlMode === 'mouse';
     const used = (s: SlotId): number => f.stats.abilitiesUsed[s] ?? 0;
+    const mv = `${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')}`;
     const tips: { text: string; done: () => boolean }[] = [
-      { text: mouse ? `Movete con ${kl('up')} ${kl('left')} ${kl('down')} ${kl('right')} y apuntá con el ratón.` : `Movete con las flechas: tu personaje mira hacia donde caminás.`, done: () => this.moved > 1.0 },
-      { text: mouse ? `Mantené clic o ${kl('basic')} para atacar al muñeco.` : `Mantené ${kl('basic')} para el ataque básico. Si hay objetivo fijado, apunta solo al muñeco.`, done: () => f.stats.meleeThrown + f.stats.projFired >= 3 },
-      { text: `${kl('lock')}: fijar o liberar el objetivo. Sin objetivo, atacás hacia donde mirás.`, done: () => this.lockToggled },
-      { text: `Habilidades: ${kl('a1')} ofensiva · ${kl('a2')} movilidad · ${kl('a3')} control · ${kl('a4')} defensa. Probalas.`, done: () => used('a1') + used('a2') + used('a3') + used('a4') >= 3 },
-      { text: `${kl('dodge')}: esquivar en la dirección en que te movés. Los anillos del suelo marcan tus alcances.`, done: () => used('dodge') >= 1 },
-      { text: `${kl('ult')}: habilidad definitiva (tiene preparación visible). T reinicia las reutilizaciones. ESC pausa y sale.`, done: () => used('ult') >= 1 },
+      { text: mouse ? t('train.t1m', { mv }) : t('train.t1k'), done: () => this.moved > 1.0 },
+      { text: mouse ? t('train.t2m', { b: kl('basic') }) : t('train.t2k', { b: kl('basic') }), done: () => f.stats.meleeThrown + f.stats.projFired >= 3 },
+      { text: t('train.t3', { l: kl('lock') }), done: () => this.lockToggled },
+      { text: t('train.t4', { a1: kl('a1'), a2: kl('a2'), a3: kl('a3'), a4: kl('a4') }), done: () => used('a1') + used('a2') + used('a3') + used('a4') >= 3 },
+      { text: t('train.t5', { d: kl('dodge') }), done: () => used('dodge') >= 1 },
+      { text: t('train.t6', { u: kl('ult') }), done: () => used('ult') >= 1 },
     ];
     this.tipT += dt;
     if (f.vx * f.vx + f.vy * f.vy > 400) this.moved += dt;
     if (this.tipIdx < 0 && this.tipT > 0.3) this.tipIdx = 0;
     if (this.tipIdx >= 0 && this.tipIdx < tips.length && tips[this.tipIdx].done()) this.tipIdx++;
-    this.tipTxt.setText(this.tipIdx >= 0 && this.tipIdx < tips.length ? tips[this.tipIdx].text : 'Entrenamiento libre. El muñeco recupera su vida al caer.  ESC: pausa / salir');
+    this.tipTxt.setText(this.tipIdx >= 0 && this.tipIdx < tips.length ? tips[this.tipIdx].text : t('train.free'));
   }
 
   /** Entrenamiento: anillos de alcance alrededor del jugador y distancia al muñeco. */
@@ -361,7 +367,7 @@ export class FightScene extends Phaser.Scene {
     const ult = me.cls.abilities.ult;
     if (ult?.range) { g.lineStyle(1.5, 0xc080ff, 0.22); g.strokeEllipse(mx, my + 6, ult.range * 2, ult.range * 2 * 0.95); }
     const d = Math.round(Math.hypot(me.x - foe.x, me.y - foe.y));
-    this.distTxt.setText(`Distancia ${d} · alcance básico ${Math.round(reach)}`).setPosition(fx, fy - 112).setVisible(true);
+    this.distTxt.setText(t('train.dist', { d, r: Math.round(reach) })).setPosition(fx, fy - 112).setVisible(true);
   }
 
   private ambientFx(i: number, vx: number, vy: number, dash: string | null, dt: number): void {
@@ -394,7 +400,7 @@ export class FightScene extends Phaser.Scene {
       const tgt = e.target !== undefined ? m.fighters[e.target] : undefined;
       switch (e.type) {
         case 'countdown': this.announce(String(e.n), 0.9); audio.play('tick'); break;
-        case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as Fid, rival: this.data0.rival as Fid, diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce('¡A LUCHAR!', 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
+        case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as Fid, rival: this.data0.rival as Fid, diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce(t('fight.go'), 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
         case 'cast': {
           const snd: Record<string, string> = { fire: 'fireCharge', fury: 'furyCharge', arrowPierce: 'bowDraw', arrowSnare: 'bowDraw', rain: 'bowDraw', devastate: 'axeCharge', frenzy: 'frenzyCharge', roar: 'roarCharge', dance: 'shadowCharge', ambush: 'ambushCharge', stab: 'stabCharge', trap: 'trapSet' };
           if (e.fx && snd[e.fx]) audio.play(snd[e.fx]);
@@ -515,10 +521,10 @@ export class FightScene extends Phaser.Scene {
           V.shake(0.008, 260); V.flashScreen(0xffc080, 0.2, 280); audio.play('explosion');
           break;
         case 'status':
-          if (e.text === 'stun' && tgt) { V.floatText(tgt.x, tgt.y - 54, '¡ATURDIDO!', '#ffe680', 24); audio.play('stun'); V.burst('sparks', tgt.x, tgt.y - 24, 10, undefined, 360, [0xffe680]); }
-          else if (e.text === 'root' && tgt) V.floatText(tgt.x, tgt.y - 54, '¡INMOVILIZADO!', '#9ce4ff', 22);
+          if (e.text === 'stun' && tgt) { V.floatText(tgt.x, tgt.y - 54, t('fx.stun'), '#ffe680', 24); audio.play('stun'); V.burst('sparks', tgt.x, tgt.y - 24, 10, undefined, 360, [0xffe680]); }
+          else if (e.text === 'root' && tgt) V.floatText(tgt.x, tgt.y - 54, t('fx.root'), '#9ce4ff', 22);
           break;
-        case 'lock': if (e.who === 0) { audio.play(e.text === 'on' ? 'click' : 'hover'); V.floatText(m.fighters[0].x, m.fighters[0].y - 96, e.text === 'on' ? 'OBJETIVO FIJADO' : 'OBJETIVO LIBRE', '#ffe9a0', 16); } break;
+        case 'lock': if (e.who === 0) { audio.play(e.text === 'on' ? 'click' : 'hover'); V.floatText(m.fighters[0].x, m.fighters[0].y - 96, t(e.text === 'on' ? 'fx.lockOn' : 'fx.lockOff'), '#ffe9a0', 16); } break;
         case 'guard':
           if (who && e.fx === 'evade') { this.views[e.who!].triggerAction('a4', 0.4); V.burst('smoke', who.x, who.y - 30, 6); V.burst('arcane', who.x, who.y - 30, 10, undefined, 360, [0xd9c4ff, 0x9a5aff]); V.shockwave(who.x, who.y, 60, 0x9a5aff, 0.4); audio.play('evade'); }
           else if (who && e.fx === 'resist') { V.shockwave(who.x, who.y, 66, 0xff7a3a, 0.4); V.burst('sparks', who.x, who.y - 20, 12, undefined, 360, [0xffb060, 0xff6a2a]); V.burst('dust', who.x, who.y, 6); audio.play('resist'); }
@@ -542,23 +548,23 @@ export class FightScene extends Phaser.Scene {
         case 'trapTrigger': {
           V.burst('sparks', e.x!, e.y! - 10, 18, undefined, 360, [0xcaff9a, 0x7aff3a]); V.burst('arcane', e.x!, e.y! - 10, 12, undefined, 360, [0x7aff3a, 0xffffff]);
           V.shockwave(e.x!, e.y!, e.radius! * 2.2, 0x7aff3a, 0.4); V.flare(e.x!, e.y! - 10, 120, 0x9aff6a, 0.3); V.shake(0.003, 100); audio.play('trapSnap');
-          if (tgt) V.floatText(tgt.x, tgt.y - 70, '¡TRAMPA!', '#b8ff7a', 24);
+          if (tgt) V.floatText(tgt.x, tgt.y - 70, t('fx.trap'), '#b8ff7a', 24);
           break;
         }
         case 'trapGone': if (e.text === 'expired') V.burst('dust', e.x!, e.y!, 4); break;
         case 'poison':
-          if (e.text === 'apply' && tgt) { V.burst('arcane', tgt.x, tgt.y - 40, 6, undefined, 360, [0x7aff3a, 0x2a8a10]); if ((e.n ?? 0) >= 2) V.floatText(tgt.x, tgt.y - 84, `VENENO ×${e.n}`, '#9aff5a', 15, 34, 0.7); audio.play('poisonApply', 0.4); }
+          if (e.text === 'apply' && tgt) { V.burst('arcane', tgt.x, tgt.y - 40, 6, undefined, 360, [0x7aff3a, 0x2a8a10]); if ((e.n ?? 0) >= 2) V.floatText(tgt.x, tgt.y - 84, t('fx.poison', { n: e.n ?? 0 }), '#9aff5a', 15, 34, 0.7); audio.play('poisonApply', 0.4); }
           else if (e.text === 'cashed' && tgt) V.burst('arcane', tgt.x, tgt.y - 30, 18, undefined, 360, [0x7aff3a, 0xffffff]);
           break;
         case 'cleanse': if (who) { V.burst('arcane', who.x, who.y - 40, 10, undefined, 360, [0xffffff, 0xb8ffd0]); V.floatText(who.x, who.y - 84, 'Veneno purgado', '#b8ffd0', 15, 34, 0.8); audio.play('cleanse'); } break;
-        case 'weaken': if (tgt) { V.floatText(tgt.x, tgt.y - 84, 'DEBILITADO', '#d098ff', 16, 34, 0.8); V.burst('arcane', tgt.x, tgt.y - 40, 6, undefined, 360, [0xc060ff, 0x6a2a9a]); } break;
+        case 'weaken': if (tgt) { V.floatText(tgt.x, tgt.y - 84, t('fx.weak'), '#d098ff', 16, 34, 0.8); V.burst('arcane', tgt.x, tgt.y - 40, 6, undefined, 360, [0xc060ff, 0x6a2a9a]); } break;
         case 'ambush': {
           const hit = e.n === 1, ex = e.x!, ey = e.y! - 28, ex2 = e.x2!, ey2 = e.y2! - 28;
           this.views[e.who!].triggerBlink();
           V.burst('smoke', ex, ey, 10); V.flare(ex, ey, 110, 0x4aff2a, 0.3); V.shockwave(ex, ey, 50, 0x7aff3a, 0.3);
           V.burst('arcane', ex2, ey2, 20, undefined, 360, [0x9aff6a, 0xffffff]); V.shockwave(ex2, ey2, e.radius ?? 105, hit ? 0x7aff3a : 0x9aa89a, 0.5); V.flare(ex2, ey2, 180, hit ? 0x7aff3a : 0xaaaaaa, 0.35);
           if (hit) { V.slash(ex2, ey2, this.match.fighters[e.who!].face, 110, 0xb8ff7a, 0.3); V.shake(0.005, 160); V.hitPause(50); audio.play('ambushHit'); }
-          else { V.floatText(ex2, ey2 - 60, '¡FALLÓ!', '#c8c8c8', 22); audio.play('ambushMiss'); }
+          else { V.floatText(ex2, ey2 - 60, t('fx.miss'), '#c8c8c8', 22); audio.play('ambushMiss'); }
           break;
         }
         case 'channel': this.views[e.who!].triggerAction('ult', 0.3); V.flare(e.x!, e.y! - 36, 160, 0x9a5aff, 0.4); V.burst('smoke', e.x!, e.y! - 30, 8); audio.play('flurryStart'); break;
@@ -571,11 +577,11 @@ export class FightScene extends Phaser.Scene {
         case 'rage': break;
         case 'shield': if (who) { V.shockwave(who.x, who.y, 66, 0xa488ff, 0.45); V.burst('arcane', who.x, who.y, 10); } audio.play('shield'); break;
         case 'shieldBreak': if (tgt || e.who !== undefined) { const f = m.fighters[e.who ?? 0]; if (e.text === 'broken') { V.burst('arcane', f.x, f.y, 16, undefined, 360, [0xd8ccff, 0xffffff]); V.shockwave(f.x, f.y, 70, 0xd8ccff, 0.3); V.floatText(f.x, f.y - 56, 'Barrera rota', '#d8ccff', 18); audio.play('shieldBreak'); } } break;
-        case 'interrupted': this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, '¡INTERRUMPIDO!', '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
-        case 'ccResist': V.floatText(e.x!, e.y! - 50, 'RESISTE', '#aab0bb', 16); break;
+        case 'interrupted': this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, t('fx.interrupt'), '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
+        case 'ccResist': V.floatText(e.x!, e.y! - 50, t('fx.resist'), '#aab0bb', 16); break;
         case 'denied': if (e.who === 0) { this.hud.denied(e.slot!); audio.play('deny'); } break;
         case 'ready': if (e.who === 0 && e.slot !== 'basic') audio.play('ready'); break;
-        case 'dummyReset': V.floatText(this.match.fighters[1].x, this.match.fighters[1].y - 70, 'Muñeco restaurado', '#cfe0ff', 16); break;
+        case 'dummyReset': V.floatText(this.match.fighters[1].x, this.match.fighters[1].y - 70, t('fx.dummyReset'), '#cfe0ff', 16); break;
         case 'end': this.onEnd(e); break;
         default: break;
       }
@@ -617,7 +623,7 @@ export class FightScene extends Phaser.Scene {
     const r = m.result!;
     audio.music(null);
     const ko = r.reason === 'ko' || r.reason === 'double-ko';
-    this.announce(ko ? '¡K.O.!' : r.reason === 'time' ? '¡TIEMPO!' : 'EMPATE', 2.0, 120);
+    this.announce(ko ? t('fight.ko') : r.reason === 'time' ? t('fight.time') : t('fight.draw'), 2.0, 120);
     if (ko) { audio.play('ko'); this.vfx.shake(0.008, 300); this.vfx.flashScreen(0xffffff, 0.2, 260); this.vfx.hitPause(160); }
     for (const f of m.fighters) if (f.hp <= 0) { this.vfx.burst('sparks', f.x, f.y, 26); this.vfx.burst('smoke', f.x, f.y, 6); this.vfx.shockwave(f.x, f.y, 100, 0xffd9a0, 0.5); }
     this.time.delayedCall(700, () => audio.play(r.winner === 0 ? 'win' : r.winner === 1 ? 'lose' : 'draw'));
@@ -631,13 +637,23 @@ export class FightScene extends Phaser.Scene {
     if (m.mode === 'training') return;
     const r = m.result!;
     const [a, b] = m.fighters;
-    const d0 = this.data0;
-    const outcome = recordMatch({
-      id: d0.matchId!, ranked: !!d0.ranked, player: d0.player as Fid, rival: d0.rival as Fid, diff: d0.difficulty, winner: r.winner, time: m.time,
-      dealt: a.stats.damageDealt, taken: a.stats.damageTaken, interrupts: a.stats.interrupts, projFired: a.stats.projFired, projHit: a.stats.projHit, meleeThrown: a.stats.meleeThrown, meleeHit: a.stats.meleeHit,
-    });
+    const report = recordMatch(this.summary(r.winner, false));
     clearRankedPending();
     this.input.setDefaultCursor('default');
-    this.scene.start('results', { data: this.data0, winner: r.winner, reason: r.reason, time: m.time, hp: [a.hp / a.maxHp, b.hp / b.maxHp], stats: [a.stats, b.stats], names: [CLASSES[a.cls.id].name, CLASSES[b.cls.id].name], outcome });
+    this.scene.start('results', { data: this.data0, winner: r.winner, reason: r.reason, time: m.time, hp: [a.hp / a.maxHp, b.hp / b.maxHp], stats: [a.stats, b.stats], report, summary: this.lastSummary });
+  }
+
+  private lastSummary: MatchSummary | null = null;
+  /** Resumen de la partida para la progresión (sólo datos de la simulación). */
+  private summary(winner: number, abandoned: boolean): MatchSummary {
+    const m = this.match, [a] = m.fighters, d0 = this.data0;
+    const s: MatchSummary = {
+      id: d0.matchId!, mode: d0.ranked ? 'ranked' : 'casual', ranked: !!d0.ranked, player: d0.player as Fid, rival: d0.rival as Fid, diff: d0.difficulty, arena: d0.arena ?? 'coliseum',
+      winner, time: m.time, abandoned, dealt: a.stats.damageDealt, taken: a.stats.damageTaken, interrupts: a.stats.interrupts, ultInterrupts: a.stats.ultInterrupts,
+      dodges: a.stats.dodges, bigDodges: a.stats.bigDodges, projFired: a.stats.projFired, projHit: a.stats.projHit, meleeThrown: a.stats.meleeThrown, meleeHit: a.stats.meleeHit,
+      hpFrac: a.maxHp > 0 ? Math.max(0, a.hp / a.maxHp) : 0,
+    };
+    this.lastSummary = s;
+    return s;
   }
 }

@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { COS_BY_ID } from '../meta/cosmetics';
 import { rankInfo } from '../meta/ranks';
 import { glyphKey } from './glyphs';
-import { FONT_UI, GOLD, hexPoints, text } from './ui';
+import { FONT_UI, GOLD, button, hexPoints, text } from './ui';
 
 /** Componentes de interfaz reutilizables: barras, insignias de rango, avatares con marco, listas con desplazamiento y avisos. */
 
@@ -12,6 +12,7 @@ export interface Bar { g: Phaser.GameObjects.Graphics; set(frac: number, animate
 export function bar(scene: Phaser.Scene, x: number, y: number, w: number, h: number, color: number, frac = 0): Bar {
   const g = scene.add.graphics({ x, y });
   let cur = Phaser.Math.Clamp(frac, 0, 1);
+  let tw: Phaser.Tweens.Tween | null = null;
   const draw = (): void => {
     g.clear();
     g.fillStyle(0x000000, 0.65); g.fillRoundedRect(-2, -2, w + 4, h + 4, h / 2 + 2);
@@ -28,9 +29,10 @@ export function bar(scene: Phaser.Scene, x: number, y: number, w: number, h: num
     g,
     set(f: number, animate = false): void {
       const to = Phaser.Math.Clamp(f, 0, 1);
+      tw?.remove(); tw = null;
       if (!animate) { cur = to; draw(); return; }
       const o = { v: cur };
-      scene.tweens.add({ targets: o, v: to, duration: 700, ease: 'Cubic.easeOut', onUpdate: () => { cur = o.v; draw(); } });
+      tw = scene.tweens.add({ targets: o, v: to, duration: 700, ease: 'Cubic.easeOut', onUpdate: () => { cur = o.v; draw(); } });
     },
     destroy: () => g.destroy(),
   };
@@ -122,4 +124,39 @@ export function onKeys(scene: Phaser.Scene, fn: (e: KeyboardEvent) => void): voi
   window.addEventListener('keydown', h);
   const off = (): void => window.removeEventListener('keydown', h);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off); scene.events.once(Phaser.Scenes.Events.DESTROY, off);
+}
+
+export interface DialogOpts { title: string; msg: string; yes: string; no?: string; onYes: () => void; onNo?: () => void; danger?: boolean }
+/**
+ * Cuadro de confirmación modal: tapa la pantalla, captura el teclado (← → ENTER ESC) y se cierra solo.
+ * Devuelve `close`. Se usa para acciones destructivas (borrar progreso, importar copia) con confirmación explícita.
+ */
+export function dialog(scene: Phaser.Scene, o: DialogOpts): () => void {
+  const D = 60000;
+  const objs: Phaser.GameObjects.GameObject[] = [];
+  const bg = scene.add.rectangle(640, 360, 2600, 720, 0x000000, 0.7).setDepth(D).setInteractive();
+  const g = scene.add.graphics().setDepth(D + 1);
+  g.fillStyle(0x1c120a, 0.98); g.fillRoundedRect(260, 200, 760, 300, 16); g.lineStyle(3, o.danger ? 0xd05a3a : GOLD, 1); g.strokeRoundedRect(260, 200, 760, 300, 16);
+  const tt = text(scene, 640, 238, o.title, 30, o.danger ? '#ff9a8a' : '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6, align: 'center' }).setOrigin(0.5).setDepth(D + 2);
+  const mm = text(scene, 640, 330, o.msg, 17, '#f0d9a8', { align: 'center', lineSpacing: 6, wordWrap: { width: 700 } }).setOrigin(0.5).setDepth(D + 2);
+  objs.push(bg, g, tt, mm);
+  let idx = 1; // el foco empieza en CANCELAR: una pulsación de ENTER accidental nunca confirma
+  const btns: { b: ReturnType<typeof button>; fn: () => void }[] = [];
+  const close = (): void => { window.removeEventListener('keydown', key, true); for (const x of [...objs, ...btns.map(b => b.b)]) x.destroy(); };
+  const yes = (): void => { close(); o.onYes(); }, no = (): void => { close(); o.onNo?.(); };
+  const b1 = button(scene, 480, 430, o.yes, yes, { w: 280, h: 52, size: 20, depth: D + 2 });
+  const b2 = button(scene, 800, 430, o.no ?? t('common.cancel'), no, { w: 280, h: 52, size: 20, primary: true, depth: D + 2 });
+  btns.push({ b: b1, fn: yes }, { b: b2, fn: no });
+  const paint = (): void => btns.forEach((x, i) => x.b.setFocused(i === idx));
+  paint();
+  const hint = text(scene, 640, 478, t('dlg.hint'), 12, '#a89878').setOrigin(0.5).setDepth(D + 2); objs.push(hint);
+  function key(e: KeyboardEvent): void {
+    e.stopPropagation(); e.preventDefault();
+    if (e.key === 'ArrowLeft') idx = 0; else if (e.key === 'ArrowRight') idx = 1;
+    else if (e.key === 'Enter' || e.key === ' ') { btns[idx].fn(); return; } else if (e.key === 'Escape') { no(); return; }
+    paint();
+  }
+  window.addEventListener('keydown', key, true);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, close);
+  return close;
 }

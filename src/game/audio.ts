@@ -174,6 +174,8 @@ class AudioEngine {
       case 'lose': [392, 349, 311, 262].forEach((f, i) => this.tone(f, 0.6, 'sawtooth', 0.09, { delay: i * 0.2, slide: 0.9 })); break;
       case 'draw': [440, 440, 392].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.13, { delay: i * 0.18 })); break;
       case 'rankup': [392, 523, 659, 784, 1046, 1318, 1568].forEach((f, i) => { this.tone(f, 0.7, 'triangle', 0.2, { delay: i * 0.09 }); this.tone(f / 2, 0.7, 'sine', 0.12, { delay: i * 0.09 }); }); this.noise(0.9, 0.25, 3000, 9000, 1, 'highpass', 0.5); break;
+      case 'levelup': [523, 659, 784, 1046].forEach((f, i) => { this.tone(f, 0.4, 'triangle', 0.16, { delay: i * 0.08 }); this.tone(f * 2, 0.3, 'sine', 0.06, { delay: i * 0.08 }); }); break;
+      case 'unlock': this.tone(988, 0.3, 'triangle', 0.14); this.tone(1319, 0.5, 'triangle', 0.14, { delay: 0.1 }); this.noise(0.3, 0.12, 4000, 9000, 1, 'highpass', 0.3); break;
       case 'rankdown': [392, 330, 262].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.14, { delay: i * 0.15, slide: 0.9 })); break;
       case 'ko': this.tone(70, 0.9, 'sine', 0.9, { slide: 0.3 }); this.noise(0.9, 0.6, 1500, 80, 0.7, 'lowpass'); break;
       // ---- v0.5: sonidos propios de cada clase (todo sintetizado)

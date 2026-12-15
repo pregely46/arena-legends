@@ -1,29 +1,42 @@
 import Phaser from 'phaser';
 import { audio } from '../audio';
 import { Nav, Row } from '../nav';
-import { ACTIONS, ACTION_LABEL, Action, DEFAULT_KEYS, RESERVED_KEYS, findConflict, keyLabel, restoreKeys, saveSettings, settings } from '../settings';
-import { menuBackdrop, panel, text, title } from '../ui';
+import { ACTIONS, Action, DEFAULT_KEYS, RESERVED_KEYS, currentBackup, findConflict, keyLabel, progress, replaceAll, resetProfile, restoreKeys, saveSettings, setPlayerName, settings } from '../settings';
+import { button, fit, menuBackdrop, panel, text, title } from '../ui';
 import { applyViewport } from '../layout';
-import { LAYOUT_NAMES } from '../touchLayout';
+import { downloadText, pickTextFile } from '../backupIO';
+import { dialog } from '../widgets';
+import { LANGS, Lang, isLang, setLang, t, tk } from '../../i18n';
+import { parseBackup } from '../../meta/backup';
+import { levelInfo } from '../../meta/xp';
 
-const VT = 118, VB = 612, X0 = 110, X1 = 1170, RH = 50, HH = 34;
-
+type Cat = 'general' | 'audio' | 'graphics' | 'controls' | 'access' | 'data';
+const CATS: Cat[] = ['general', 'audio', 'graphics', 'controls', 'access', 'data'];
+const VT = 176, VB = 640, X0 = 110, X1 = 1170, RH = 50, HH = 34;
 interface Item {
   kind: 'header' | 'slider' | 'toggle' | 'choice' | 'key' | 'button';
   label: string; desc?: string; y: number; h: number;
-  value?: () => string; frac?: () => number; setFrac?: (f: number) => void;
+  value?: () => string; on?: () => boolean; frac?: () => number; setFrac?: (f: number) => void;
   left?: () => void; right?: () => void; enter?: () => void;
 }
 
 export class SettingsScene extends Phaser.Scene {
+  private cat: Cat = 'general';
   constructor() { super('settings'); }
+  init(d: { cat?: Cat }): void { this.cat = d?.cat && CATS.includes(d.cat) ? d.cat : 'general'; this.capturing = null; this.capturingAct = null; }
 
   create(): void {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
     menuBackdrop(this, 0.72);
-    title(this, 640, 56, 'CONFIGURACIÓN', 48);
+    title(this, 640, 50, t('set.title'), 46);
+    // pestañas de categoría
+    const tabW = 188, tx0 = 640 - (CATS.length * tabW) / 2 + tabW / 2;
+    CATS.forEach((c, i) => {
+      const b = button(this, tx0 + i * tabW, 120, t(`set.cat.${c}`), () => { audio.play('click'); this.scene.restart({ cat: c }); }, { w: tabW - 8, h: 38, size: 14, primary: c === this.cat });
+      b.setSelected(c === this.cat);
+    });
     panel(this, 640, (VT + VB) / 2, X1 - X0 + 40, VB - VT + 24, 0.82);
 
     const bus = (): void => { audio.applyVolumes(); saveSettings(); };
@@ -32,49 +45,62 @@ export class SettingsScene extends Phaser.Scene {
     let y = 0;
     const header = (label: string): void => { items.push({ kind: 'header', label, y, h: HH }); y += HH; };
     const row = (it: Omit<Item, 'y' | 'h'>): Item => { const i = { ...it, y, h: RH } as Item; items.push(i); y += RH; return i; };
-    const slider = (label: string, get: () => number, set: (v: number) => void, lo = 0, step = 0.05, after?: () => void): void => {
-      const f = stepNum(get, set, step, lo);
-      row({ kind: 'slider', label, value: () => `${Math.round(get() * 100)} %`, frac: () => (get() - lo) / (1 - lo), setFrac: fr => { set(Math.round((lo + fr * (1 - lo)) * 20) / 20); bus(); }, left: () => { f(-1); after?.(); }, right: () => { f(1); after?.(); } });
+    const slider = (label: string, get: () => number, set: (v: number) => void, lo = 0, step = 0.05, after?: () => void, desc?: string, hi = 1): void => {
+      const f = stepNum(get, set, step, lo, hi);
+      row({ kind: 'slider', label, desc, value: () => `${Math.round(get() * 100)} %`, frac: () => (get() - lo) / (hi - lo), setFrac: fr => { set(Math.round((lo + fr * (hi - lo)) * 20) / 20); bus(); }, left: () => { f(-1); after?.(); }, right: () => { f(1); after?.(); } });
     };
     const toggle = (label: string, desc: string, get: () => boolean, set: (v: boolean) => void): void => {
       const flip = (): void => { set(!get()); saveSettings(); audio.unlock(); audio.play('click'); };
-      row({ kind: 'toggle', label, desc, value: () => (get() ? 'SÍ' : 'NO'), left: flip, right: flip, enter: flip });
+      row({ kind: 'toggle', label, desc, value: () => t(get() ? 'common.on' : 'common.off'), on: get, left: flip, right: flip, enter: flip });
+    };
+    const cyc = <T,>(list: T[], get: () => T, set: (v: T) => void) => (dir: number): void => { set(list[(list.indexOf(get()) + dir + list.length) % list.length]); saveSettings(); audio.play('click'); };
+    const choice = <T extends string>(label: string, desc: string | undefined, list: T[], get: () => T, set: (v: T) => void, name: (v: T) => string, after?: () => void): void => {
+      const f = cyc(list, get, set);
+      row({ kind: 'choice', label, desc, value: () => name(get()), left: () => { f(-1); after?.(); }, right: () => { f(1); after?.(); }, enter: () => { f(1); after?.(); } });
     };
 
-    header('SONIDO');
-    slider('Volumen general', () => settings.master, v => { settings.master = v; });
-    slider('Volumen de música', () => settings.music, v => { settings.music = v; });
-    slider('Volumen de efectos', () => settings.sfx, v => { settings.sfx = v; }, 0, 0.05, () => audio.play('hit'));
-    header('CONTROLES');
-    const modeFlip = (): void => { settings.controlMode = settings.controlMode === 'keyboard' ? 'mouse' : 'keyboard'; saveSettings(); audio.play('click'); };
-    row({ kind: 'choice', label: 'Modo de control', desc: 'Teclado: el ratón no se usa nunca en combate. Ratón: apuntás y atacás con el ratón.', value: () => (settings.controlMode === 'keyboard' ? 'TECLADO' : 'RATÓN'), left: modeFlip, right: modeFlip, enter: modeFlip });
-    for (const a of ACTIONS) {
-      row({ kind: 'key', label: ACTION_LABEL[a], value: () => keyLabel(settings.keys[a]), enter: () => this.beginRebind(a) });
+    const cat = this.cat;
+    if (cat === 'general') {
+      choice<Lang>(t('set.lang'), t('set.lang.d'), LANGS.map(l => l.id), () => (isLang(settings.lang) ? settings.lang : 'en'), v => { settings.lang = v; setLang(v); }, v => LANGS.find(l => l.id === v)!.native.toUpperCase(), () => this.scene.restart({ cat: 'general' }));
+      row({ kind: 'button', label: t('set.name'), value: () => progress.name || t('profile.defaultName'), enter: () => this.askName() });
+      row({ kind: 'button', label: t('set.tutorial'), enter: () => { saveSettings(); this.scene.start('tutorial', { from: 'settings' }); } });
+      row({ kind: 'button', label: t('set.fullscreen'), enter: () => { audio.play('click'); if (this.scale.isFullscreen) this.scale.stopFullscreen(); else this.scale.startFullscreen(); } });
+    } else if (cat === 'audio') {
+      slider(t('set.master'), () => settings.master, v => { settings.master = v; });
+      slider(t('set.music'), () => settings.music, v => { settings.music = v; });
+      slider(t('set.sfx'), () => settings.sfx, v => { settings.sfx = v; }, 0, 0.05, () => audio.play('hit'));
+    } else if (cat === 'graphics') {
+      choice(t('set.quality'), t('set.quality.d'), ['low', 'medium', 'high'] as const, () => settings.quality, v => { settings.quality = v; }, v => t(`set.q.${v}` as 'set.q.low'));
+      slider(t('set.particles'), () => settings.particles, v => { settings.particles = v; }, 0.25, 0.25);
+      toggle(t('set.shadows'), t('set.shadows.d'), () => settings.shadows, v => { settings.shadows = v; });
+      toggle(t('set.shake'), t('set.shake.d'), () => settings.shake, v => { settings.shake = v; });
+      toggle(t('set.flashes'), t('set.flashes.d'), () => settings.flashes, v => { settings.flashes = v; });
+      toggle(t('set.hitPause'), t('set.hitPause.d'), () => settings.hitPause, v => { settings.hitPause = v; });
+      toggle(t('set.dmgNums'), t('set.dmgNums.d'), () => settings.damageNumbers, v => { settings.damageNumbers = v; });
+    } else if (cat === 'controls') {
+      choice(t('set.ctlMode'), t('set.ctlMode.d'), ['keyboard', 'mouse'] as const, () => settings.controlMode, v => { settings.controlMode = v; }, v => t(`set.mode.${v}` as 'set.mode.mouse'));
+      for (const a of ACTIONS) row({ kind: 'key', label: tk(`act.${a}`), value: () => keyLabel(settings.keys[a]), enter: () => this.beginRebind(a) });
+      row({ kind: 'button', label: t('set.keysRestore'), enter: () => { restoreKeys(); audio.play('click'); this.setMsg(t('set.keysRestored'), '#8ff090'); this.refreshAll(); } });
+      header(t('set.touchHdr'));
+      choice(t('set.touchShow'), t('set.touchShow.d'), ['auto', 'on', 'off'] as const, () => settings.touch, v => { settings.touch = v; }, v => t(`touch.${v}` as 'touch.on'));
+      choice(t('set.layout'), t('set.layout.d'), ['arc', 'compact'] as const, () => settings.touchLayout, v => { settings.touchLayout = v; }, v => t(`layout.${v}` as 'layout.arc'));
+      slider(t('set.touchScale'), () => settings.touchScale, v => { settings.touchScale = v; }, 0.8, 0.1, undefined, undefined, 1.3);
+      slider(t('set.touchOpacity'), () => settings.touchOpacity, v => { settings.touchOpacity = v; }, 0.35, 0.05);
+      slider(t('set.joySens'), () => settings.joySens, v => { settings.joySens = v; }, 0.6, 0.1, undefined, t('set.joySens.d'), 1.6);
+      slider(t('set.joyDead'), () => settings.joyDead, v => { settings.joyDead = v; }, 0, 0.05, undefined, t('set.joyDead.d'), 0.4);
+      toggle(t('set.touchDebug'), t('set.touchDebug.d'), () => settings.touchDebug, v => { settings.touchDebug = v; });
+    } else if (cat === 'access') {
+      toggle(t('set.teamBig'), t('set.teamBig.d'), () => settings.teamBig, v => { settings.teamBig = v; });
+      toggle(t('set.reduce'), t('set.reduce.d'), () => settings.reduceEffects, v => { settings.reduceEffects = v; });
+      choice(t('set.textSize'), t('set.textSize.d'), ['normal', 'large'] as const, () => settings.textSize, v => { settings.textSize = v; }, v => t(`ts.${v}` as 'ts.normal'), () => this.scene.restart({ cat: 'access' }));
+    } else {
+      row({ kind: 'button', label: t('set.export'), desc: t('set.export.d'), enter: () => this.doExport() });
+      row({ kind: 'button', label: t('set.import'), desc: t('set.import.d'), enter: () => void this.doImport() });
+      row({ kind: 'button', label: t('set.reset'), desc: t('set.reset.d'), enter: () => this.doReset() });
     }
-    row({ kind: 'button', label: 'Restaurar teclas por defecto', enter: () => { restoreKeys(); audio.play('click'); this.setMsg('Teclas restauradas.', '#8ff090'); this.refreshAll(); } });
-    header('CONTROLES TÁCTILES (CELULAR Y TABLET)');
-    const cyc = <T,>(list: T[], get: () => T, set: (v: T) => void) => (dir: number): void => { set(list[(list.indexOf(get()) + dir + list.length) % list.length]); saveSettings(); audio.play('click'); };
-    const TOUCH_NAMES = { auto: 'AUTOMÁTICO', on: 'SIEMPRE', off: 'NUNCA' } as const;
-    const tf = cyc(['auto', 'on', 'off'] as const, () => settings.touch, v => { settings.touch = v; });
-    row({ kind: 'choice', label: 'Controles en pantalla', desc: 'Automático: aparecen en pantallas táctiles. El teclado sigue funcionando siempre.', value: () => TOUCH_NAMES[settings.touch], left: () => tf(-1), right: () => tf(1), enter: () => tf(1) });
-    const lf = cyc(['arc', 'compact'] as const, () => settings.touchLayout, v => { settings.touchLayout = v; });
-    row({ kind: 'choice', label: 'Distribución de botones', desc: 'Arco: botones grandes. Compacta: ocupa menos pantalla.', value: () => LAYOUT_NAMES[settings.touchLayout].toUpperCase(), left: () => lf(-1), right: () => lf(1), enter: () => lf(1) });
-    row({ kind: 'slider', label: 'Tamaño de los botones', value: () => `${Math.round(settings.touchScale * 100)} %`, frac: () => (settings.touchScale - 0.8) / 0.5, setFrac: fr => { settings.touchScale = Math.round((0.8 + fr * 0.5) * 10) / 10; saveSettings(); },
-      left: () => { settings.touchScale = Math.max(0.8, Math.round((settings.touchScale - 0.1) * 10) / 10); saveSettings(); }, right: () => { settings.touchScale = Math.min(1.3, Math.round((settings.touchScale + 0.1) * 10) / 10); saveSettings(); } });
-    row({ kind: 'slider', label: 'Opacidad de los botones', value: () => `${Math.round(settings.touchOpacity * 100)} %`, frac: () => (settings.touchOpacity - 0.35) / 0.65, setFrac: fr => { settings.touchOpacity = Math.round((0.35 + fr * 0.65) * 20) / 20; saveSettings(); },
-      left: () => { settings.touchOpacity = Math.max(0.35, Math.round((settings.touchOpacity - 0.05) * 20) / 20); saveSettings(); }, right: () => { settings.touchOpacity = Math.min(1, Math.round((settings.touchOpacity + 0.05) * 20) / 20); saveSettings(); } });
-    toggle('Diagnóstico táctil', 'Muestra dedos, centro y vector del joystick y botones apretados (para revisar el control en un teléfono real).', () => settings.touchDebug, v => { settings.touchDebug = v; });
-    header('ACCESIBILIDAD Y RENDIMIENTO');
-    toggle('Temblor de cámara', 'Sacudida al recibir golpes fuertes.', () => settings.shake, v => { settings.shake = v; });
-    toggle('Destellos y parpadeos', 'Apagalo para reducir fogonazos y parpadeo al golpear.', () => settings.flashes, v => { settings.flashes = v; });
-    toggle('Pausa de impacto visual', 'Frena un instante la imagen en golpes fuertes (la partida no cambia).', () => settings.hitPause, v => { settings.hitPause = v; });
-    toggle('Números de daño', 'Muestra el daño sobre los personajes.', () => settings.damageNumbers, v => { settings.damageNumbers = v; });
-    slider('Intensidad de partículas', () => settings.particles, v => { settings.particles = v; }, 0.25, 0.25);
-    const qFlip = (): void => { settings.quality = settings.quality === 'high' ? 'low' : 'high'; saveSettings(); audio.play('click'); };
-    row({ kind: 'choice', label: 'Calidad gráfica', desc: 'Baja: menos luces y efectos de fondo, para equipos lentos.', value: () => (settings.quality === 'high' ? 'ALTA' : 'BAJA'), left: qFlip, right: qFlip, enter: qFlip });
-    row({ kind: 'button', label: 'Pantalla completa (activar / salir)', enter: () => { audio.play('click'); if (this.scale.isFullscreen) this.scale.stopFullscreen(); else this.scale.startFullscreen(); } });
-    row({ kind: 'button', label: 'VOLVER AL MENÚ', enter: () => this.leave() });
+    row({ kind: 'button', label: t('set.back'), enter: () => this.leave() });
     const total = y;
+    const note = cat === 'data' ? t('set.dataNote') : '';
 
     // ---- dibujo
     const cont = this.add.container(0, VT);
@@ -88,8 +114,9 @@ export class SettingsScene extends Phaser.Scene {
       if (it.desc) { const d = text(this, X0 + 24, it.y + 36, it.desc, 12, '#b8a888').setOrigin(0, 0.5); cont.add(d); }
       const v = text(this, X1 - 24, it.y + RH / 2, '', 18, '#ffe9a0', { fontStyle: 'bold' }).setOrigin(1, 0.5); cont.add(v); vals.push(v);
     }
-    this.msg = text(this, 640, 640, '', 16, '#ffe9a0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
-    text(this, 640, 704, '↑ ↓ elegir     ← → cambiar     ENTER activar / asignar tecla     ESC volver', 14, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1);
+    if (note) text(this, 640, VB - 100, note, 12, '#c8b890', { align: 'center', wordWrap: { width: 980 }, lineSpacing: 3 }).setOrigin(0.5, 0);
+    this.msg = text(this, 640, 662, '', 16, '#ffe9a0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
+    fit(text(this, 640, 706, t('set.hint'), 14, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1), 1100);
 
     let focus = -1; let scroll = 0;
     let drag: { id: number; y0: number; s0: number; moved: boolean; slider: Item | null } | null = null;
@@ -108,7 +135,7 @@ export class SettingsScene extends Phaser.Scene {
           gfx.fillStyle(0xd9b45a, 1); gfx.fillRoundedRect(bx, it.y + RH / 2 - 7, Math.max(8, bw * fr), 14, 7);
           gfx.fillStyle(0xffffff, 1); gfx.fillCircle(bx + bw * fr, it.y + RH / 2, 10);
         }
-        if (it.kind === 'toggle') { gfx.fillStyle(it.value!() === 'SÍ' ? 0x2f8a3a : 0x6a2a22, 1); gfx.fillRoundedRect(X1 - 110, it.y + 9, 86, 32, 8); }
+        if (it.kind === 'toggle') { gfx.fillStyle(it.on!() ? 0x2f8a3a : 0x6a2a22, 1); gfx.fillRoundedRect(X1 - 110, it.y + 9, 86, 32, 8); }
         if (it.kind === 'key') { gfx.fillStyle(0x000000, 0.5); gfx.fillRoundedRect(X1 - 150, it.y + 8, 126, 34, 8); gfx.lineStyle(2, f ? 0xffffff : 0xd9b45a, 1); gfx.strokeRoundedRect(X1 - 150, it.y + 8, 126, 34, 8); }
       });
       items.forEach((it, i) => {
@@ -164,12 +191,12 @@ export class SettingsScene extends Phaser.Scene {
       if (!this.capturing || e.repeat) return;
       e.preventDefault(); e.stopPropagation();
       const act = this.capturingAct!;
-      if (e.code === 'Escape') { this.endCapture('Reasignación cancelada.', '#c8b890'); redraw(); return; }
-      if (RESERVED_KEYS.includes(e.code)) { this.setMsg(`${keyLabel(e.code)} está reservada (menús). Elegí otra tecla.`, '#ff9a8a'); return; }
+      if (e.code === 'Escape') { this.endCapture(t('set.rebindCancel'), '#c8b890'); redraw(); return; }
+      if (RESERVED_KEYS.includes(e.code)) { this.setMsg(t('set.reserved', { k: keyLabel(e.code) }), '#ff9a8a'); return; }
       const c = findConflict(settings.keys, act, e.code);
-      if (c) { this.setMsg(`${keyLabel(e.code)} ya se usa en «${ACTION_LABEL[c]}». Elegí otra o cambiá esa primero.`, '#ff9a8a'); audio.play('deny'); return; }
+      if (c) { this.setMsg(t('set.conflict', { k: keyLabel(e.code), a: tk(`act.${c}`) }), '#ff9a8a'); audio.play('deny'); return; }
       settings.keys[act] = e.code; saveSettings();
-      this.endCapture(`${ACTION_LABEL[act]}: ${keyLabel(e.code)}`, '#8ff090'); audio.play('click'); redraw();
+      this.endCapture(t('set.assigned', { a: tk(`act.${act}`), k: keyLabel(e.code) }), '#8ff090'); audio.play('click'); redraw();
     };
     window.addEventListener('keydown', capture, true);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('keydown', capture, true));
@@ -186,11 +213,36 @@ export class SettingsScene extends Phaser.Scene {
   beginRebind(a: Action): void {
     // se activa después de este mismo ENTER, para que el ENTER no se tome como la nueva tecla
     window.setTimeout(() => {
-      this.capturing = ACTION_LABEL[a]; this.capturingAct = a; this.nav.locked = true;
-      this.setMsg(`Presioná la nueva tecla para «${ACTION_LABEL[a]}»  ·  ESC cancela`, '#ffe9a0'); this.refreshAll();
+      this.capturing = tk(`act.${a}`); this.capturingAct = a; this.nav.locked = true;
+      this.setMsg(t('set.press', { a: tk(`act.${a}`) }), '#ffe9a0'); this.refreshAll();
     }, 0);
   }
   private endCapture(m: string, color: string): void { this.capturing = null; this.capturingAct = null; this.setMsg(m, color); window.setTimeout(() => { this.nav.locked = false; }, 0); }
   private leave(): void { saveSettings(); this.scene.start('menu'); }
+
+  private askName(): void {
+    const v = window.prompt(t('set.name.prompt'), progress.name || '');
+    if (v === null) return;
+    setPlayerName(v); this.scene.restart({ cat: this.cat });
+  }
+  private doExport(): void {
+    const { name, text: body } = currentBackup();
+    downloadText(name, body);
+    this.setMsg(t('set.exported', { file: name }), '#8ff090');
+  }
+  private async doImport(): Promise<void> {
+    const raw = await pickTextFile();
+    if (raw === null) return;
+    const r = parseBackup(raw);
+    if (!r.ok) { this.setMsg(t('set.importBad'), '#ff9a8a'); audio.play('deny'); return; }
+    const { profile: p, progress: g } = r.body;
+    dialog(this, {
+      title: t('set.import'), msg: t('set.importAsk', { n: levelInfo(g.xp).level, p: p.points, m: p.played }), yes: t('common.confirm'), danger: true,
+      onYes: () => { replaceAll(p, g); this.setMsg(t('set.importOk', { n: levelInfo(g.xp).level, p: p.points }), '#8ff090'); this.scene.restart({ cat: 'data' }); },
+    });
+  }
+  private doReset(): void {
+    dialog(this, { title: t('set.reset'), msg: t('set.resetAsk'), yes: t('common.confirm'), danger: true, onYes: () => { resetProfile(); this.setMsg(t('set.resetDone'), '#8ff090'); this.scene.restart({ cat: 'data' }); } });
+  }
 }
 void DEFAULT_KEYS;

@@ -1,4 +1,5 @@
 import { SIM_ES } from './es.sim';
+import { simColumn } from '../simTr';
 import { column } from '../ui';
-/** Textos de clases y arenas: pendientes de traducir (por ahora, español). */
-export const EN = { ...SIM_ES, ...column(1) } as const;
+/** Idioma: en. Clases, habilidades y arenas desde `simTr`; interfaz desde `ui/`. */
+export const EN = { ...SIM_ES, ...simColumn(0), ...column(1) } as const;

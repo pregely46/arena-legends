@@ -123,7 +123,7 @@ test('migración de la valoración: lineal por tramos, 0 si nunca jugó clasific
 });
 
 // ------------------------------------------------------------------ abandono de clasificatorias (v0.3)
-import { abandonCost, abandonInput, clearPending, loadPending, resolvePending, sanitizePending, savePending, PENDING_KEY } from '../src/game/profile';
+import { abandonInput, clearPending, loadPending, resolvePending, sanitizePending, savePending, PENDING_KEY } from '../src/game/profile';
 
 const fakeKV = (): { getItem(k: string): string | null; setItem(k: string, v: string): void; m: Map<string, string> } => {
   const m = new Map<string, string>();

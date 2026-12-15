@@ -1,6 +1,7 @@
 import { ARENA_IDS, ArenaId, Difficulty, FIGHTER_IDS } from '../sim/config';
 import { ClassId, KV, Outcome, PendingMatch, Profile, clearPending, loadProfile, newProfile, resolvePending, savePending, saveProfile } from './profile';
-import { Progress, Report, applyMatch, loadProgress, newProgress, saveProgress } from '../meta/progress';
+import { Progress, Report, applyMatch, cleanName, loadProgress, newProgress, saveProgress } from '../meta/progress';
+import { exportBackup } from '../meta/backup';
 import type { MatchSummary } from '../meta/types';
 import { backupBodyOf } from './backupIO';
 import { Lang, detectLang, isLang, setLang } from '../i18n';
@@ -9,11 +10,6 @@ import { Lang, detectLang, isLang, setLang } from '../i18n';
 /** Acciones que se pueden reasignar. */
 export type Action = 'up' | 'down' | 'left' | 'right' | 'basic' | 'a1' | 'a2' | 'a3' | 'a4' | 'ult' | 'dodge' | 'lock';
 export const ACTIONS: Action[] = ['up', 'down', 'left', 'right', 'basic', 'a1', 'a2', 'a3', 'a4', 'ult', 'dodge', 'lock'];
-export const ACTION_LABEL: Record<Action, string> = {
-  up: 'Mover arriba', down: 'Mover abajo', left: 'Mover a la izquierda', right: 'Mover a la derecha',
-  basic: 'Ataque básico (mantener)', a1: 'Habilidad ofensiva', a2: 'Habilidad de movilidad', a3: 'Habilidad de control',
-  a4: 'Habilidad defensiva', ult: 'Habilidad definitiva', dodge: 'Esquivar', lock: 'Fijar / liberar objetivo',
-};
 export const DEFAULT_KEYS: Record<Action, string> = {
   up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
   basic: 'KeyA', a1: 'KeyS', a2: 'KeyD', a3: 'KeyF', a4: 'KeyQ', ult: 'KeyR', dodge: 'Space', lock: 'Tab',
@@ -140,7 +136,13 @@ export const resetProfile = (): void => {
 };
 /** Sustituye perfil y progresión (importar copia de seguridad ya validada). */
 export const replaceAll = (p: Profile, g: Progress): void => { profile = p; progress = g; saveProfile(store, profile); saveProgress(store, progress); };
-export const currentBackup = (): ReturnType<typeof backupBodyOf> => backupBodyOf(profile, progress, settings);
+/** Copia de seguridad actual (perfil + progresión; los ajustes de este dispositivo no viajan) y un nombre de archivo con la fecha. */
+export const currentBackup = (): { name: string; text: string } => {
+  const d = new Date(), p2 = (n: number): string => String(n).padStart(2, '0');
+  return { name: `arena-legends-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}.json`, text: exportBackup(backupBodyOf(profile, progress, {})) };
+};
+/** Cambia el nombre del jugador (se limpia y se guarda). */
+export const setPlayerName = (v: string): void => { progress.name = cleanName(v); saveProgressNow(); };
 /**
  * Registra una partida (casual o clasificatoria): estadísticas, puntos, XP, maestría, retos, logros y cosméticos, una sola vez
  * por `id`. El entrenamiento no se registra: no da puntos ni XP.
