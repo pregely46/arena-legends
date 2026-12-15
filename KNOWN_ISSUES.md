@@ -1,5 +1,14 @@
 # KNOWN_ISSUES — ARENA LEGENDS v0.5
 
+## Audio (v0.5.2)
+- **Nadie escuchó el resultado.** Elección de muestras por nombre/duración; balance de volúmenes entre música, muestras y síntesis, y el *ducking*, sin evaluar a oído. Ajustes en `src/game/audioPlan.ts` (`gain`, `synth`, `duck`) y `AudioEngine`.
+- **iPhone real sin probar:** el flujo de música (`<audio>` + `MediaElementAudioSource`, activación de la pista de combate con el primer toque) sigue las reglas conocidas de iOS pero no se ejecutó en iOS. Si la música no suena en Safari, el juego sigue con efectos y la música de combate sintetizada. WebKit de Linux no tiene MP3 ni audio: no sirve para esto.
+- El silenciador físico del iPhone silencia el audio web.
+- El HTML pesa ≈ 25,4 MB (música y efectos incrustados); la primera carga en datos móviles es más lenta.
+- Las pistas de Pixabay no están en el repo: un checkout limpio compila sin ellas (música de combate sintetizada, menú en silencio) hasta regenerar `assets-src/audio-private/` con `tools/audio/prepare_audio.py`. Las pistas incrustadas en el HTML público son extraíbles.
+- Bucle de música: la pista termina con fundido y reinicia (no hay punto de bucle perfecto). El instante exacto de apoyo del pie respecto del sprite no se midió.
+- Los sonidos mágicos, rugidos, UI y jingles siguen siendo sintetizados.
+
 ## iPhone / Safari (v0.5.1)
 - **No probado en un iPhone real**: sólo WebKit de Linux (Playwright). Sin medir rendimiento, memoria ni audio en iOS; sin multitáctil real en WebKit.
 - Abrir el HTML como archivo en el iPhone (vista previa de Archivos, apps) no ejecuta JavaScript: usar la URL de GitHub Pages (`docs/DESPLIEGUE_GITHUB_PAGES.md`). Pages requiere activación manual en Settings.

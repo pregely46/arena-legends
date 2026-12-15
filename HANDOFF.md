@@ -14,12 +14,15 @@ v0.5 agrega seis luchadores jugables (Guerrero, Mago + Asesino, Arquero, Bárbar
 ## v0.5.1 — iPhone / GitHub Pages
 Ver `docs/DESPLIEGUE_GITHUB_PAGES.md`. Rama de despliegue `claude/arena-legends-pages` (sólo `index.html`); activar Pages a mano (Settings → Pages → Deploy from a branch). Regenerar: `scripts/deploy-pages.sh` + push. Prueba WebKit: `tests/browser/webkit_ios.py` (WebKit se instala con `PLAYWRIGHT_BROWSERS_PATH=<dir> python3 -m playwright install webkit` + libs apt; hace falta permitir `cdn.playwright.dev`).
 
+## v0.5.2 — Audio
+Ver `docs/AUDIO.md`. Los MP3/WAV de Pixabay viven sólo en `assets-src/audio-private/` (**ignorado por git**; se regenera con `tools/audio/prepare_audio.py` desde los originales) y se incrustan en el HTML; Kenney (CC0) está en `assets/audio/sfx/`. `scripts/deploy-pages.sh` publica el HTML (con audio) en `claude/arena-legends-pages`. Si se pierde `assets-src/audio-private/`, pedir de nuevo los tres MP3 al usuario.
+
 ## Cómo arrancar una sesión nueva
 ```bash
 git checkout claude/arena-legends-v0.5-expansion
 npm ci
 pip install playwright pillow          # sólo pruebas de navegador / sprites
-npm run check                          # typecheck + 173 pruebas + build
+npm run check                          # typecheck + 184 pruebas + build
 node scripts/build.cjs --dev           # antes de sprites.py y roster.py
 npx tsx tests/matrix.ts 40 normal coliseum --write   # matriz 6×6 (≈ minutos)
 ```

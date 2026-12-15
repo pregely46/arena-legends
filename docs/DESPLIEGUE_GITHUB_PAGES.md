@@ -3,7 +3,7 @@
 **URL final:** https://pregely46.github.io/arena-legends/ (activa sólo después del paso manual de abajo).
 
 ## Por qué el HTML "se queda en CARGANDO" en el iPhone
-El juego es un único HTML de ≈17,7 MB con los sprites en base64 y todo el JavaScript en línea. En un iPhone **no** se puede jugar bien abriéndolo como archivo: la vista previa de Archivos / "Abrir con…" / visores de apps no ejecutan JavaScript (queda el texto estático "CARGANDO…"), y Safari no abre archivos locales de forma fiable. Por HTTPS desde un sitio web funciona como cualquier página. (No se pudo reproducir el fallo en un iPhone real; ver "Verificación".)
+El juego es un único HTML de ≈25,4 MB (v0.5.2, con audio) con los sprites en base64 y todo el JavaScript en línea. En un iPhone **no** se puede jugar bien abriéndolo como archivo: la vista previa de Archivos / "Abrir con…" / visores de apps no ejecutan JavaScript (queda el texto estático "CARGANDO…"), y Safari no abre archivos locales de forma fiable. Por HTTPS desde un sitio web funciona como cualquier página. (No se pudo reproducir el fallo en un iPhone real; ver "Verificación".)
 
 ## Activación (una sola vez, manual)
 La API de Pages no está permitida desde el entorno de Claude Code, así que lo activás vos:
@@ -24,7 +24,7 @@ La rama sólo contiene `index.html`, `.nojekyll` y un README. Para actualizar: v
 - Tocá una vez en cualquier parte para habilitar el sonido (iOS lo exige). Si no oís nada, revisá el interruptor de silencio del iPhone (silencia el audio web) y el volumen.
 - Opcional: Compartir → **Añadir a pantalla de inicio** para abrirlo sin la barra de Safari.
 - Controles: joystick flotante en la mitad izquierda, botones de habilidades a la derecha; funciona multitáctil (verificado sólo con toques simulados).
-- El primer arranque descarga/decodifica ≈17,7 MB: en datos móviles puede tardar unos segundos. Si algo falla al iniciar, ahora la pantalla muestra el mensaje de error en lugar de quedarse en "CARGANDO…".
+- El primer arranque descarga/decodifica ≈25,4 MB: en datos móviles puede tardar unos segundos. Si algo falla al iniciar, ahora la pantalla muestra el mensaje de error en lugar de quedarse en "CARGANDO…".
 
 ## Verificación (qué se probó y qué no)
 - **WebKit** (el motor de Safari; versión de Linux de Playwright, perfil iPhone 14 horizontal, vía HTTP y vía `file://`): arranca y llega al menú; toque real sobre JUGAR abre la selección; el joystick (arrastre) mueve al personaje; botón de ataque (pulsación de 120 ms) dispara; el canvas ocupa la pantalla; sin errores de JavaScript salvo "Failed to start the audio device" (no hay dispositivo de audio en el entorno). `tests/browser/webkit_ios.py`: 7/7.

@@ -56,6 +56,9 @@ python3 -I tools/sprites/bake_char.py tools/sprites/specs/warrior.json --scale 0
 ```
 Los datos se guardan en el navegador (`localStorage`). Más detalle: DEVELOPMENT_STATE.md, PROJECT_STATUS.md, KNOWN_ISSUES.md, ASSET_LICENSES.md, THIRD_PARTY_LICENSES.txt, CHANGELOG.md, docs/.
 
+## Sonido (v0.5.2)
+Música de menú y de combate con fundidos, efectos reales (impactos, pasos por arena, esquivas) y volúmenes independientes. Créditos y licencias en `ASSET_LICENSES.md`; detalle técnico en `docs/AUDIO.md`. Las pistas de Pixabay no están en el repositorio: viajan sólo dentro del HTML compilado.
+
 ## Android
 `android/` (Capacitor 7) está generado pero **sin compilar** en este entorno: ver `docs/ANDROID_CAPACITOR.md`.
 

@@ -13,7 +13,7 @@ Desde v0.4 **sí se usan recursos de terceros**: los modelos 3D y animaciones de
 | Capacitor 7 (`@capacitor/core`, `/cli`, `/android`) (v0.5) | https://capacitorjs.com | MIT | Empaquetado Android (`android/`, `capacitor.config.json`); `@capacitor/core` sólo viaja dentro de una APK, no en el HTML del juego |
 
 ## Qué es propio y qué es de terceros
-- **Propio de este proyecto:** código del juego, simulación, IA, interfaz, arena (dibujada por código), retratos hexagonales (marco), insignias, efectos, audio sintetizado, scripts del pipeline (`tools/sprites/*`) y las **imágenes de los sprites resultantes en cuanto composición** (renderizado, recorte, empaquetado).
+- **Propio de este proyecto:** código del juego, simulación, IA, interfaz, arena (dibujada por código), retratos hexagonales (marco), insignias, efectos, audio sintetizado (base y respaldo), scripts del pipeline (`tools/sprites/*`) y las **imágenes de los sprites resultantes en cuanto composición** (renderizado, recorte, empaquetado).
 - **De terceros (CC0):** la forma, textura y animación de los personajes y armas (KayKit). CC0 no exige atribución; se acredita igualmente: *"Kay Lousberg, www.kaylousberg.com"*.
 - **No se reclaman derechos exclusivos** sobre los modelos, texturas ni animaciones de KayKit: cualquiera puede obtenerlos del autor con los mismos permisos.
 
@@ -24,7 +24,21 @@ Desde v0.4 **sí se usan recursos de terceros**: los modelos 3D y animaciones de
 Detalle y comandos: `docs/SPRITE_PIPELINE.md`.
 
 ## Recursos distribuidos dentro del HTML
-Atlas WebP de los seis luchadores (≈2,3 / 2,5 / 1,5 / 2,2 / 2,1 / 1,5 MB), sus manifiestos y los bustos de retrato (en base64; el HTML pesa ≈18 MB). Avisos de Phaser/eventemitter3 y el aviso de KayKit van al inicio del HTML y en `THIRD_PARTY_LICENSES.txt` (lo genera `scripts/build.cjs`).
+Atlas WebP de los seis luchadores, sus manifiestos y los bustos de retrato, más (v0.5.2) 67 efectos WAV y 2 pistas MP3 (todo en base64; el HTML pesa ≈25,4 MB). Avisos de Phaser/eventemitter3 y el aviso de KayKit van al inicio del HTML y en `THIRD_PARTY_LICENSES.txt` (lo genera `scripts/build.cjs`).
+
+## Audio de terceros (v0.5.2)
+| Recurso | Autor / procedencia | Licencia | Dónde está | Uso |
+|---|---|---|---|---|
+| *Impact Sounds* 1.0 | Kenney (www.kenney.nl) | **CC0** | `assets/audio/sfx/*.wav` (versionado, recortado y normalizado) + `licenses/KENNEY_IMPACT_SOUNDS_LICENSE.txt` | impactos, pisadas (piedra y nieve), vidrio |
+| *RPG Audio* 1.0 | Kenney (www.kenney.nl) | **CC0** | ídem + `licenses/KENNEY_RPG_AUDIO_LICENSE.txt` | pisadas, cuchillo, tela, crujidos, pestillos |
+| *Fantasy Medieval Epic Music* (Pixabay, id 239599) | **deuslower** (Pixabay) | Pixabay Content License | sólo dentro del HTML (en el repo: **no**) | música de menú y selección |
+| *Medieval Adventure Cinematic Epic Trailer* (Pixabay, id 330387) | **VasilyatSevich** (Pixabay) | Pixabay Content License | sólo dentro del HTML | música de combate |
+| *Armor Impact From Sword* (Pixabay, id 393843) | **Dragon Studio** (Pixabay) | Pixabay Content License | sólo dentro del HTML | impacto de arma contra armadura (3 variantes de tono) |
+
+- Los títulos y autores salen de los nombres de los archivos descargados de Pixabay; el usuario los eligió y los entregó. Conviene confirmarlos en la página de cada pista antes de cualquier publicación comercial.
+- **Pixabay:** la licencia permite usar el contenido gratis (también comercial) dentro de un proyecto propio, sin atribución obligatoria, pero **prohíbe redistribuirlo o venderlo como recurso independiente**. Por eso los MP3/WAV de Pixabay **no se versionan** (`assets-src/audio-private/` está en `.gitignore`) y sólo viajan transformados (recortados, normalizados, recomprimidos a MP3 96 kbps / WAV 32 kHz) dentro del HTML del juego. Al estar incrustados, quien descargue el HTML podría extraerlos: se considera uso dentro del producto, pero no hay protección técnica. Resumen y límites: `licenses/PIXABAY_CONTENT_LICENSE_NOTE.md`.
+- Un checkout público del repo compila igual **sin** esas cuatro pistas (la música de combate pasa a ser la sintetizada y el impacto de armadura se sustituye por muestras Kenney).
+- Procedimiento reproducible: `tools/audio/prepare_audio.py` (ffmpeg). Detalle y mapeo sonido→muestra: `docs/AUDIO.md`.
 
 ## Sin otros recursos
-Tipografías: las del sistema. Audio y música: sintetizados con Web Audio (no se usan archivos de terceros). Arenas (Coliseo, Ruinas del Reino, Santuario de Hielo), obstáculos, banderas, antorchas, iconos de las 30 habilidades, flechas, trampas, humo, insignias de rango y partículas: dibujados por código. La música es sintetizada (original); no se usan archivos de audio de terceros.
+Tipografías: las del sistema. Efectos y música sintetizados con Web Audio: propios (respaldo y capa base). Arenas (Coliseo, Ruinas del Reino, Santuario de Hielo), obstáculos, banderas, antorchas, iconos de las 30 habilidades, flechas, trampas, humo, insignias de rango y partículas: dibujados por código.

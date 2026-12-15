@@ -1,4 +1,4 @@
-ARENA LEGENDS v0.5 - avisos de licencias de terceros incluidos en este archivo
+ARENA LEGENDS v0.5.2 - avisos de licencias de terceros incluidos en este archivo
 
 === Phaser 3.90.0 (https://phaser.io) ===
 The MIT License (MIT)
@@ -45,4 +45,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Sprites de los seis luchadores (Guerrero, Mago, Asesino, Arquero, Barbaro y Picaro): generados por este proyecto a partir de modelos 3D y animaciones de Kay Lousberg (KayKit Adventurers 2.0 FREE y KayKit Character Animations 1.1; incluye Rogue, Rogue_Hooded, Ranger y Barbarian), licencia CC0 1.0 (dominio publico; https://kaylousberg.com). No se incluyen modelos 3D en este archivo, solo los sprites renderizados. El resto del arte y el audio se generan por codigo.
+Sprites de los seis luchadores (Guerrero, Mago, Asesino, Arquero, Barbaro y Picaro): generados por este proyecto a partir de modelos 3D y animaciones de Kay Lousberg (KayKit Adventurers 2.0 FREE y KayKit Character Animations 1.1; incluye Rogue, Rogue_Hooded, Ranger y Barbarian), licencia CC0 1.0 (dominio publico; https://kaylousberg.com). No se incluyen modelos 3D en este archivo, solo los sprites renderizados. El resto del arte se genera por codigo.
+
+=== Audio (v0.5.2) ===
+Efectos: Kenney 'Impact Sounds' y 'RPG Audio' (www.kenney.nl), CC0 1.0. Musica de menu: 'Fantasy Medieval Epic Music' por deuslower (Pixabay). Musica de combate: 'Medieval Adventure Cinematic Epic Trailer' por VasilyatSevich (Pixabay). Impacto de armadura: 'Armor Impact From Sword' por Dragon Studio (Pixabay). Los archivos de Pixabay se usan bajo la Pixabay Content License, recortados y recomprimidos, solo como parte de este juego. El resto del sonido es sintetizado.

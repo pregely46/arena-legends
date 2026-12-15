@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v0.5.2 — 2026-12-15 · Renovación sonora
+- **Música real** con fundidos: *Fantasy Medieval Epic Music* (menú, selección, ajustes, estadísticas) y *Medieval Adventure Cinematic Epic Trailer* (combate). Streaming por `<audio>` enrutado por Web Audio (volumen de música independiente también en iOS). Sin música antes del primer toque; la pista de combate se activa en silencio en ese toque (requisito de iOS).
+- **Efectos reales** (Kenney Impact Sounds + RPG Audio, CC0, y *Armor Impact From Sword*) superpuestos a la síntesis: impactos contra armadura, pasos según la arena, esquivas/saltos, filos, trampas. Variantes, tono y volumen aleatorios (`src/game/audioPlan.ts`).
+- Pasos sincronizados con los apoyos de la animación de carrera; *ducking* de la música en golpes fuertes; ecualizador suave en la música.
+- Reanudación del audio tras `interrupted`/segundo plano; decodificación en tandas.
+- Licencias: Kenney versionado; los tres archivos de Pixabay **no** se versionan (`assets-src/audio-private/` ignorado) y viajan sólo dentro del HTML. `docs/AUDIO.md`, `ASSET_LICENSES.md`, `licenses/`.
+- Pruebas: unitarias 173 → 184 (`audioPlan.test.ts`), navegador `audio.py` (20). HTML ≈ 25,4 MB.
+- Sin personajes, funciones ni rediseños nuevos. Sin escuchar: ver `docs/AUDIO.md`.
+
 ## v0.5.1 — 2026-12-15 · Jugable desde iPhone (GitHub Pages)
 - Compatibilidad con Safari de iOS: metas de app web, `100dvh`, `touch-action:none`, mensaje de error visible en el arranque, desbloqueo de audio con el primer toque. Sin cambios de personajes, estética ni jugabilidad.
 - `scripts/deploy-pages.sh` + `docs/DESPLIEGUE_GITHUB_PAGES.md` (rama `claude/arena-legends-pages`); `tests/browser/webkit_ios.py` (WebKit, 7).
