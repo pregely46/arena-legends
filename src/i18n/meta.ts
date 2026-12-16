@@ -17,6 +17,7 @@ export const cosName = (id: string): string => tk(`cos.${id}`);
 export function unlockText(u: Unlock): string {
   switch (u.t) {
     case 'default': return t('unlock.default');
+    case 'shop': return t('unlock.shop');
     case 'level': return tk('unlock.level', { n: u.n });
     case 'ach': return tk('unlock.ach', { name: achName(u.id) });
     case 'rank': return tk('unlock.rank', { rank: tk(`rank.${['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'legend'][u.idx]}`) });
