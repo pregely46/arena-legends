@@ -4,13 +4,14 @@ import { startServer, Running } from '../server/index';
 import { loadConfig } from '../server/config';
 import { Bot, sleep, until } from './helpers/onlineBot';
 import { CODE_ALPHABET } from '../src/net/protocol';
+import type { ClassId } from '../src/sim/config';
 
 async function server(over: Record<string, string> = {}): Promise<{ s: Running; url: string }> {
   const { cfg } = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...over } as NodeJS.ProcessEnv);
   const s = await startServer({ ...cfg, port: 0, host: '127.0.0.1' });
   return { s, url: `ws://127.0.0.1:${s.port}` };
 }
-async function pair(url: string, a = 'warrior' as const, b = 'mage' as const, ao = {}, bo = {}): Promise<[Bot, Bot]> {
+async function pair(url: string, a: ClassId = 'warrior', b: ClassId = 'mage', ao = {}, bo = {}): Promise<[Bot, Bot]> {
   const x = new Bot(url, { name: 'Ana', seed: 1, ...ao }), y = new Bot(url, { name: 'Beto', seed: 2, ...bo });
   await x.connect(); await y.connect();
   x.create(a);
