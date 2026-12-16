@@ -20,6 +20,7 @@ import { ProfileScene } from './game/scenes/profile';
 import { RankingScene } from './game/scenes/ranking';
 import { TutorialScene } from './game/scenes/tutorial';
 import { ShopScene } from './game/scenes/shop';
+import { OnlineScene, RoomScene, OnlineResultScene } from './game/scenes/online';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -31,7 +32,7 @@ const game = new Phaser.Game({
   render: { antialias: true, roundPixels: false, powerPreference: 'high-performance' },
   input: { mouse: { preventDefaultWheel: true }, touch: true, activePointers: 5 },
   disableContextMenu: true,
-  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, CharactersScene, ProfileScene, RankingScene, ChallengesScene, AchievementsScene, TutorialScene, ShopScene],
+  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, CharactersScene, ProfileScene, RankingScene, ChallengesScene, AchievementsScene, TutorialScene, ShopScene, OnlineScene, RoomScene, OnlineResultScene],
 });
 (window as unknown as { __game: Phaser.Game }).__game = game;
 if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __audio: unknown }).__audio = audio;
