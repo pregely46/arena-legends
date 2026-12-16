@@ -1,14 +1,14 @@
 /** Cliente automático para pruebas: usa el MISMO NetClient y el MISMO Predictor que el juego, con sockets reales y retardo opcional. */
 import { NetClient, NetOpts } from '../../src/net/client';
 import { Predictor } from '../../src/net/predict';
-import { ClientMsg, Loadout, MatchEnd, MatchStartInfo, RoomState, ServerMsg } from '../../src/net/protocol';
+import { ApiOp, ClientMsg, Loadout, MatchEnd, MatchStartInfo, RoomState, ServerMsg } from '../../src/net/protocol';
 import { Input, SimEvent, emptyInput } from '../../src/sim/match';
 import { ClassId, SLOTS } from '../../src/sim/config';
 
 export const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 export async function until(f: () => boolean, ms = 10000, step = 20): Promise<boolean> { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep(step); } return f(); }
 
-export interface BotOpts { name?: string; delayMs?: number; jitterMs?: number; seed?: number; kv?: NetOpts['kv']; skill?: 'idle' | 'random' }
+export interface BotOpts { token?: string; name?: string; delayMs?: number; jitterMs?: number; seed?: number; kv?: NetOpts['kv']; skill?: 'idle' | 'random' }
 
 export class Bot {
   net: NetClient;
@@ -19,6 +19,8 @@ export class Bot {
   errors: string[] = [];
   rematch: string | null = null;
   peer: string | null = null;
+  invited: { from: string; code: string } | null = null;
+  private nextApi = 1; private pending = new Map<number, (m: Extract<ServerMsg, { t: 'api.r' }>) => void>();
   events: SimEvent[] = [];
   bytesIn = 0; bytesOut = 0; snaps = 0; frozenSnaps = 0;
   private rng: () => number;
@@ -28,7 +30,7 @@ export class Bot {
   constructor(url: string, readonly o: BotOpts = {}) {
     let s = (o.seed ?? 1) >>> 0;
     this.rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-    this.net = new NetClient({ url, name: o.name, kv: o.kv ?? null });
+    this.net = new NetClient({ url, name: o.name, token: o.token, kv: o.kv ?? null });
     this.net.onMessage(m => this.deliver(m));
   }
   get resumed(): boolean { return this.resumedFlag; }
@@ -47,6 +49,8 @@ export class Bot {
       case 'end': this.end = m.e; this.stop(); break;
       case 'peer': this.peer = m.status; break;
       case 'rematch': this.rematch = m.state; break;
+      case 'invited': this.invited = { from: m.from, code: m.code }; break;
+      case 'api.r': { const f = this.pending.get(m.id); if (f) { this.pending.delete(m.id); f(m); } break; }
     }
   }
   send(m: ClientMsg): void {
@@ -55,6 +59,11 @@ export class Bot {
     if (d > 0) setTimeout(() => this.net.send(m), d); else this.net.send(m);
   }
   async connect(): Promise<void> { await this.net.connect(); }
+  /** Operación de cuenta: devuelve la respuesta del servidor (o null si no contesta a tiempo). */
+  api(op: ApiOp, a: Record<string, unknown> = {}): Promise<Extract<ServerMsg, { t: 'api.r' }> | null> {
+    const id = this.nextApi++;
+    return new Promise(res => { const to = setTimeout(() => { this.pending.delete(id); res(null); }, 8000); this.pending.set(id, m => { clearTimeout(to); res(m); }); this.send({ t: 'api', id, op, a }); });
+  }
   create(cls: ClassId, arena: 'coliseum' | 'ruins' | 'sanctuary' = 'coliseum', loadout?: Loadout): void { this.send({ t: 'room.create', cls, arena, loadout }); }
   join(code: string, cls: ClassId, loadout?: Loadout): void { this.send({ t: 'room.join', code, cls, loadout }); }
   ready(v = true): void { this.send({ t: 'room.set', ready: v }); }

@@ -5,8 +5,9 @@
 import { randomBytes } from 'node:crypto';
 import type WebSocket from 'ws';
 import { ClassId } from '../src/sim/config';
-import { CODE_ALPHABET, CODE_LEN, ClientMsg, ErrorCode, Loadout, MatchEnd, NET, PROTOCOL_VERSION, PlayerPublic, RoomState, ServerMsg, parseClientMsg, validName } from '../src/net/protocol';
+import { ApiError, CODE_ALPHABET, CODE_LEN, ClientMsg, ErrorCode, Loadout, MatchEnd, NET, PROTOCOL_VERSION, PlayerPublic, RoomState, ServerMsg, parseClientMsg, validName } from '../src/net/protocol';
 import { Backend, Identity, sanitizeLoadout } from './backend';
+import { ITEM_BY_ID } from '../src/shop/catalog';
 import type { ServerConfig } from './config';
 import { MatchHost } from './host';
 import { Conn, Player, bucket, take } from './types';
@@ -39,7 +40,7 @@ export class Hub {
     const n = this.perIp.get(ip) ?? 0;
     if (n >= this.cfg.maxConnPerIp) { this.sendRaw(ws, { t: 'err', code: 'too_many_connections' }); ws.close(1008, 'ip'); return; }
     this.perIp.set(ip, n + 1);
-    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.maxMsgPerSec * 2), frames: bucket(NET.maxFramesPerSec, NET.maxFramesPerSec * 2), strikes: 0, lastStrike: 0, openedAt: Date.now() };
+    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.maxMsgPerSec * 2), frames: bucket(NET.maxFramesPerSec, NET.maxFramesPerSec * 2), api: bucket(4, 20), strikes: 0, lastStrike: 0, openedAt: Date.now() };
     this.conns.add(c);
     ws.on('message', (data, isBinary) => {
       if (isBinary) { this.violation(c, 'bad_message'); return; }
@@ -108,6 +109,8 @@ export class Hub {
       case 'queue.join': await this.joinQueue(p, m.mode, m.cls, m.loadout); return;
       case 'queue.cancel': this.dequeue(p, true); return;
       case 'rematch': this.onRematch(p, m.want); return;
+      case 'api': await this.onApi(c, p, m); return;
+      case 'invite': await this.onInvite(c, p, m.to); return;
       case 'forfeit': { const r = p.roomCode ? this.rooms.get(p.roomCode) : undefined; if (r?.match && !r.match.ended) r.match.forfeit(r.players.indexOf(p) as 0 | 1); return; }
     }
   }
@@ -134,7 +137,8 @@ export class Hub {
     let ident: Identity | null = null;
     if (m.token) {
       if (!this.backend.accounts) { this.sendConn(c, { t: 'err', code: 'auth_invalid' }); return; }
-      ident = await this.backend.verify(m.token);
+      try { ident = await this.backend.verify(m.token); }
+      catch { this.sendConn(c, { t: 'err', code: 'auth_unavailable' }); return; }          // Supabase caído: se dice la verdad, no se entra como invitado en silencio
       if (!ident) { this.sendConn(c, { t: 'err', code: 'auth_invalid' }); return; }
       for (const q of this.players.values()) if (q.userId === ident.userId && q.conn) { q.conn.ws.close(4002, 'other session'); }
     }
@@ -152,7 +156,7 @@ export class Hub {
 
   private welcome(c: Conn, p: Player): void {
     this.sendConn(c, { t: 'welcome', v: PROTOCOL_VERSION, id: p.id, name: p.name, guest: p.guest, session: p.session,
-      cfg: { snapshotEvery: this.cfg.snapshotEvery, grace: this.cfg.reconnectGraceSec, online: { rooms: true, casual: true, ranked: false, accounts: this.backend.accounts } } });
+      cfg: { snapshotEvery: this.cfg.snapshotEvery, grace: this.cfg.reconnectGraceSec, online: { rooms: true, casual: true, ranked: this.backend.accounts, accounts: this.backend.accounts } } });
   }
 
   private onInput(c: Conn, p: Player, m: Extract<ClientMsg, { t: 'in' }>): void {
@@ -162,6 +166,43 @@ export class Hub {
     const side = r.players.indexOf(p);
     if (side < 0) return;
     r.match.receive(side as 0 | 1, m.f);
+  }
+
+  // ---------------------------------------------------------------- cuenta (perfil, tienda, ranking, amigos)
+  private async onApi(c: Conn, p: Player, m: Extract<ClientMsg, { t: 'api' }>): Promise<void> {
+    const reply = (ok: boolean, code?: ApiError, d?: unknown): void => this.sendConn(c, { t: 'api.r', id: m.id, ok, code, d });
+    if (!take(c.api)) { reply(false, 'rate_limited'); return; }
+    if (p.guest || !p.userId) { reply(false, 'auth_required'); return; }
+    const r = await this.backend.api(p.userId, m.op, m.a);
+    if (!r.ok) { reply(false, r.code); return; }
+    let d = r.d;
+    // efectos en la sesión en vivo
+    if (m.op === 'profile.set' && d && typeof (d as { name?: string }).name === 'string') p.name = (d as { name: string }).name;
+    if (m.op === 'shop.buy') { const o = (p as Player & { owned?: Set<string> | null }).owned; const id = (d as { item: string }).item; if (o) { o.add(id); const cos = ITEM_BY_ID[id]?.cos; if (cos) o.add(cos); } }
+    if (m.op === 'loadout.save') p.loadout = {};
+    if (m.op === 'friends' && Array.isArray(d)) d = (d as { user_id: string; show_presence: boolean; status: string }[]).map(f => ({ ...f, presence: f.status === 'accepted' && f.show_presence ? this.presenceOf(f.user_id) : null }));
+    reply(true, undefined, d);
+  }
+
+  /** Estado en vivo de un jugador (sólo si él permite mostrarlo; el filtro lo aplica quien llama). */
+  private presenceOf(userId: string): 'online' | 'room' | 'match' | 'offline' {
+    for (const q of this.players.values()) if (q.userId === userId && q.conn) { const r = q.roomCode ? this.rooms.get(q.roomCode) : undefined; return r?.match && !r.match.ended ? 'match' : r ? 'room' : 'online'; }
+    return 'offline';
+  }
+
+  /** Invitar a un amigo conectado a la sala privada propia. Sólo entre amigos aceptados; el amigo decide si entra. */
+  private async onInvite(c: Conn, p: Player, to: string): Promise<void> {
+    if (!take(c.api)) { this.sendConn(c, { t: 'err', code: 'rate_limited' }); return; }
+    if (p.guest || !p.userId) { this.err(p, 'auth_required'); return; }
+    const room = p.roomCode ? this.rooms.get(p.roomCode) : undefined;
+    if (!room || room.kind !== 'private' || room.phase === 'playing' || room.players.length >= 2) { this.err(p, 'not_in_room'); return; }
+    const fr = await this.backend.api(p.userId, 'friends', {});
+    const ok = fr.ok && Array.isArray(fr.d) && (fr.d as { user_id: string; status: string }[]).some(f => f.user_id === to && f.status === 'accepted');
+    if (!ok) { this.sendConn(c, { t: 'api.r', id: 0, ok: false, code: 'not_found' }); return; }
+    const target = [...this.players.values()].find(q => q.userId === to && q.conn && !q.roomCode);
+    if (!target) { this.sendConn(c, { t: 'api.r', id: 0, ok: false, code: 'friend_offline' }); return; }
+    this.send(target, { t: 'invited', from: p.name, code: room.code });
+    this.sendConn(c, { t: 'api.r', id: 0, ok: true });
   }
 
   // ---------------------------------------------------------------- salas
@@ -276,6 +317,7 @@ export class Hub {
     for (const q of room.players) q.ready = false;
     log.info('match.end', host.id, e.reason, e.result.winner);
     const finish = (rewards: MatchEnd['reward'][] | null): void => {
+      if (room.kind === 'ranked') room.players.forEach((q, i) => { const d = rewards?.[i]?.points; if (typeof d === 'number') q.points = Math.max(0, (q.points ?? 1000) + d); });
       room.players.forEach((q, i) => this.send(q, { t: 'end', e: { ...e, reward: rewards?.[i] ?? undefined } }));
       this.pushRoom(room);
     };
@@ -300,7 +342,8 @@ export class Hub {
   // ---------------------------------------------------------------- cola casual
   private async joinQueue(p: Player, mode: 'casual' | 'ranked', cls: ClassId, loadout?: Loadout): Promise<void> {
     if (p.roomCode) { this.err(p, 'already_in_room'); return; }
-    if (mode === 'ranked') { this.err(p, p.guest ? 'auth_required' : 'queue_unavailable'); return; }
+    if (mode === 'ranked' && (p.guest || !p.userId)) { this.err(p, 'auth_required'); return; }
+    if (mode === 'ranked' && !this.backend.accounts) { this.err(p, 'queue_unavailable'); return; }
     if (this.queue.includes(p)) return;
     p.queue = { mode, since: Date.now(), cls, loadout: this.clean(p, cls, loadout) };
     this.queue.push(p);
@@ -318,16 +361,31 @@ export class Hub {
     this.send(p, { t: 'queue', state: 'searching', mode: p.queue.mode, elapsed: Math.round((Date.now() - p.queue.since) / 1000), waiting: this.queue.length });
   }
 
-  /** Empareja de dos en dos por orden de llegada (casual). El rival es siempre una persona real: nunca se sustituye por un bot. */
-  pairQueue(): void {
+  /** Ventana de rating aceptada según la espera: empieza estrecha y se ensancha (100 + 20 por segundo, tope 1000). */
+  private ratingWindow(p: Player, now: number): number { return Math.min(1000, 100 + 20 * Math.floor((now - (p.queue?.since ?? now)) / 1000)); }
+
+  private makeQueuedRoom(kind: 'casual' | 'ranked', a: Player, b: Player): void {
+    const room: Room = { code: this.newCode(), kind, arena: (['coliseum', 'ruins', 'sanctuary'] as const)[Math.floor(Math.random() * 3)]!, phase: 'lobby', host: a.id, players: [a, b], match: null, rematch: new Set(), touched: Date.now(), createdAt: Date.now() };
+    for (const q of [a, b]) { q.roomCode = room.code; q.cls = q.queue!.cls; q.loadout = q.queue!.loadout; q.ready = true; q.queue = null; }
+    this.rooms.set(room.code, room);
+    this.startMatch(room);
+  }
+
+  /**
+   * Casual: por orden de llegada. Clasificatoria: parejas con rating parecido (ventana que se ensancha con la espera) y nunca consigo mismo.
+   * El rival es siempre una persona real: nunca se sustituye por un bot.
+   */
+  pairQueue(now = Date.now()): void {
     this.queue = this.queue.filter(q => q.conn && q.queue);
-    while (this.queue.length >= 2) {
-      const a = this.queue.shift()!, b = this.queue.shift()!;
-      const room: Room = { code: this.newCode(), kind: 'casual', arena: (['coliseum', 'ruins', 'sanctuary'] as const)[Math.floor(Math.random() * 3)]!, phase: 'lobby', host: a.id, players: [a, b], match: null, rematch: new Set(), touched: Date.now(), createdAt: Date.now() };
-      for (const q of [a, b]) { q.roomCode = room.code; q.cls = q.queue!.cls; q.loadout = q.queue!.loadout; q.ready = true; q.queue = null; }
-      this.rooms.set(room.code, room);
-      this.startMatch(room);
+    const casual = this.queue.filter(q => q.queue!.mode === 'casual');
+    while (casual.length >= 2) this.makeQueuedRoom('casual', casual.shift()!, casual.shift()!);
+    const ranked = this.queue.filter(q => q.queue?.mode === 'ranked').sort((x, y) => x.queue!.since - y.queue!.since);
+    for (const a of ranked) {
+      if (!a.queue) continue;
+      const b = ranked.find(x => x !== a && x.queue && x.userId !== a.userId && Math.abs((x.points ?? 1000) - (a.points ?? 1000)) <= Math.max(this.ratingWindow(a, now), this.ratingWindow(x, now)));
+      if (b) this.makeQueuedRoom('ranked', a, b);
     }
+    this.queue = this.queue.filter(q => q.queue);
   }
 
   // ---------------------------------------------------------------- mantenimiento
@@ -347,6 +405,7 @@ export class Hub {
     for (const [k, p] of this.players) {
       if (!p.conn && p.discAt && now - p.discAt > Math.max(60000, this.cfg.reconnectGraceSec * 1000 + 5000) && !p.roomCode) this.players.delete(k);
     }
+    this.pairQueue(now);
     for (const q of this.queue) this.sendQueue(q);
   }
 

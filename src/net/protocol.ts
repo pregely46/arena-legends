@@ -26,9 +26,9 @@ export type ErrorCode =
   | 'bad_message' | 'bad_version' | 'rate_limited' | 'server_full' | 'too_many_connections' | 'origin_not_allowed'
   | 'not_in_room' | 'room_not_found' | 'room_full' | 'room_expired' | 'room_started' | 'already_in_room' | 'bad_code'
   | 'bad_class' | 'bad_arena' | 'bad_name' | 'bad_cosmetics' | 'not_ready' | 'busy' | 'auth_required' | 'auth_invalid'
-  | 'match_limit' | 'queue_unavailable' | 'resume_failed' | 'maintenance' | 'internal';
+  | 'match_limit' | 'queue_unavailable' | 'resume_failed' | 'maintenance' | 'internal' | 'auth_unavailable';
 
-export const ERROR_CODES: ErrorCode[] = ['bad_message', 'bad_version', 'rate_limited', 'server_full', 'too_many_connections', 'origin_not_allowed', 'not_in_room', 'room_not_found', 'room_full', 'room_expired', 'room_started', 'already_in_room', 'bad_code', 'bad_class', 'bad_arena', 'bad_name', 'bad_cosmetics', 'not_ready', 'busy', 'auth_required', 'auth_invalid', 'match_limit', 'queue_unavailable', 'resume_failed', 'maintenance', 'internal'];
+export const ERROR_CODES: ErrorCode[] = ['bad_message', 'bad_version', 'rate_limited', 'server_full', 'too_many_connections', 'origin_not_allowed', 'not_in_room', 'room_not_found', 'room_full', 'room_expired', 'room_started', 'already_in_room', 'bad_code', 'bad_class', 'bad_arena', 'bad_name', 'bad_cosmetics', 'not_ready', 'busy', 'auth_required', 'auth_invalid', 'match_limit', 'queue_unavailable', 'resume_failed', 'maintenance', 'internal', 'auth_unavailable'];
 
 /** Cosméticos elegidos (ids del catálogo compartido). Nunca modifican estadísticas. */
 /** Piezas visuales (casillas de equipamiento de la tienda v0.7) + identidad (anillo de equipo, avatar, marco, título). */
@@ -56,7 +56,16 @@ export type ClientMsg =
   | { t: 'queue.cancel' }
   | { t: 'in'; f: InputFrame[] }
   | { t: 'rematch'; want: boolean }
-  | { t: 'forfeit' };
+  | { t: 'forfeit' }
+  | { t: 'api'; id: number; op: ApiOp; a: Record<string, unknown> }
+  | { t: 'invite'; to: string };
+
+/** Operaciones de cuenta (perfil, tienda, ranking, amigos). Todas las decide el SERVIDOR; el cliente sólo pide. */
+export type ApiOp = 'account' | 'profile.set' | 'welcome.claim' | 'shop.buy' | 'loadout.save' | 'lb' | 'history' | 'friends' | 'friend.search' | 'friend.add' | 'friend.respond';
+export const API_OPS: ApiOp[] = ['account', 'profile.set', 'welcome.claim', 'shop.buy', 'loadout.save', 'lb', 'history', 'friends', 'friend.search', 'friend.add', 'friend.respond'];
+/** Códigos de error de las operaciones de cuenta (traducidos en el cliente como err.<código>). */
+export type ApiError = 'unavailable' | 'auth_required' | 'bad_request' | 'bad_name' | 'reserved_name' | 'name_taken' | 'bad_country' | 'insufficient_funds' | 'already_owned'
+  | 'not_for_sale' | 'unknown_item' | 'already_claimed' | 'bad_scope' | 'bad_class' | 'self' | 'not_found' | 'already_friends' | 'already_requested' | 'requests_closed' | 'too_many' | 'rate_limited' | 'friend_offline' | 'bad_message';
 
 export interface MatchStartInfo {
   id: string; side: 0 | 1; arena: ArenaId; kind: RoomState['kind'];
@@ -87,7 +96,9 @@ export type ServerMsg =
   | { t: 'peer'; status: 'dc' | 'back'; side: 0 | 1; left?: number }
   | { t: 'end'; e: MatchEnd }
   | { t: 'rematch'; state: 'asked' | 'waiting' | 'declined' | 'start' }
-  | { t: 'resumed'; m: MatchStartInfo };
+  | { t: 'resumed'; m: MatchStartInfo }
+  | { t: 'api.r'; id: number; ok: boolean; code?: ApiError; d?: unknown }
+  | { t: 'invited'; from: string; code: string };
 
 /** Trama de entrada: [seq, mx, my, banderas, pulsaciones(máscara), ax, ay]. banderas: 1 libre · 2 fijar objetivo · 4 ataque básico. */
 export type InputFrame = [number, number, number, number, number, number, number];
@@ -186,6 +197,14 @@ export function parseClientMsg(raw: string): ClientMsg | ErrorCode {
       return { t: 'in', f: o.f as InputFrame[] };
     case 'rematch': return typeof o.want === 'boolean' ? { t: 'rematch', want: o.want } : 'bad_message';
     case 'forfeit': return { t: 'forfeit' };
+    case 'api': {
+      if (!isInt(o.id, 0, 2 ** 31) || typeof o.op !== 'string' || !(API_OPS as string[]).includes(o.op)) return 'bad_message';
+      const a = o.a === undefined ? {} : o.a;
+      if (!a || typeof a !== 'object' || Array.isArray(a)) return 'bad_message';
+      for (const v of Object.values(a as Record<string, unknown>)) if (v !== null && typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean' && (typeof v !== 'object' || JSON.stringify(v).length > 600)) return 'bad_message';
+      return { t: 'api', id: o.id as number, op: o.op as ApiOp, a: a as Record<string, unknown> };
+    }
+    case 'invite': return typeof o.to === 'string' && /^[0-9a-f-]{36}$/.test(o.to) ? { t: 'invite', to: o.to } : 'bad_message';
     default: return 'bad_message';
   }
 }

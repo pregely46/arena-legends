@@ -9,7 +9,8 @@ import { performance } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import { PROTOCOL_VERSION } from '../src/net/protocol';
 import { RULES } from '../src/sim/config';
-import { GuestBackend } from './backend';
+import { Backend, GuestBackend } from './backend';
+import { SupabaseBackend } from './supabase';
 import { loadConfig, ServerConfig } from './config';
 import { Hub } from './hub';
 import { log, setLogLevel } from './log';
@@ -26,7 +27,10 @@ export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./ba
     cfg = c;
   }
   setLogLevel(cfg.logLevel);
-  const backend = backendIn ?? new GuestBackend();
+  const backend: Backend = backendIn ?? (cfg.supabaseUrl && cfg.supabasePublishableKey && cfg.supabaseSecretKey
+    ? new SupabaseBackend({ url: cfg.supabaseUrl, publishableKey: cfg.supabasePublishableKey, secretKey: cfg.supabaseSecretKey })
+    : new GuestBackend());
+  log.info('cuentas online:', backend.accounts ? 'activadas (Supabase)' : 'desactivadas (sólo invitados)');
   const hub = new Hub(cfg, backend);
   const startedAt = Date.now();
   const origins = new Set(cfg.allowedOrigins);

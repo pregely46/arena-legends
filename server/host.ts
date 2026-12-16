@@ -3,7 +3,7 @@
  * El servidor consume UNA trama de entrada por jugador y por paso (nunca más de 2 si hay atraso), así que ningún cliente
  * puede ir más rápido que el reloj del servidor. Daño, salud, cooldowns, proyectiles y resultado salen sólo de aquí.
  */
-import { randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Match, Input, emptyInput } from '../src/sim/match';
 import { RULES } from '../src/sim/config';
 import { InputFrame, MatchEnd, MatchStartInfo, NET, ServerMsg, heldOf, unpackInput } from '../src/net/protocol';
@@ -14,7 +14,7 @@ import type { RoomState } from '../src/net/protocol';
 const STAT_KEYS = ['damageDealt', 'damageTaken', 'blocked', 'casts', 'meleeThrown', 'meleeHit', 'projFired', 'projHit', 'interrupts', 'dodges', 'ccTime', 'distMoved', 'trapHits', 'dotDamage'] as const;
 
 export class MatchHost {
-  readonly id = randomBytes(9).toString('base64url');
+  readonly id = randomUUID();
   readonly match: Match;
   ended = false;
   end: MatchEnd | null = null;
