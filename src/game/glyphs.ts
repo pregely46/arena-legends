@@ -34,6 +34,7 @@ const DRAW: Record<string, (g: Ctx) => void> = {
   gem: g => { poly(g, [8, 22, 20, 6, 44, 6, 56, 22, 32, 58]); g.fill(); g.globalCompositeOperation = 'destination-out'; ln(g, 8, 22, 56, 22, 2); ln(g, 20, 6, 26, 22, 2); ln(g, 44, 6, 38, 22, 2); g.globalCompositeOperation = 'source-over'; },
   tower: g => { g.fillRect(16, 20, 32, 40); for (const x of [14, 26, 38]) g.fillRect(x, 8, 12, 12); g.globalCompositeOperation = 'destination-out'; g.fillRect(28, 38, 8, 22); g.globalCompositeOperation = 'source-over'; },
   masks: g => { for (const [x, y] of [[22, 26], [42, 38]]) { g.beginPath(); g.ellipse(x, y, 15, 19, 0, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = 'destination-out'; circle(g, x - 5, y - 4, 3.2); g.fill(); circle(g, x + 5, y - 4, 3.2); g.fill(); g.globalCompositeOperation = 'source-over'; } },
+  coin: g => { circle(g, 32, 32, 28); g.fill(); g.globalCompositeOperation = 'destination-out'; circle(g, 32, 32, 21); g.lineWidth = 3; g.stroke(); ln(g, 32, 17, 32, 47, 5); ln(g, 24, 25, 40, 25, 3); ln(g, 24, 39, 40, 39, 3); g.globalCompositeOperation = 'source-over'; },
   lock: g => { g.fillRect(14, 28, 36, 30); g.lineWidth = 6; g.beginPath(); g.arc(32, 28, 11, Math.PI, 0); g.stroke(); },
   check: g => { g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 9; g.beginPath(); g.moveTo(12, 34); g.lineTo(26, 48); g.lineTo(52, 14); g.stroke(); },
   user: g => { circle(g, 32, 20, 13); g.fill(); g.beginPath(); g.moveTo(8, 58); g.quadraticCurveTo(10, 36, 32, 36); g.quadraticCurveTo(54, 36, 56, 58); g.closePath(); g.fill(); },

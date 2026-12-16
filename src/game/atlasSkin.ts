@@ -3,7 +3,8 @@ import Phaser from 'phaser';
 import { CLASSES, ClassId, SlotId } from '../sim/config';
 import { ViewState } from './fighterView';
 import type { CharacterSkin } from './skin';
-import { LoadedPack, frameName } from './spritePacks';
+import { LoadedPack, frameName, layerOf } from './spritePacks';
+import { ResolvedLook, TINTS, resolveLook } from '../shop/looks';
 import { teamPipeline } from './teams';
 
 const TAU = Math.PI * 2;
@@ -42,6 +43,9 @@ const angDiff = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a
  */
 export class AtlasSkin implements CharacterSkin {
   private spr: Phaser.GameObjects.Image;
+  /** Capas de equipamiento (capa, arma, escudo, carcaj) sincronizadas con el cuerpo: misma posición, profundidad, transparencia y destello. */
+  private layerSprs: { img: Phaser.GameObjects.Image; layer: string; tint?: string; order: number; backOrder: number }[] = [];
+  private teamHue = -1; private look: ResolvedLook | null = null;
   private shadow: Phaser.GameObjects.Ellipse;
   private fx: Phaser.GameObjects.Graphics;
   private dir = 4;
@@ -62,7 +66,7 @@ export class AtlasSkin implements CharacterSkin {
   /** Estado visible para las pruebas de navegador. */
   debug = { anim: 'idle', frame: 0, dir: 4 };
 
-  constructor(readonly scene: Phaser.Scene, readonly cls: ClassId, readonly side: number, private pack: LoadedPack) {
+  constructor(readonly scene: Phaser.Scene, readonly cls: ClassId, readonly side: number, private pack: LoadedPack, look?: ResolvedLook | null) {
     this.slotAnim = SLOT_ANIM[cls] ?? {};
     this.refSpeed = CLASSES[cls].speed;
     for (const sl of ['a2', 'dodge'] as SlotId[]) { const d = CLASSES[cls].abilities[sl]; if (d?.distance && d.speed) this.moveDur[sl] = d.distance / d.speed; }
@@ -71,14 +75,45 @@ export class AtlasSkin implements CharacterSkin {
     this.fx = scene.add.graphics();
     // la dirección inicial mira al rival (los dos arrancan enfrentados)
     this.dir = side === 0 ? 2 : 6;
+    if (pack.m.layered) this.setLook(look ?? null);
   }
+
+  /** Cambia el equipamiento visible (las capas deben estar cargadas: `ensureLayers`). Sin apariencia = la clásica de la clase. */
+  setLook(look: ResolvedLook | null): void {
+    for (const l of this.layerSprs) l.img.destroy();
+    this.layerSprs = []; this.look = look;
+    if (this.pack.m.layered) {
+      const want = look ?? resolveLook(this.cls as never, undefined); // sin apariencia = la clásica de la clase (capa, arma y escudo originales)
+      for (const l of want.layers) {
+        const ld = layerOf(this.cls, l.layer); if (!ld) continue;
+        const img = this.scene.add.image(0, 0, ld.texKeys[0], Object.keys(ld.m.frames)[0]).setVisible(this.vis);
+        this.layerSprs.push({ img, layer: l.layer, tint: l.tint, order: ld.order, backOrder: ld.backOrder });
+      }
+    }
+    if (this.teamHue >= 0) this.setTeam(this.teamHue); else this.previewTints();
+  }
+  /** Sin color de equipo (menús, tienda, guardarropa): sólo el recoloreo de la apariencia, sin tocar la banda de equipo. */
+  private previewTints(): void {
+    const g = this.scene.game, bt = this.look?.body ? TINTS[this.look.body] : undefined;
+    const kb = bt ? teamPipeline(g, this.cls, 0, bt, this.look!.body!, true) : null; if (kb) this.spr.setPipeline(kb); else this.spr.resetPipeline();
+    for (const l of this.layerSprs) { const rc = l.tint ? TINTS[l.tint] : undefined; const k = rc ? teamPipeline(g, this.cls, 0, rc, l.tint!, true) : null; if (k) l.img.setPipeline(k); else l.img.resetPipeline(); }
+  }
+  private allImages(): Phaser.GameObjects.Image[] { return [this.spr, ...this.layerSprs.map(l => l.img)]; }
 
   private get k(): number { return this.scaleK / this.pack.m.scale; }
   setPreviewScale(k: number): void { this.scaleK = k; }
-  setVisible(v: boolean): void { this.vis = v; this.spr.setVisible(v); this.shadow.setVisible(v && settings.shadows); this.fx.setVisible(v); }
-  destroy(): void { this.spr.destroy(); this.shadow.destroy(); this.fx.destroy(); }
+  setVisible(v: boolean): void { this.vis = v; for (const i of this.allImages()) i.setVisible(v); this.shadow.setVisible(v && settings.shadows); this.fx.setVisible(v); }
+  destroy(): void { for (const l of this.layerSprs) l.img.destroy(); this.spr.destroy(); this.shadow.destroy(); this.fx.destroy(); }
   flash(): void { this.flashT = 0.07; }
-  setTeam(hue: number): void { const k = teamPipeline(this.scene.game, this.cls, hue); if (k) this.spr.setPipeline(k); }
+  setTeam(hue: number): void {
+    this.teamHue = hue; const g = this.scene.game, bt = this.look?.body ? TINTS[this.look.body] : undefined;
+    const kb = teamPipeline(g, this.cls, hue, bt, this.look?.body ?? ''); if (kb) this.spr.setPipeline(kb);
+    for (const l of this.layerSprs) {
+      const rc = l.tint ? TINTS[l.tint] : undefined;
+      const k = rc ? teamPipeline(g, this.cls, hue, rc, l.tint, true) : teamPipeline(g, this.cls, hue);
+      if (k) l.img.setPipeline(k);
+    }
+  }
   triggerSpin(): void { /* el giro está en la propia animación de la furia */ }
   triggerSwing(heavy: boolean, dur: number): void { this.start(heavy ? 'a1' : 'basic', dur); }
   triggerAction(slot: SlotId, dur: number): void { this.start(slot, dur); }
@@ -164,8 +199,18 @@ export class AtlasSkin implements CharacterSkin {
     const sc = this.k;
     this.spr.setScale(sc).setOrigin((P.ax - fr[5]) / fr[3], (P.ay - fr[6]) / fr[4]);
     this.flashT = Math.max(0, this.flashT - dt);
-    if (this.flashT > 0 && !reduceFlash) this.spr.setTintFill(0xffffff); else this.spr.clearTint();
-    this.spr.setAlpha((this.blinkT < 0.16 ? 0.25 + this.blinkT * 4 : 1) * (this.cls === 'assassin' && s.guard ? 0.55 : 1));
+    const flash = this.flashT > 0 && !reduceFlash;
+    const alpha = (this.blinkT < 0.16 ? 0.25 + this.blinkT * 4 : 1) * (this.cls === 'assassin' && s.guard ? 0.55 : 1);
+    const back = this.dir === 0 || this.dir === 1 || this.dir === 7;
+    for (const l of this.layerSprs) {
+      const lm = layerOf(this.cls, l.layer); const f = lm?.m.frames[name];
+      if (!lm || !f) { l.img.setVisible(false); continue; }
+      l.img.setVisible(this.vis).setTexture(lm.texKeys[f[0]], name).setScale(sc).setOrigin((P.ax - f[5]) / f[3], (P.ay - f[6]) / f[4]);
+      if (flash) l.img.setTintFill(0xffffff); else l.img.clearTint();
+      l.img.setAlpha(alpha).setPosition(s.x, s.y).setDepth(s.y + 0.1 + (back ? l.backOrder : l.order) * 0.0005);
+    }
+    if (flash) this.spr.setTintFill(0xffffff); else this.spr.clearTint();
+    this.spr.setAlpha(alpha);
     this.spr.setPosition(s.x, s.y).setDepth(s.y + 0.1);
     this.shadow.setPosition(s.x, s.y + 2).setScale(sc * P.m.scale).setDepth(70).setAlpha(s.dead ? 0.25 : 1).setVisible(this.vis && settings.shadows);
     this.fx.setPosition(0, 0).setDepth(s.y + 0.2);

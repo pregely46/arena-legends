@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { ClassId, SlotId } from '../sim/config';
 import { FighterView, ViewState } from './fighterView';
 import { AtlasSkin } from './atlasSkin';
+import type { ResolvedLook } from '../shop/looks';
+import { equippedLook } from './looksRuntime';
 import { packFor } from './spritePacks';
 
 /**
@@ -131,9 +133,10 @@ export class SpriteSkin implements CharacterSkin {
 }
 
 /** Crea la skin de un luchador: sprites si el jugador lo eligió y hay paquete cargado; si no, la procedural. */
-export function createSkin(scene: Phaser.Scene, cls: ClassId, side: number): CharacterSkin {
+export function createSkin(scene: Phaser.Scene, cls: ClassId, side: number, look?: ResolvedLook | null): CharacterSkin {
   const pk = packFor(cls);
-  if (skinMode.kind === 'atlas' && pk) return new AtlasSkin(scene, cls, side, pk);
+  // look === undefined: lo que el jugador tiene equipado (menús y vistas previas); null: la apariencia clásica de la clase
+  if (skinMode.kind === 'atlas' && pk) return new AtlasSkin(scene, cls, side, pk, look === undefined ? equippedLook(cls as never) : look);
   const m = registry.get(cls);
   if (skinMode.kind === 'sprites' && m && scene.textures.exists(m.key)) return new SpriteSkin(scene, cls, side, m);
   return new FighterView(scene, cls, side);

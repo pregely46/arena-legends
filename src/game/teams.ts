@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { ClassId } from '../meta/profile';
 import type { TeamId } from '../meta/types';
+import type { BodyRecolor } from '../shop/looks';
 
 /**
  * Identificación de equipos (v0.6). El jugador es AZUL y el rival ROJO, incluso en espejo (Guerrero contra Guerrero):
@@ -36,7 +37,7 @@ const FRAG = [
   '#define SHADER_NAME ARENA_TEAM_FS',
   '#ifdef GL_FRAGMENT_PRECISION_HIGH', 'precision highp float;', '#else', 'precision mediump float;', '#endif',
   'uniform sampler2D uMainSampler[%count%];',
-  'uniform vec4 uBand; uniform vec4 uSV; uniform vec2 uOut;',
+  'uniform vec4 uBand; uniform vec4 uSV; uniform vec2 uOut; uniform vec4 uSkA; uniform vec4 uSkB; uniform vec4 uSkC;',
   'varying vec2 outTexCoord; varying float outTexId; varying float outTintEffect; varying vec4 outTint;',
   'vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)); vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); float e=1.0e-10; return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x); }',
   'vec3 hsv2rgb(vec3 c){ vec4 K=vec4(1.,2./3.,1./3.,3.); vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www); return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y); }',
@@ -51,7 +52,15 @@ const FRAG = [
   '        float w = (1.0 - smoothstep(uBand.y, uBand.y + 14.0, dh)) * smoothstep(uBand.z, uBand.z + 0.06, hsv.y) * (1.0 - smoothstep(uBand.w, uBand.w + 0.06, hsv.y)) * smoothstep(uSV.x, uSV.x + 0.06, hsv.z);',
   '        float ns = max(hsv.y, uOut.y);',
   '        vec3 nc = hsv2rgb(vec3(uOut.x / 360.0, ns, hsv.z));',
-  '        texture.rgb = mix(rgb, nc, w) * texture.a;',
+  '        vec3 base = rgb;',
+  '        if (uSkC.w > 0.5) {',
+  '            float dh2 = abs(mod(h - uSkA.x + 540.0, 360.0) - 180.0);',
+  '            float w2 = (1.0 - smoothstep(uSkA.y, uSkA.y + 14.0, dh2)) * smoothstep(uSkA.z - 0.04, uSkA.z, hsv.y) * (1.0 - smoothstep(uSkA.w, uSkA.w + 0.04, hsv.y)) * smoothstep(uSkB.x - 0.05, uSkB.x, hsv.z) * (1.0 - smoothstep(uSkB.y, uSkB.y + 0.05, hsv.z));',
+  '            float h2 = (uSkB.z >= 0.0 ? uSkB.z : h + uSkB.w) / 360.0;',
+  '            vec3 sc = hsv2rgb(vec3(fract(h2), clamp(hsv.y * uSkC.x + uSkC.y, 0.0, 1.0), clamp(hsv.z * uSkC.z, 0.0, 1.0)));',
+  '            base = mix(rgb, sc, w2 * (1.0 - w));',   // lo que ya es color de equipo no se toca: la identidad del equipo manda sobre la apariencia
+  '        }',
+  '        texture.rgb = mix(base, nc, w) * texture.a;',
   '    }',
   '    vec4 texel = vec4(outTint.bgr * outTint.a, outTint.a);',
   '    vec4 color = texture * texel;',
@@ -62,18 +71,24 @@ const FRAG = [
 ].join('\n');
 
 type MultiCtor = new (cfg: Record<string, unknown>) => Phaser.Renderer.WebGL.Pipelines.MultiPipeline;
-let TeamPipelineClass: (new (game: Phaser.Game, band: number[], hue: number) => Phaser.Renderer.WebGL.Pipelines.MultiPipeline) | null = null;
+export type { BodyRecolor };
+
+let TeamPipelineClass: (new (game: Phaser.Game, band: number[], hue: number, rc?: BodyRecolor) => Phaser.Renderer.WebGL.Pipelines.MultiPipeline) | null = null;
 function teamPipelineClass(): NonNullable<typeof TeamPipelineClass> {
   if (TeamPipelineClass) return TeamPipelineClass;
   const Base = Phaser.Renderer.WebGL.Pipelines.MultiPipeline as unknown as MultiCtor;
   class TeamPipeline extends Base {
-    constructor(game: Phaser.Game, private band: number[], private hue: number) { super({ game, fragShader: FRAG }); }
+    constructor(game: Phaser.Game, private band: number[], private hue: number, private rc?: BodyRecolor) { super({ game, fragShader: FRAG }); }
     override onActive(shader: Phaser.Renderer.WebGL.WebGLShader): void {
       super.onActive(shader);
       const b = this.band;
       this.set4f('uBand', b[0], b[1], b[2], b[3]);
       this.set4f('uSV', b[4], 0, 0, 0);
       this.set2f('uOut', this.hue, b[5]);
+      const r = this.rc;
+      this.set4f('uSkA', r ? r.hue[0] : 0, r ? r.hue[1] : 0, r ? r.sat[0] : 0, r ? r.sat[1] : 0);
+      this.set4f('uSkB', r ? r.val[0] : 0, r ? r.val[1] : 0, r?.setHue ?? -1, r?.shiftHue ?? 0);
+      this.set4f('uSkC', r?.satMul ?? 1, r?.satAdd ?? 0, r?.valMul ?? 1, r ? 1 : 0);
     }
   }
   TeamPipelineClass = TeamPipeline as unknown as typeof TeamPipelineClass;
@@ -81,19 +96,20 @@ function teamPipelineClass(): NonNullable<typeof TeamPipelineClass> {
 }
 
 /** Nombre de la canalización de color de equipo de una clase (la crea la primera vez). null si no hay WebGL o la clase no tiene banda. */
-export function teamPipeline(game: Phaser.Game, cls: ClassId | string, hue: number): string | null {
-  const band = TEAM_BANDS[cls];
+export function teamPipeline(game: Phaser.Game, cls: ClassId | string, hue: number, rc?: BodyRecolor, rcKey = '', noTeam = false): string | null {
+  // noTeam: capa teñida por la apariencia (la banda de equipo se desactiva: su color lo decide la apariencia; el equipo se ve por anillo, marcador y barra)
+  const band = noTeam ? [0, 0, 2, 3, 0, 0] : TEAM_BANDS[cls];
   const r = game.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
   if (!band || !r || !r.pipelines || game.config.renderType === Phaser.CANVAS) return null;
-  const key = `team_${cls}_${Math.round(hue)}`;
+  const key = `team_${cls}_${Math.round(hue)}${rc ? '_' + rcKey : ''}${noTeam ? '_nt' : ''}`;
   if (!r.pipelines.has(key)) {
-    try { r.pipelines.add(key, new (teamPipelineClass())(game, band, hue)); } catch { return null; }
+    try { r.pipelines.add(key, new (teamPipelineClass())(game, band, hue, rc)); } catch { return null; }
   }
   return key;
 }
 
 // ------------------------------------------------------------------ marcas en el suelo y sobre la cabeza
-export type RingStyle = 'plain' | 'runes' | 'embers' | 'crown';
+export type RingStyle = 'plain' | 'runes' | 'embers' | 'crown' | 'frost' | 'thorns' | 'sun';
 export interface MarkOpts { team: TeamStyle; label: string; ring?: RingStyle; big?: boolean; showLabel?: boolean }
 
 /** Anillo bajo los pies + marcador sobre la cabeza de un luchador. Se mueve con `update`. */
@@ -147,6 +163,9 @@ export class TeamMarks {
         const a = (i / 8) * Math.PI * 2, x = Math.cos(a) * r * 1.12, y = Math.sin(a) * r * 1.12 * 0.42;
         if (ring === 'runes') g.strokeRect(x - 3, y - 3, 6, 6);
         else if (ring === 'embers') g.fillCircle(x, y, 3);
+        else if (ring === 'sun') { g.fillCircle(x, y, 3.5); g.lineBetween(x, y, x * 1.12, y * 1.12 + (y >= 0 ? 3 : -3)); }
+        else if (ring === 'frost') { g.lineBetween(x - 4, y, x + 4, y); g.lineBetween(x, y - 4, x, y + 4); g.lineBetween(x - 3, y - 3, x + 3, y + 3); g.lineBetween(x - 3, y + 3, x + 3, y - 3); }
+        else if (ring === 'thorns') g.fillTriangle(x - 3, y + 4, x + 3, y + 4, x + Math.cos((i / 8) * Math.PI * 2) * 4, y - 8);
         else g.fillTriangle(x - 4, y + 3, x + 4, y + 3, x, y - 5);
       }
     }
