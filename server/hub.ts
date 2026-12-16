@@ -234,10 +234,12 @@ export class Hub {
 
   joinRoom(p: Player, code: string, cls: ClassId, loadout?: Loadout): void {
     if (p.roomCode) { this.err(p, 'already_in_room'); return; }
-    if (!/^[A-Z0-9]{4,12}$/.test(code)) { this.err(p, 'bad_code'); return; }
+    // contra la adivinación de códigos: 8 intentos fallidos por minuto y jugador, luego se frena
+    const now = Date.now(), fails = (p.joinFails = (p.joinFails ?? []).filter(t => now - t < 60000));
+    if (fails.length >= 8) { this.err(p, 'rate_limited'); return; }
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) { fails.push(now); this.err(p, 'bad_code'); return; }
     const room = this.rooms.get(code);
-    if (!room) { this.err(p, 'room_not_found'); return; }
-    if (room.kind !== 'private') { this.err(p, 'room_not_found'); return; }
+    if (!room || room.kind !== 'private') { fails.push(now); this.err(p, 'room_not_found'); return; }
     if (room.phase !== 'lobby' && room.match && !room.match.ended) { this.err(p, 'room_started'); return; }
     if (room.players.length >= 2) { this.err(p, 'room_full'); return; }
     p.queue = null; this.queue = this.queue.filter(q => q !== p);

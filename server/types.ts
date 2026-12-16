@@ -22,6 +22,8 @@ export interface Player {
   roomCode: string | null; cls: ClassId | null; ready: boolean; loadout: Loadout; pingMs: number | null;
   queue: { mode: 'casual' | 'ranked'; since: number; cls: ClassId; loadout: Loadout } | null;
   rank?: string | null; points?: number | null;
+  /** Marcas de tiempo de intentos fallidos de unirse a una sala (freno contra adivinar códigos). */
+  joinFails?: number[];
 }
 
 export type Send = (p: Player, m: ServerMsg) => void;
