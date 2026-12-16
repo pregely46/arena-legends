@@ -13,6 +13,7 @@ Monedas de Arena y Gemas, tienda con 9 categorías, guardarropa/inventario con v
 - Pruebas nuevas: `tests/shop.test.ts` (20), `tests/browser/shop.py` (46), `tests/browser/webkit_shop.py` (9, necesita URL HTTP: `(cd dist && python3 -m http.server 8766 &)` y `python3 -I tests/browser/webkit_shop.py http://127.0.0.1:8766/index.html`). Capturas: `docs/screenshots_v0.7/` (`tools/capture/v07.py`); comparación de rendimiento: `tools/capture/perf.py`.
 - **No implementado / parcial:** banners de perfil y clase favorita elegible; sin poses nuevas ni cambio de casco; la celebración de cuerpo entero sólo en el guardarropa (resultados usa el busto con equipamiento); HTML +32 % (34,6 MB) y heap +26 MB.
 - **Pendiente humano (no verificable aquí):** iPhone/Android reales (WebKit sólo emulado), FPS en celulares modestos, juzgar precios/ritmo de la economía con jugadores, traducciones con nativos, decidir la fusión de las PR.
+- PR de v0.7: pregely46/arena-legends#4 (base = rama v0.6, sin fusionar). Pages publicada desde `e1d90ab` (commit `78c900b` de la rama de Pages; sha256 del `index.html` = el de la corrida de pruebas, `2d977ad7…`). Nota: las capturas `guardarropa_*` usan un perfil de prueba con monedas infladas (saldo irreal en pantalla).
 - Despliegue: `scripts/deploy-pages.sh` + `git push origin claude/arena-legends-pages`. Restauración v0.6: rama `claude/arena-legends-pages-backup-v0.6`.
 - Ideas siguientes: banners y clase favorita, 2v2 (los equipos ya se diferencian), servicio de tienda remoto detrás de `ShopService`, packs temáticos de apariencias.
 
