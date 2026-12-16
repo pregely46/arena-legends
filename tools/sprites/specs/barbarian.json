@@ -5,7 +5,8 @@
     {
       "file": "weapons/axe_2handed.gltf",
       "bone": "handslot.r",
-      "tip": true
+      "tip": true,
+      "id": "main"
     }
   ],
   "animFiles": [
@@ -177,5 +178,41 @@
     "pxPerUnit": 100,
     "headY": 1.62,
     "dir": 3
+  },
+  "parts": {},
+  "layers": {
+    "main.axe2": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/axe_2handed.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "main.sword2": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/sword_2handed.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "cape.warlord": {
+      "slot": "cape",
+      "order": 10,
+      "back": 60,
+      "extra": [
+        {
+          "model": "characters/Knight.glb",
+          "names": [
+            "Knight_Cape"
+          ],
+          "part": "xcape"
+        }
+      ],
+      "parts": [
+        "xcape"
+      ]
+    }
   }
 }

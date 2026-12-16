@@ -9,7 +9,7 @@ export const BACKUP_APP = 'arena-legends';
 export const BACKUP_FORMAT = 1;
 export const BACKUP_MAX = 2_000_000;
 
-export interface BackupBody { profile: Profile; progress: Progress; settings: unknown }
+export interface BackupBody { profile: Profile; progress: Progress; settings: unknown; /** v0.7: estado de la tienda (se valida al importar con el catálogo vigente) */ shop?: unknown }
 export interface BackupFile { app: string; format: number; exportedAt: number; checksum: string; body: BackupBody }
 
 /** FNV-1a de 32 bits en hexadecimal (suficiente para detectar corrupción, no es una firma). */
@@ -36,5 +36,5 @@ export function parseBackup(text: string, now = Date.now()): BackupResult {
   if (f.checksum !== checksum(JSON.stringify(f.body))) return { ok: false, error: 'checksum' };
   const profile = sanitizeProfile(f.body.profile);
   const progress = sanitizeProgress(f.body.progress, now);
-  return { ok: true, exportedAt: typeof f.exportedAt === 'number' ? f.exportedAt : 0, body: { profile, progress, settings: f.body.settings } };
+  return { ok: true, exportedAt: typeof f.exportedAt === 'number' ? f.exportedAt : 0, body: { profile, progress, settings: f.body.settings, ...(f.body.shop !== undefined ? { shop: f.body.shop } : {}) } };
 }

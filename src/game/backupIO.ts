@@ -3,7 +3,7 @@ import type { Profile } from '../meta/profile';
 import type { Progress } from '../meta/progress';
 
 /** Arma el cuerpo de una copia de seguridad (sin teclas ni datos del sistema: sólo preferencias propias del juego). */
-export const backupBodyOf = (profile: Profile, progress: Progress, settings: unknown): BackupBody => ({ profile, progress, settings });
+export const backupBodyOf = (profile: Profile, progress: Progress, settings: unknown, shop?: unknown): BackupBody => ({ profile, progress, settings, ...(shop !== undefined ? { shop } : {}) });
 
 /** Descarga un texto como archivo (copia de seguridad). */
 export function downloadText(name: string, text: string): void {

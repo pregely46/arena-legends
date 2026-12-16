@@ -1,4 +1,16 @@
-# KNOWN_ISSUES — ARENA LEGENDS v0.6
+# KNOWN_ISSUES — ARENA LEGENDS v0.7
+
+## Tienda, economía y personalización (v0.7)
+- ⚠ **La economía es local y editable:** monedas, gemas e inventario viven en `localStorage`; quien abra las herramientas del navegador puede cambiarlos. **No es una economía segura** (ver `docs/ECONOMIA_V07.md`). La interfaz ya habla con un `ShopService` para poder validarlo en un servidor, que no existe.
+- **Peso:** el HTML de producción creció +8,4 MB (+32 %) y el heap de JS ≈ +26 MB por los atlas de cuerpo + capas. La memoria de textura por clase también sube (cuerpo + capas); las capas no usadas se descargan. **No se midió en un celular real.**
+- **Sólo cambia la apariencia, no hay poses ni animaciones nuevas:** las «celebraciones» son efectos de la pantalla de victoria, no poses distintas. No hay cascos/pecheras intercambiables (el casco va dentro del cuerpo horneado); el equipamiento modular son capa, mano secundaria, carcaj y arma.
+- **Recoloreo del cuerpo con límites:** funciona por rangos de color; en el Mago y el Arquero sólo se recolorean zonas seguras (sombrero, cuero, gemas) para no teñir la piel. Las capas teñidas por una apariencia pierden el color de equipo (la identificación del equipo queda en anillo, marcador, barra y retrato).
+- **Vista previa de tarjetas con CPU:** las miniaturas se componen en un lienzo (no en la GPU) la primera vez que se abre una categoría; en un teléfono lento puede verse un instante el fondo antes de la imagen.
+- **No implementado:** banners de perfil, clase favorita elegible (el perfil sigue mostrando la más jugada), compra con dinero real (a propósito), diferenciación de la apariencia entre «jugador» y «rival» más allá de lo ya descrito, y cualquier objeto de temporada.
+- **Pantalla de victoria:** el retrato del jugador muestra su equipamiento real; el personaje de cuerpo entero con su pose de victoria se ve en el Guardarropa (botón «Victoria»), no en los resultados.
+- **Pruebas en WebKit:** con Playwright en Linux (emulando iPhone 14 horizontal), sin audio. **No se probó en un iPhone ni un Android reales.**
+
+# (v0.6)
 
 ## Progresión, clasificación e idiomas (v0.6)
 - **Todo es local:** el progreso vive sólo en el navegador de este dispositivo; se pierde al borrar datos del navegador, cambiar de dispositivo/navegador o jugar en modo privado. **No hay sincronización ni cuentas**; la copia de seguridad (Ajustes → Datos) es manual.

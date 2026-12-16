@@ -19,6 +19,7 @@ import { ChallengesScene } from './game/scenes/challenges';
 import { ProfileScene } from './game/scenes/profile';
 import { RankingScene } from './game/scenes/ranking';
 import { TutorialScene } from './game/scenes/tutorial';
+import { ShopScene } from './game/scenes/shop';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -30,7 +31,7 @@ const game = new Phaser.Game({
   render: { antialias: true, roundPixels: false, powerPreference: 'high-performance' },
   input: { mouse: { preventDefaultWheel: true }, touch: true, activePointers: 5 },
   disableContextMenu: true,
-  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, CharactersScene, ProfileScene, RankingScene, ChallengesScene, AchievementsScene, TutorialScene],
+  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, CharactersScene, ProfileScene, RankingScene, ChallengesScene, AchievementsScene, TutorialScene, ShopScene],
 });
 (window as unknown as { __game: Phaser.Game }).__game = game;
 if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __audio: unknown }).__audio = audio;
@@ -43,4 +44,4 @@ for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, (
 document.addEventListener('visibilitychange', () => audio.onVisibility());
 
 // herramientas de prueba (sólo con ?debug=1): leer y sembrar el perfil, cambiar de idioma
-if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __META: unknown }).__META = { get settings() { return SETTINGS.settings; }, get profile() { return SETTINGS.profile; }, get progress() { return SETTINGS.progress; }, recordMatch: SETTINGS.recordMatch, saveSettings: SETTINGS.saveSettings, saveProgressNow: SETTINGS.saveProgressNow, I18N };
+if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __META: unknown }).__META = { get settings() { return SETTINGS.settings; }, get profile() { return SETTINGS.profile; }, get progress() { return SETTINGS.progress; }, recordMatch: SETTINGS.recordMatch, saveSettings: SETTINGS.saveSettings, saveProgressNow: SETTINGS.saveProgressNow, I18N, get shop() { return SETTINGS.shop; }, shopSvc: SETTINGS.shopSvc, syncShop: SETTINGS.syncShop };

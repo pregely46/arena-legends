@@ -3,7 +3,7 @@ import { audio } from '../audio';
 import { ViewState } from '../fighterView';
 import { CharacterSkin, createSkin } from '../skin';
 import { GridNav, btnRow } from '../nav';
-import { profile, progress, takeStaleNotice } from '../settings';
+import { profile, progress, shop, takeStaleNotice } from '../settings';
 import { CLASS_COL, button, fit, menuBackdrop, panel, text, title } from '../ui';
 import { FIGHTER_IDS } from '../../sim/config';
 import { t, tk } from '../../i18n';
@@ -14,7 +14,7 @@ import { levelInfo } from '../../meta/xp';
 import { challengeTarget } from '../../meta/challenges';
 import { unseenCount } from '../../meta/progress';
 import { saveProgressNow } from '../settings';
-import { avatar, bar, rankBadge } from '../widgets';
+import { avatar, bar, glyph, rankBadge } from '../widgets';
 import { ensurePacks } from '../spritePacks';
 import { applyViewport } from '../layout';
 
@@ -86,7 +86,7 @@ export class MenuScene extends Phaser.Scene {
     const ranked = big(t('menu.ranked'), () => go('select', { mode: 'ranked' }), 254, false);
     const train = big(t('menu.training'), () => go('select', { mode: 'training' }), 312, false);
     const small = (label: string, fn: () => void, x: number, y: number): ReturnType<typeof button> => button(this, x, y, label, fn, { w: 184, h: 46, size: 17 });
-    const sy = [392, 446, 500];
+    const sy = [392, 446, 500, 554];
     const chars = small(t('menu.characters'), () => go('characters'), 624, sy[0]);
     const prof = small(t('menu.profile'), () => go('profile'), 816, sy[0]);
     const chal = small(t('menu.challenges'), () => go('challenges'), 624, sy[1]);
@@ -95,10 +95,24 @@ export class MenuScene extends Phaser.Scene {
     const set = small(t('menu.settings'), () => go('settings'), 816, sy[2]);
     const nu = unseenCount(progress);
     if (nu > 0) { const b = this.add.circle(902, sy[0] - 18, 11, 0xd04a30).setStrokeStyle(2, 0xffffff); text(this, 902, sy[0] - 18, String(Math.min(9, nu)), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); void b; }
+    const nsh = shop.owned.filter(id => !shop.seen.includes(id)).length;
+    if (nsh > 0) { this.add.circle(902, sy[3] - 18, 11, 0xd04a30).setStrokeStyle(2, 0xffffff); text(this, 902, sy[3] - 18, String(Math.min(9, nsh)), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); }
     const open = progress.daily.items.filter(i => !i.done).length;
     if (open > 0) { this.add.circle(710, sy[1] - 18, 11, 0xc08a1c).setStrokeStyle(2, 0xffffff); text(this, 710, sy[1] - 18, String(open), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); }
-    new GridNav(this, [[btnRow(play)], [btnRow(ranked)], [btnRow(train)], [btnRow(chars), btnRow(prof)], [btnRow(chal), btnRow(ach)], [btnRow(rank), btnRow(set)]], { start: [0, 0] });
-    fit(text(this, 720, 562, t('menu.vsAi'), 13, '#c8b890').setOrigin(0.5), 380);
+    const shopB = small(t('menu.shop'), () => go('shop', { mode: 'store' }), 624, sy[3]);
+    const wardB = small(t('menu.wardrobe'), () => go('shop', { mode: 'inventory' }), 816, sy[3]);
+    new GridNav(this, [[btnRow(play)], [btnRow(ranked)], [btnRow(train)], [btnRow(chars), btnRow(prof)], [btnRow(chal), btnRow(ach)], [btnRow(rank), btnRow(set)], [btnRow(shopB), btnRow(wardB)]], { start: [0, 0] });
+    // saldo (monedas y gemas de arena): arriba a la derecha
+    {
+      const chip = (x: number, kind: 'coin' | 'gem', col: number, css: string, v: number): void => {
+        const g = this.add.graphics(); g.fillStyle(0x000000, 0.5); g.fillRoundedRect(x - 60, 20, 124, 36, 14); g.fillStyle(0x1c120a, 0.95); g.fillRoundedRect(x - 62, 18, 124, 36, 14); g.lineStyle(2, col, 1); g.strokeRoundedRect(x - 62, 18, 124, 36, 14);
+        glyph(this, x - 42, 36, kind, 22, col);
+        fit(text(this, x + 8, 36, String(v), 18, css, { fontStyle: 'bold' }).setOrigin(0.5), 74);
+      };
+      chip(1130, 'coin', 0xffc84a, '#ffe9a0', shop.coins); chip(1244, 'gem', 0xc080ff, '#e6ccff', shop.gems);
+      const z = this.add.zone(1187, 36, 240, 36).setInteractive({ useHandCursor: true }); z.on('pointerup', () => go('shop', { mode: 'store' }));
+    }
+    fit(text(this, 720, 606, t('menu.vsAi'), 13, '#c8b890').setOrigin(0.5), 380);
 
     fit(text(this, 640, 706, t('menu.hint'), 14, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1), 1000);
     const stale = takeStaleNotice();
@@ -116,7 +130,7 @@ export class MenuScene extends Phaser.Scene {
       const yes = button(this, 600, 640, t('tut.offerYes'), () => { done(); go('tutorial'); }, { w: 190, h: 30, size: 13, depth: 61 });
       const no = button(this, 840, 640, t('tut.offerNo'), () => { done(); g.destroy(); msg.destroy(); yes.destroy(); no.destroy(); }, { w: 190, h: 30, size: 13, depth: 61 });
     }
-    text(this, 20, 706, 'v0.6', 13, '#b8a888').setOrigin(0, 1);
+    text(this, 20, 706, 'v0.7', 13, '#b8a888').setOrigin(0, 1);
     fit(text(this, 1260, 706, t('footer.local'), 13, '#b8a888').setOrigin(1, 1), 330);
     for (const x of [420, 1010]) {
       this.add.image(x, 330, 'torch').setScale(1.4).setDepth(-70);

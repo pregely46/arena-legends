@@ -5,11 +5,13 @@
     {
       "file": "weapons/sword_1handed.gltf",
       "bone": "handslot.r",
-      "tip": true
+      "tip": true,
+      "id": "main"
     },
     {
       "file": "weapons/shield_badge.gltf",
-      "bone": "handslot.l"
+      "bone": "handslot.l",
+      "id": "off"
     }
   ],
   "animFiles": [
@@ -187,5 +189,52 @@
     "pxPerUnit": 100,
     "headY": 1.62,
     "dir": 3
+  },
+  "parts": {
+    "cape": [
+      "Knight_Cape"
+    ]
+  },
+  "layers": {
+    "cape.red": {
+      "slot": "cape",
+      "order": 10,
+      "back": 60,
+      "parts": [
+        "cape"
+      ]
+    },
+    "main.sword": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/sword_1handed.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "main.axe": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/axe_1handed.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "off.badge": {
+      "slot": "off",
+      "order": 32,
+      "attach": {
+        "file": "weapons/shield_badge.gltf",
+        "bone": "handslot.l"
+      }
+    },
+    "off.round": {
+      "slot": "off",
+      "order": 32,
+      "attach": {
+        "file": "weapons/shield_round.gltf",
+        "bone": "handslot.l"
+      }
+    }
   }
 }

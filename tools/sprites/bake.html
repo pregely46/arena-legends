@@ -84,6 +84,30 @@ async function buildCharacter(job) {
   let tipObj = null;
   const bones = {};
   root.traverse(o => { if (o.isBone) { bones[o.name] = o; bones[o.userData.name || o.name] = o; } });
+  // v0.7 · piezas modulares: `parts` {id:[regex de nombre de malla]} separa gorros, capas, carcaj… del cuerpo;
+  // `extra` toma mallas de OTRO personaje (mismo esqueleto) y las ata a los huesos de éste (equipamiento cruzado).
+  const pieces = {};   // id → [objetos]
+  for (const [pid, res] of Object.entries(job.parts || {})) {
+    pieces[pid] = [];
+    root.traverse(o => { if (o.isMesh && res.some(r => new RegExp(r).test(o.name))) pieces[pid].push(o); });
+  }
+  for (const ex of job.extra || []) {
+    const eg = await load(ex.model); const ec = clone(eg.scene);
+    const srcSkin = []; ec.traverse(o => { if (o.isSkinnedMesh) srcSkin.push(o); });
+    pieces[ex.part] = pieces[ex.part] || [];
+    for (const sm of srcSkin) {
+      if (!ex.names.includes(sm.name)) continue;
+      const sk = sm.skeleton;
+      const myBones = sk.bones.map(b => bones[b.name] || bones[b.userData.name]);
+      if (myBones.some(b => !b)) throw new Error('hueso sin equivalente para ' + sm.name);
+      const nm = new THREE.SkinnedMesh(sm.geometry, sm.material.clone());
+      nm.name = sm.name; nm.frustumCulled = false;
+      nm.material.metalness = Math.min(nm.material.metalness ?? 0, 0.15); nm.material.side = THREE.DoubleSide;
+      root.add(nm); nm.bind(new THREE.Skeleton(myBones, sk.boneInverses), sm.bindMatrix);
+      pieces[ex.part].push(nm);
+    }
+  }
+  const attachObjs = {};
   // accesorios en los huesos de las manos
   for (const a of job.attach || []) {
     const gl = await load(a.file);
@@ -94,6 +118,7 @@ async function buildCharacter(job) {
     if (a.pos) obj.position.set(...a.pos);
     if (a.scale) obj.scale.setScalar(a.scale);
     bone.add(obj);
+    if (a.id) { attachObjs[a.id] = obj; pieces[a.id] = []; obj.traverse(m => { if (m.isMesh) pieces[a.id].push(m); }); }
     if (a.tip) {
       // vértice del arma más alejado del agarre = punta de la espada / orbe del bastón (en espacio local del arma)
       let best = -1, bv = new THREE.Vector3(); const v = new THREE.Vector3();
@@ -101,6 +126,36 @@ async function buildCharacter(job) {
       obj.traverse(o => { if (o.isMesh) { const pos = o.geometry.attributes.position; for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrix); const d = v.length(); if (d > best) { best = d; bv.copy(v); } } } });
       tipObj = { obj, local: bv.clone() };
     }
+  }
+  // tinte de variantes (sobre las piezas, después de reunirlas)
+  for (const t of job.tintPieces || []) {
+    const objs = pieces[t.part] || [];
+    for (const o of objs) {
+      const src = o.material.map; const img = src && src.image; if (!img) continue;
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const cx = c.getContext('2d'); cx.drawImage(img, 0, 0); const d = cx.getImageData(0, 0, c.width, c.height);
+      for (let i = 0; i < d.data.length; i += 4) {
+        let [h, s2, l] = rgb2hsl(d.data[i], d.data[i + 1], d.data[i + 2]);
+        const inBand = s2 >= (t.sMin ?? 0) && s2 <= (t.sMax ?? 1) && l >= (t.lMin ?? 0) && l <= (t.lMax ?? 1) && (t.from === undefined || (h >= t.from && h <= t.to));
+        if (!inBand) continue;
+        if (t.setHue !== undefined) h = t.setHue; else h += t.shift || 0;
+        const [r, g, b] = hsl2rgb(h, Math.min(1, t.setSat !== undefined ? t.setSat : s2 * (t.sat ?? 1)), Math.min(1, l * (t.bright ?? 1)));
+        d.data[i] = r; d.data[i + 1] = g; d.data[i + 2] = b;
+      }
+      cx.putImageData(d, 0, 0);
+      const tex = new THREE.CanvasTexture(c); tex.flipY = src.flipY; tex.colorSpace = src.colorSpace; tex.channel = src.channel; tex.wrapS = src.wrapS; tex.wrapT = src.wrapT;
+      const m = o.material.clone(); m.map = tex; m.needsUpdate = true; o.material = m;
+    }
+  }
+  // modos: 'body' = sólo el cuerpo (piezas y armas ocultas); 'layer' = sólo `show`, con el cuerpo como oclusor de profundidad
+  const pieceSet = new Set(Object.values(pieces).flat());
+  const mode = job.mode || 'full';
+  if (mode !== 'full') {
+    const show = new Set(job.show || []);
+    for (const [pid, objs] of Object.entries(pieces)) for (const o of objs) o.visible = mode === 'layer' && show.has(pid);
+    for (const [aid, o] of Object.entries(attachObjs)) o.visible = mode === 'layer' && show.has(aid);
+    const attSet = new Set(); for (const o of Object.values(attachObjs)) o.traverse(m => { if (m.isMesh) attSet.add(m); });
+    if (mode === 'layer') root.traverse(o => { if (o.isMesh && !pieceSet.has(o) && !attSet.has(o)) { o.material = o.material.clone(); o.material.colorWrite = false; o.renderOrder = -1; } });
   }
   // animaciones externas (mismos nombres de huesos)
   const clips = {};
@@ -125,6 +180,7 @@ window.bakeInit = async (cfg) => { setup(cfg); return true; };
 
 window.bakeLoad = async (job) => {
   const ch = await buildCharacter(job);
+  if (R.ch) R.scene.remove(R.ch.root);
   R.ch = ch; R.scene.add(ch.root);
   R.mixer = new THREE.AnimationMixer(ch.root);
   return Object.keys(ch.clips);

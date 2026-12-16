@@ -5,11 +5,13 @@
     {
       "file": "weapons/staff.gltf",
       "bone": "handslot.r",
-      "tip": true
+      "tip": true,
+      "id": "main"
     },
     {
       "file": "weapons/spellbook_closed.gltf",
-      "bone": "handslot.l"
+      "bone": "handslot.l",
+      "id": "off"
     }
   ],
   "animFiles": [
@@ -183,5 +185,52 @@
     "pxPerUnit": 100,
     "headY": 1.6,
     "dir": 3
+  },
+  "parts": {
+    "cape": [
+      "Mage_Cape"
+    ]
+  },
+  "layers": {
+    "cape.violet": {
+      "slot": "cape",
+      "order": 10,
+      "back": 60,
+      "parts": [
+        "cape"
+      ]
+    },
+    "main.staff": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/staff.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "main.wand": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/wand.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "off.book": {
+      "slot": "off",
+      "order": 32,
+      "attach": {
+        "file": "weapons/spellbook_closed.gltf",
+        "bone": "handslot.l"
+      }
+    },
+    "off.book_open": {
+      "slot": "off",
+      "order": 32,
+      "attach": {
+        "file": "weapons/spellbook_open.gltf",
+        "bone": "handslot.l"
+      }
+    }
   }
 }

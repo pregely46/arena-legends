@@ -92,14 +92,15 @@ export function scrollArea(scene: Phaser.Scene, x: number, y: number, w: number,
   let total = h, off = 0, drag = false, sy = 0, so = 0, moved = 0;
   const clamp = (v: number): number => Math.min(0, Math.max(Math.min(0, h - total), v));
   const apply = (): void => { content.y = y + off; };
-  const zone = scene.add.zone(x + w / 2, y + h / 2, w, h).setInteractive();
-  const wheel = (_p: unknown, _o: unknown, _dx: number, dy: number): void => { off = clamp(off - dy * 0.6); apply(); };
+  // el arrastre se escucha a nivel de escena (no con una zona encima): así también se desplaza al empezar sobre un botón o tarjeta
+  const inside = (p: Phaser.Input.Pointer): boolean => p.worldX >= x && p.worldX <= x + w && p.worldY >= y && p.worldY <= y + h;
+  const wheel = (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number): void => { if (!inside(p)) return; off = clamp(off - dy * 0.6); apply(); };
   scene.input.on('wheel', wheel);
-  zone.on('pointerdown', (p: Phaser.Input.Pointer) => { drag = true; sy = p.y; so = off; moved = 0; });
+  const down = (p: Phaser.Input.Pointer): void => { if (!inside(p)) return; drag = true; sy = p.y; so = off; moved = 0; };
   const move = (p: Phaser.Input.Pointer): void => { if (!drag) return; moved = Math.max(moved, Math.abs(p.y - sy)); off = clamp(so + (p.y - sy)); apply(); };
   const up = (): void => { drag = false; };
-  scene.input.on('pointermove', move); scene.input.on('pointerup', up); scene.input.on('pointerupoutside', up);
-  const destroy = (): void => { scene.input.off('wheel', wheel); scene.input.off('pointermove', move); scene.input.off('pointerup', up); scene.input.off('pointerupoutside', up); zone.destroy(); content.destroy(); mg.destroy(); };
+  scene.input.on('pointerdown', down); scene.input.on('pointermove', move); scene.input.on('pointerup', up); scene.input.on('pointerupoutside', up);
+  const destroy = (): void => { scene.input.off('wheel', wheel); scene.input.off('pointerdown', down); scene.input.off('pointermove', move); scene.input.off('pointerup', up); scene.input.off('pointerupoutside', up); content.destroy(); mg.destroy(); };
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, destroy);
   void moved;
   return { content, setHeight: (th: number): void => { total = th; off = clamp(off); apply(); }, scrollBy: (dy: number): void => { off = clamp(off - dy); apply(); }, reset: (): void => { off = 0; apply(); }, destroy };

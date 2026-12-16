@@ -23,8 +23,11 @@ Desde v0.4 **sí se usan recursos de terceros**: los modelos 3D y animaciones de
 3. Recorte, reducción a 3/4 y empaquetado en atlas WebP. No se editaron texturas ni geometría.
 Detalle y comandos: `docs/SPRITE_PIPELINE.md`.
 
+## v0.7 — Apariencias, armas y equipamiento de la tienda
+Todo el arte nuevo (capas de capa, carcaj, hacha, espada de dos manos, varita, ballesta, escudo redondo, libro abierto, etc., y la capa del Caballero montada en el Bárbaro) **deriva de los mismos modelos KayKit (CC0)** ya registrados arriba, renderizados por este proyecto con `tools/sprites/bake_char.py` (`assets/sprites/<clase>/layers/*`). Las variantes de color son recoloreos aplicados al dibujar (no hay arte nuevo). **No se incorporó ningún recurso de juegos comerciales, de pago ni de licencia dudosa;** no se descargó ni compró nada. Los avatares, marcos, anillos y efectos de celebración nuevos se dibujan por código (propios). Auditoría: `docs/AUDITORIA_KAYKIT_V07.md`.
+
 ## Recursos distribuidos dentro del HTML
-Atlas WebP de los seis luchadores, sus manifiestos y los bustos de retrato, más (v0.5.2) 67 efectos WAV y 2 pistas MP3 (todo en base64; el HTML pesa ≈25,4 MB). Avisos de Phaser/eventemitter3 y el aviso de KayKit van al inicio del HTML y en `THIRD_PARTY_LICENSES.txt` (lo genera `scripts/build.cjs`).
+Atlas WebP de los seis luchadores (cuerpo + capas de apariencias/armas/equipamiento desde v0.7), sus manifiestos y los bustos de retrato, más (v0.5.2) 67 efectos WAV y 2 pistas MP3 (todo en base64; el HTML pesa ≈33 MB desde v0.7: ver `docs/V06_VS_V07.md`). Avisos de Phaser/eventemitter3 y el aviso de KayKit van al inicio del HTML y en `THIRD_PARTY_LICENSES.txt` (lo genera `scripts/build.cjs`).
 
 ## Audio de terceros (v0.5.2)
 | Recurso | Autor / procedencia | Licencia | Dónde está | Uso |

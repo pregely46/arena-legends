@@ -5,7 +5,7 @@ import { FightData } from './fight';
 import { Nav, btnRow } from '../nav';
 import { CLASS_COL, button, fit, menuBackdrop, panel, text, title } from '../ui';
 import { applyViewport } from '../layout';
-import { profile, progress, settings } from '../settings';
+import { profile, progress } from '../settings';
 import { Report } from '../../meta/progress';
 import { MatchSummary } from '../../meta/types';
 import { RANKS, rankInfo, recommendedDiff } from '../../meta/ranks';
@@ -16,6 +16,10 @@ import { achName, challengeText, cosName, fmtDuration } from '../../i18n/meta';
 import { CHALLENGE_BY_ID } from '../../meta/challenges';
 import { bar, glyph, rankBadge } from '../widgets';
 import { levelInfo } from '../../meta/xp';
+import { celebrate, CelebStyle } from '../celebrate';
+import { lookPortraitKey } from '../lookArt';
+import type { MatchGain } from '../settings';
+import { itemName } from '../../i18n/shop';
 
 export interface ResultData { data: FightData; winner: number; reason: string; time: number; hp: [number, number]; stats: [Stats, Stats]; report: Report | null; summary: MatchSummary | null }
 
@@ -49,15 +53,10 @@ export class ResultsScene extends Phaser.Scene {
     menuBackdrop(this, 0.74);
     const win = d.winner === 0, draw = d.winner === -1, rep = d.report, ab = d.reason === 'abandon';
     const head = ab ? t('res.abandon') : draw ? t('res.draw') : win ? t('res.victory') : t('res.defeat');
-    // efecto de victoria equipado (cosmético, sin efecto en el juego): chispas que suben desde el banner; se omite con «efectos reducidos»
-    if (win && !ab && !settings.reduceEffects) {
+    // efecto de victoria equipado (cosmético, sin efecto en el juego); se omite con «efectos reducidos»
+    if (win && !ab) {
       const art = COS_BY_ID[progress.equipped.fx]?.art ?? {};
-      const cols = [art.c1 ?? 0xffe08a, art.c2 ?? art.c1 ?? 0xffe08a];
-      const n = settings.quality === 'low' ? 14 : 30;
-      for (let i = 0; i < n; i++) {
-        const sp = this.add.image(640 + (Math.random() - 0.5) * 760, 112 + Math.random() * 30, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(cols[i % 2]).setScale(0.12 + Math.random() * 0.16).setAlpha(0).setDepth(-10);
-        this.tweens.add({ targets: sp, y: sp.y + 90 + Math.random() * 150, x: sp.x + (Math.random() - 0.5) * 120, alpha: { from: 0.9, to: 0 }, delay: Math.random() * 900, duration: 1400 + Math.random() * 900, ease: 'Quad.easeOut', onStart: () => sp.setAlpha(0.9), onComplete: () => sp.destroy() });
-      }
+      celebrate(this, art.style as CelebStyle | undefined, art.c1 ?? 0xffe08a, art.c2 ?? art.c1 ?? 0xffe08a, { x: 140, y: 112, w: 1000, h: 520 });
     }
     // banner de resultado: franja con el color del resultado y los retratos de ambos luchadores (el ganador, resaltado)
     const tone = draw ? 0x8aa0b8 : win ? 0xd9b45a : 0xc0392b;
@@ -70,7 +69,8 @@ export class ResultsScene extends Phaser.Scene {
         const gl = this.add.image(px, 78, 'glow').setBlendMode(Phaser.BlendModes.ADD).setScale(1.7).setAlpha(0.55).setTint(CLASS_COL[cls].main);
         this.tweens.add({ targets: gl, alpha: { from: 0.25, to: 0.6 }, duration: 900, yoyo: true, repeat: -1 });
       }
-      const pi = this.add.image(px, 78, `port_${cls}`).setScale(isWinner ? 0.95 : 0.78);
+      const lk = d.data.looks?.[px < 640 ? 0 : 1], lkey = lk ? lookPortraitKey(lk) : '';
+      const pi = this.add.image(px, 78, lkey && this.textures.exists(lkey) ? lkey : `port_${cls}`).setScale(isWinner ? 0.95 : 0.78);
       if (!isWinner && !draw) pi.setTint(0x777777);
       if (isWinner) this.tweens.add({ targets: pi, scale: { from: 0.7, to: 0.95 }, duration: 420, ease: 'Back.easeOut' });
     });
@@ -116,6 +116,7 @@ export class ResultsScene extends Phaser.Scene {
     if (rep) this.pointsBlock(d, rep);
     else text(this, 960, 360, t('res.dup'), 15, '#c8b890').setOrigin(0.5);
     if (rep && !rep.duplicate) this.rewardsBlock(rep);
+    if (rep && !rep.duplicate) this.shopBlock((rep as Report & { shop?: MatchGain }).shop);
 
     // ---- botones
     const next = (key: string, data?: object): void => { this.scene.start(key, data); };
@@ -219,6 +220,18 @@ export class ResultsScene extends Phaser.Scene {
     g.add([bg, tx, sub]);
     this.tweens.add({ targets: g, alpha: 1, duration: 260, hold: 1700, yoyo: true, onComplete: () => g.destroy() });
     this.skipFns.push(() => g.destroy());
+  }
+
+  /** Monedas y gemas ganadas con la partida y objetos de recompensa nuevos. */
+  private shopBlock(g: MatchGain | undefined): void {
+    if (!g || (g.coins <= 0 && g.gems <= 0 && !g.items.length)) return;
+    const parts: string[] = [];
+    if (g.coins > 0) parts.push('● ' + t('res.coins', { n: g.coins }));
+    if (g.gems > 0) parts.push('◆ ' + t('res.gems', { n: g.gems }));
+    const tx = fit(text(this, 960, 586, parts.join('     '), 16, '#ffe9a0', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5), 520).setAlpha(0);
+    this.tweens.add({ targets: tx, alpha: 1, duration: 400, delay: 900, onStart: () => { if (!this.skipped) audio.play('unlock'); } });
+    this.skipFns.push(() => { this.tweens.killTweensOf(tx); tx.setAlpha(1); });
+    if (g.items.length) fit(text(this, 960, 554, t('res.newItem', { name: g.items.map(itemName).join(', ') }), 12, '#9ad0ff', { fontStyle: 'bold' }).setOrigin(0.5), 480);
   }
 
   /** Desafíos completados, logros y cosméticos obtenidos: avisos sobrios dentro de la pantalla de resultados (nunca durante el combate). */
