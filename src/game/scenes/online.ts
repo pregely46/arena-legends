@@ -71,6 +71,7 @@ export class OnlineScene extends Phaser.Scene {
   private qStart = 0;
   private note!: Phaser.GameObjects.Text;
   private lastErr = 0;
+  private capRanked!: Phaser.GameObjects.Text; private capAcc!: Phaser.GameObjects.Text;
   constructor() { super('online'); }
 
   init(d?: { code?: string; resume?: boolean }): void { (this as { resuming?: boolean }).resuming = !!d?.resume; this.pad = []; this.qui = []; this.btns = {}; this.code = ''; this.launching = false; this.cancelBtn = null; this.retryBtn = null; (this as { inviteCode?: string }).inviteCode = d?.code; }
@@ -87,19 +88,19 @@ export class OnlineScene extends Phaser.Scene {
     text(this, 640, 188, t('online.yourFighter'), 14, '#d9b45a', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
     this.repaint = classChips(this, 640, 232, () => this.cls, id => { this.cls = id; settings.playerClass = id; saveSettings(); this.repaint?.(); });
     const mk = (id: string, y: number, label: string, fn: () => void, primary = false): void => { this.btns[id] = button(this, 560, y, label, fn, { w: 330, h: 54, size: 22, primary }); };
-    mk('create', 312, t('online.create'), () => this.doCreate(), true);
-    mk('join', 376, t('online.join'), () => this.openPad());
-    mk('casual', 440, t('online.casual'), () => this.doQueue());
-    mk('ranked', 504, t('online.ranked'), () => this.say(t('online.rankedNA')));
+    mk('create', 296, t('online.create'), () => this.doCreate(), true);
+    mk('join', 354, t('online.join'), () => this.openPad());
+    mk('casual', 412, t('online.casual'), () => this.doQueue('casual'));
+    mk('ranked', 470, t('online.ranked'), () => this.doRanked());
+    mk('account', 528, t('online.accountBtn'), () => this.scene.start('account'));
     const cap = (y: number, key: UiKey, col = '#a89878'): Phaser.GameObjects.Text => fit(text(this, 740, y, t(key), 13, col, { stroke: '#000', strokeThickness: 2 }).setOrigin(0, 0.5), 250);
-    cap(312, 'online.cap.create'); cap(376, 'online.cap.join'); cap(440, 'online.cap.casual'); cap(504, 'online.cap.ranked', '#c89a6a');
-    this.btns.ranked.setAlpha(0.55);
-    this.note = fit(text(this, 640, 560, '', 14, '#ffd27a', { stroke: '#000', strokeThickness: 3, align: 'center' }).setOrigin(0.5), 740);
+    cap(296, 'online.cap.create'); cap(354, 'online.cap.join'); cap(412, 'online.cap.casual'); this.capRanked = cap(470, 'online.cap.ranked', '#c89a6a'); this.capAcc = cap(528, 'online.cap.account');
+    this.note = fit(text(this, 640, 580, '', 14, '#ffd27a', { stroke: '#000', strokeThickness: 3, align: 'center' }).setOrigin(0.5), 740);
     const back = button(this, 640, 626, t('online.offline'), () => this.scene.start('menu'), { w: 330, h: 44, size: 18 });
     this.btns.back = back;
     this.cancelBtn = button(this, 1000, 110, t('online.cancel'), () => { online.cancel(); }, { w: 170, h: 38, size: 15 }).setVisible(false);
     this.retryBtn = button(this, 1000, 110, t('online.retry'), () => this.connect(), { w: 170, h: 38, size: 15 }).setVisible(false);
-    new Nav(this, [this.btns.create, this.btns.join, this.btns.casual, this.btns.ranked, back].map(btnRow), { start: 0 });
+    new Nav(this, [this.btns.create, this.btns.join, this.btns.casual, this.btns.ranked, this.btns.account, back].map(btnRow), { start: 0 });
     onKeys(this, e => this.onKey(e));
     this.offSub = online.subscribe(() => this.refresh());
     this.offStart = online.onStart(s => this.startFight(s));
@@ -139,6 +140,13 @@ export class OnlineScene extends Phaser.Scene {
     this.cancelBtn?.setVisible(L === 'waking' || L === 'connecting');
     this.retryBtn?.setVisible(L === 'unreachable');
     for (const k of ['create', 'join', 'casual']) this.btns[k]?.setAlpha(open ? 1 : 0.45);
+    // clasificatoria: sólo está activa con cuenta iniciada y servidor con base de datos; si no, se dice por qué (nunca se muestra activa sin estarlo)
+    const rk = online.rankedAvailable;
+    this.btns.ranked?.setAlpha(rk ? 1 : 0.55);
+    this.capRanked?.setText(rk ? t('online.cap.rankedOn') : online.accountsConfigured ? t('online.cap.rankedLogin') : t('online.cap.ranked'));
+    this.btns.account?.setVisible(online.accountsConfigured); this.capAcc?.setVisible(online.accountsConfigured);
+    if (online.accountsConfigured) this.btns.account?.setLabel(online.isAccount && online.me ? `${t('online.accountBtn')}: ${online.me.name}` : t('online.accountBtn'));
+    if (online.invite && open && !this.code) { const iv = online.invite; online.invite = null; this.code = iv.code; this.say(t('acc.invited', { n: iv.from, c: iv.code })); this.openPad(); }
     // errores del servidor traducidos
     const e = online.lastError;
     if (e && e.at > this.lastErr) { this.lastErr = e.at; this.say(t(errKey(e.code))); }
@@ -150,7 +158,14 @@ export class OnlineScene extends Phaser.Scene {
 
   private guard(): boolean { if (online.link !== 'open') { this.say(t('online.notReady')); return false; } return true; }
   private doCreate(): void { if (this.guard()) online.createRoom(this.cls, settings.arena as ArenaId); }
-  private doQueue(): void { if (this.guard()) { this.qStart = Date.now(); online.joinQueue(this.cls); } }
+  private doQueue(mode: 'casual' | 'ranked'): void { if (this.guard()) { this.qStart = Date.now(); online.joinQueue(this.cls, mode); } }
+  private doRanked(): void {
+    if (!online.accountsConfigured) { this.say(t('online.rankedNA')); return; }
+    if (!online.signedIn) { this.say(t('online.rankedLoginMsg')); this.scene.start('account'); return; }
+    if (!this.guard()) return;
+    if (!online.rankedAvailable) { this.say(t('online.rankedNA')); return; }
+    this.doQueue('ranked');
+  }
 
   // ---- cola casual
   private qText!: Phaser.GameObjects.Text; private qSub!: Phaser.GameObjects.Text; private qTimer?: Phaser.Time.TimerEvent;

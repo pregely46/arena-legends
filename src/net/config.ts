@@ -9,6 +9,8 @@ export function onlineConfig(): OnlineConfig {
     const l = location, q = new URLSearchParams(l.search).get('server');
     const local = l.protocol === 'file:' || l.hostname === 'localhost' || l.hostname === '127.0.0.1';
     if (q && local && /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)) base.serverUrl = q;
+    const sb = new URLSearchParams(l.search).get('supabase'), pk = new URLSearchParams(l.search).get('pubkey');
+    if (local && sb && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(sb)) { base.supabaseUrl = sb; if (pk && /^[A-Za-z0-9_.-]{8,200}$/.test(pk)) base.supabasePublishableKey = pk; }   // simulador local de pruebas
   } catch { /* sin DOM */ }
   return base;
 }
