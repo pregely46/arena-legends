@@ -66,6 +66,7 @@ export class OnlineScene extends Phaser.Scene {
   private pad: Phaser.GameObjects.GameObject[] = [];
   private qui: Phaser.GameObjects.GameObject[] = [];
   private code = '';
+  private nav: Nav | null = null;   // se bloquea mientras el teclado de código captura las teclas (ENTER no debe activar el botón enfocado)
   private offSub: (() => void) | null = null; private offStart: (() => void) | null = null;
   private launching = false;
   private qStart = 0;
@@ -74,7 +75,7 @@ export class OnlineScene extends Phaser.Scene {
   private capRanked!: Phaser.GameObjects.Text; private capAcc!: Phaser.GameObjects.Text;
   constructor() { super('online'); }
 
-  init(d?: { code?: string; resume?: boolean }): void { (this as { resuming?: boolean }).resuming = !!d?.resume; this.pad = []; this.qui = []; this.btns = {}; this.code = ''; this.launching = false; this.cancelBtn = null; this.retryBtn = null; (this as { inviteCode?: string }).inviteCode = d?.code; }
+  init(d?: { code?: string; resume?: boolean }): void { (this as { resuming?: boolean }).resuming = !!d?.resume; this.pad = []; this.qui = []; this.btns = {}; this.code = ''; this.launching = false; this.cancelBtn = null; this.retryBtn = null; this.nav = null; (this as { inviteCode?: string }).inviteCode = d?.code; }
 
   create(): void {
     applyViewport(this); audio.music('menu'); this.input.setDefaultCursor('default');
@@ -100,17 +101,19 @@ export class OnlineScene extends Phaser.Scene {
     this.btns.back = back;
     this.cancelBtn = button(this, 1000, 110, t('online.cancel'), () => { online.cancel(); }, { w: 170, h: 38, size: 15 }).setVisible(false);
     this.retryBtn = button(this, 1000, 110, t('online.retry'), () => this.connect(), { w: 170, h: 38, size: 15 }).setVisible(false);
-    new Nav(this, [this.btns.create, this.btns.join, this.btns.casual, this.btns.ranked, this.btns.account, back].map(btnRow), { start: 0 });
+    this.nav = new Nav(this, [this.btns.create, this.btns.join, this.btns.casual, this.btns.ranked, this.btns.account, back].map(btnRow), { start: 0 });
     onKeys(this, e => this.onKey(e));
     this.offSub = online.subscribe(() => this.refresh());
     this.offStart = online.onStart(s => this.startFight(s));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.offSub?.(); this.offStart?.(); });
     this.refresh();
     this.connect();
+    // durante create() la escena aún no figura como activa y refresh() sale antes de pintar: se repite al primer cuadro
+    this.time.delayedCall(0, () => this.refresh());
   }
 
   private connect(): void {
-    if (!online.configured) { this.refresh(); return; }
+    if (!online.configured) { void online.connect(); this.refresh(); return; }
     void online.connect().then(ok => {
       if (!this.sys.isActive()) return;
       const inv = (this as { inviteCode?: string }).inviteCode;
@@ -124,7 +127,7 @@ export class OnlineScene extends Phaser.Scene {
 
   private refresh(): void {
     if (!this.sys.isActive()) return;
-    const L = online.link, open = L === 'open';
+    const L = online.configured ? online.link : 'unconfigured', open = L === 'open';
     this.dot.setFillStyle(Phaser.Display.Color.HexStringToColor(LINK_COL[L] ?? '#c8b890').color);
     let st = '', sub = '';
     switch (L) {
@@ -216,9 +219,10 @@ export class OnlineScene extends Phaser.Scene {
     const cancel = button(this, 640 + 220, 520, t('online.cancel'), () => this.closePad(), { w: 150, h: 44, size: 16, depth: D + 2 });
     objs.push(del, paste, go, cancel);
     this.pad = objs; paint();
+    if (this.nav) this.nav.locked = true;
     (this as { padPaint?: () => void }).padPaint = paint;
   }
-  private closePad(): void { for (const o of this.pad) o.destroy(); this.pad = []; }
+  private closePad(): void { for (const o of this.pad) o.destroy(); this.pad = []; if (this.nav) this.nav.locked = false; }
   private submit(): void {
     if (this.code.length !== CODE_LEN) { this.say(t('err.bad_code')); return; }
     online.joinRoom(this.code, this.cls);

@@ -7,6 +7,12 @@ from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 res = []
+SHOTS = os.environ.get('SHOTS')
+def shot(pg, name):
+    # capturas reales opcionales: SHOTS=carpeta python3 -I tests/browser/accounts.py
+    if SHOTS:
+        os.makedirs(SHOTS, exist_ok=True); pg.screenshot(path=os.path.join(SHOTS, name))
+
 def check(name, ok, info=''):
     res.append((name, bool(ok), info)); print(('OK   ' if ok else 'FALLA'), name, info)
 def until(pg, js, timeout=30000, step=100):
@@ -64,6 +70,7 @@ try:
         until(A, ON + ".link==='open'", 30000)
         A.mouse.click(560, 470)
         check("pulsar clasificatoria sin cuenta lleva a la pantalla de cuenta", until(A, SC + "==='account'"))
+        A.wait_for_timeout(600); shot(A, 'v08_00_iniciar_sesion.png')
         check("se ofrece iniciar sesión o crear cuenta (invitado sigue pudiendo jugar privadas/casuales)", A.evaluate("document.querySelector('.al-dlg')") is None)
 
         # ---------- registro real por la interfaz
@@ -81,6 +88,7 @@ try:
         check("perfil: nombre y país guardados", until(A, ON + ".account && " + ON + ".account.profile.display_name==='Ana Test' && " + ON + ".account.profile.country==='AR'", 15000))
         A.mouse.click(960, 280)
         check("regalo de bienvenida: +300 monedas una sola vez", until(A, ON + ".account.wallet.coins===300 && " + ON + ".account.wallet.welcome_claimed", 15000))
+        shot(A, 'v08_05_cuenta_perfil.png')
         check("regalo ya reclamado: el botón desaparece", A.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Container' && o.label && /REGALO/.test(o.label.text)).length") == 0)
 
         # ---------- tienda online: compra desde la interfaz
@@ -88,8 +96,9 @@ try:
         rows = A.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Text' && /^🪙 \\d+$/.test(o.text)).map(o=>[o.text,o.y])")
         cheap = [r for r in rows if int(r[0].split(' ')[1]) <= 300]
         check("tienda online: se listan objetos a la venta con precio del catálogo", len(rows) > 0, str(rows[:4]))
+        shot(A, 'v08_06_tienda_online.png')
         if not cheap:
-            A.mouse.click(300 + 3 * 215, 170); A.wait_for_timeout(600)       # categoría Perfil (avatares, marcos, títulos: más baratos)
+            A.mouse.click(270 + 3 * 190, 170); A.wait_for_timeout(600)       # categoría Perfil (avatares, marcos, títulos: más baratos)
             rows = A.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Text' && /^🪙 \\d+$/.test(o.text)).map(o=>[o.text,o.y])")
             cheap = [r for r in rows if int(r[0].split(' ')[1]) <= 300]
         if cheap:
@@ -132,9 +141,11 @@ try:
         A.mouse.click(640 - 200, 124); A.wait_for_timeout(1200)
         rk = A.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Text').map(o=>o.text).join(' | ')")
         check("ranking mundial: aparecen los dos jugadores reales, Ana primera con 1020", 'Ana Test' in rk and 'Beto Sombra' in rk and '1020' in rk and rk.index('Ana Test') < rk.index('Beto Sombra'), rk[:200])
+        shot(A, 'v08_07_ranking.png')
         A.mouse.click(640 + 200, 124); A.wait_for_timeout(1000)
         hs = A.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Text').map(o=>o.text).join(' | ')")
         check("historial: la victoria clasificatoria contra Beto Sombra", 'Beto Sombra' in hs and 'VICTORIA' in hs, hs[:200])
+        shot(A, 'v08_08_historial.png')
         A.mouse.click(640, 124); A.wait_for_timeout(500)                    # AMIGOS
         A.mouse.click(900, 170); A.wait_for_selector('.al-dlg input#al-q', timeout=5000)
         A.fill('#al-q', 'Beto'); A.click('.al-dlg button.ok'); A.wait_for_selector('.al-dlg .box button:has-text("Beto Sombra")', timeout=8000)
@@ -149,6 +160,7 @@ try:
         B.mouse.click(840, 216); B.wait_for_timeout(1200)
         fr = B.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Text').map(o=>o.text).join(' | ')")
         check("amistad aceptada: aparece con su estado de presencia real", 'Ana Test' in fr and ('en línea' in fr or 'en una sala' in fr), fr[:200])
+        shot(B, 'v08_09_amigos.png')
 
         # ---------- sesión: cerrar y volver a entrar; base caída
         A.mouse.click(640 - 400, 124); A.wait_for_timeout(500)              # PERFIL

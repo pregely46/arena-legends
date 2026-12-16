@@ -273,7 +273,7 @@ export class AccountScene extends Phaser.Scene {
   private vShop(): void {
     const a = online.account; if (!a) return;
     const cats: ('appearance' | 'weapon' | 'equipment' | 'profile')[] = ['appearance', 'weapon', 'equipment', 'profile'];
-    cats.forEach((c, i) => { const b = this.btn(300 + i * 215, 170, t(`acc.shopcat.${c}` as UiKey), () => { this.shopCat = c; this.shopPage = 0; this.go('shop'); }, 205, 34, 14); b.setSelected(this.shopCat === c); });
+    cats.forEach((c, i) => { const b = this.btn(270 + i * 190, 170, t(`acc.shopcat.${c}` as UiKey), () => { this.shopCat = c; this.shopPage = 0; this.go('shop'); }, 180, 34, 14); b.setSelected(this.shopCat === c); });
     // la clase para la que se compra/equipa
     this.btn(1040, 170, className(this.cls), () => { this.cls = FIGHTER_IDS[(FIGHTER_IDS.indexOf(this.cls) + 1) % FIGHTER_IDS.length] as Playable; settings.playerClass = this.cls; this.go('shop'); }, 130, 34, 14);
     const own = new Set(a.inventory);

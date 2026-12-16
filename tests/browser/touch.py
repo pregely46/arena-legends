@@ -120,7 +120,7 @@ with sync_playwright() as p:
     ctx, pg = newpage(844, 390); t = Touch(pg, ctx)
     pg.goto(URL + "?profile=t"); until(pg, SC + "==='menu'"); pg.wait_for_timeout(500)
     def tapbtn(scene, find):
-        pos = pg.evaluate(f"(()=>{{const s=window.__game.scene.getScene('{scene}');const o=s.children.list.find(o=>o.label&&o.label.text&&o.label.text.includes('{find}'));if(!o)return null;const m=s.cameras.main;return [o.x-m.scrollX,o.y-m.scrollY]}})()")
+        pos = pg.evaluate(f"(()=>{{const s=window.__game.scene.getScene('{scene}');const L=s.children.list.filter(o=>o.label&&o.label.text);const o=L.find(o=>o.label.text.trim()==='{find}')||L.find(o=>o.label.text.includes('{find}'));if(!o)return null;const m=s.cameras.main;return [o.x-m.scrollX,o.y-m.scrollY]}})()")
         if pos: t.tap(pos[0], pos[1])
         return bool(pos)
     check("menú: tocar JUGAR abre la selección", tapbtn('menu', 'JUGAR') and until(pg, SC + "==='select'"))

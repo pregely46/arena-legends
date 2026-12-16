@@ -106,7 +106,7 @@ export class MenuScene extends Phaser.Scene {
     if (open > 0) { this.add.circle(710, sy[1] - 18, 11, 0xc08a1c).setStrokeStyle(2, 0xffffff); text(this, 710, sy[1] - 18, String(open), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); }
     const shopB = small(t('menu.shop'), () => go('shop', { mode: 'store' }), 624, sy[3]);
     const wardB = small(t('menu.wardrobe'), () => go('shop', { mode: 'inventory' }), 816, sy[3]);
-    new GridNav(this, [[btnRow(onl)], [btnRow(play)], [btnRow(ranked)], [btnRow(train)], [btnRow(chars), btnRow(prof)], [btnRow(chal), btnRow(ach)], [btnRow(rank), btnRow(set)], [btnRow(shopB), btnRow(wardB)]], { start: [0, 0] });
+    new GridNav(this, [[btnRow(onl)], [btnRow(play)], [btnRow(ranked)], [btnRow(train)], [btnRow(chars), btnRow(prof)], [btnRow(chal), btnRow(ach)], [btnRow(rank), btnRow(set)], [btnRow(shopB), btnRow(wardB)]], { start: [1, 0] }); // foco inicial en JUGAR (offline, como en v0.7); ↑ llega a JUGAR ONLINE
     // partida online en curso (la pestaña se recargó o Safari la suspendió): volver a ella
     if (online.resumable && !resumeTried) { resumeTried = true; this.scene.start('online', { resume: true }); return; }
     // enlace de invitación (?room=CÓDIGO): abre directamente «Unirse a una sala» una sola vez

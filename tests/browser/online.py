@@ -10,6 +10,12 @@ PATH = os.path.join(ROOT, 'dist', 'index.html')
 PORT = 8792
 SERVER = f"ws://127.0.0.1:{PORT}"
 res = []
+SHOTS = os.environ.get('SHOTS')
+def shot(pg, name):
+    # capturas reales opcionales: SHOTS=carpeta python3 -I tests/browser/online.py
+    if SHOTS:
+        os.makedirs(SHOTS, exist_ok=True); pg.screenshot(path=os.path.join(SHOTS, name))
+
 def check(name, ok, info=''):
     res.append((name, bool(ok), info)); print(('OK   ' if ok else 'FALLA'), name, info)
 def until(pg, js, timeout=30000, step=100):
@@ -50,9 +56,20 @@ try:
         # equipar algo cosmético en A (sólo visual) para comprobar que el rival lo ve
         A.evaluate("(()=>{const s=window.__META.shop;s.owned.push('look_mage_stormcaller','wp_mage_gold');s.equip.mage={look:'look_mage_stormcaller'};})()") if False else None
 
+        # ---------- build sin servidor configurado (como el de GitHub Pages hoy): se dice con claridad y nada figura activo
+        N = br.new_context(viewport={"width": 1280, "height": 720}, locale="es-AR").new_page()
+        N.goto(f"file://{os.path.abspath(PATH)}?profile=onN&debug=1"); until(N, SC + "==='menu'", 40000)
+        N.mouse.click(720, 178)
+        check("sin servidor configurado: la pantalla online lo dice y no ofrece nada como activo",
+              until(N, "window.__game.scene.getScene('online').status.text.length>0", 8000)
+              and 'no configurado' in N.evaluate("window.__game.scene.getScene('online').status.text").lower()
+              and N.evaluate("window.__game.scene.getScene('online').btns.create.alpha<1 && window.__game.scene.getScene('online').btns.casual.alpha<1"))
+        shot(N, 'v08_online_sin_servidor.png'); N.context.close()
+
         # ---------- menú online y conexión real
         A.mouse.click(720, 178); B.mouse.click(720, 178)
         check("«Jugar online» abre la pantalla online en ambos", until(A, SC + "==='online'") and until(B, SC + "==='online'"))
+        A.wait_for_timeout(700); shot(A, 'v08_01_online.png')
         check("ambos se conectan al servidor real (estado 'open', sesión de invitado)", until(A, ON + ".link==='open'", 30000) and until(B, ON + ".link==='open'", 30000) and A.evaluate(ON + ".me.guest") is True)
         check("el modo clasificatoria se muestra como NO disponible (atenuado) mientras no exista", A.evaluate("window.__game.scene.getScene('online').btns.ranked.alpha<1"))
 
@@ -67,6 +84,7 @@ try:
               until(B, SC + "==='room'") and until(A, ON + ".room && " + ON + ".room.players.length===2") and until(B, ON + ".room.players.length===2"))
         names = A.evaluate(ON + ".room.players.map(p=>p.name)")
         check("la sala muestra ambos nombres reales y conexión", len(set(names)) == 2 and A.evaluate(ON + ".room.players.every(p=>p.connected)"), str(names))
+        A.wait_for_timeout(500); shot(A, 'v08_02_sala_A.png'); shot(B, 'v08_02_sala_B.png')
 
         # ---------- elegir clases (espejo de Mago) y estar listos
         A.mouse.click(165 + 66, 580); B.mouse.click(165 + 66, 580)   # chip 2 = Mago
@@ -86,6 +104,7 @@ try:
         ax1 = A.evaluate(FIGHT + ".orun.pred.core.fighters[0].x"); bx1 = B.evaluate(FIGHT + ".orun.pred.core.fighters[1].x")
         check("A mueve a SU luchador (lado 0) hacia la derecha", ax1 > ax0 + 100, f"{ax0:.0f}->{ax1:.0f}")
         check("B mueve a SU luchador (lado 1) hacia la izquierda", bx1 < bx0 - 100, f"{bx0:.0f}->{bx1:.0f}")
+        shot(A, 'v08_03_combate_A.png'); shot(B, 'v08_03_combate_B.png')
         # lo que ve cada uno del otro coincide con lo que el otro ve de sí mismo (dentro de la latencia local)
         A.wait_for_timeout(500)
         a_self = A.evaluate(FIGHT + ".orun.pred.core.fighters[0].x"); a_in_b = B.evaluate(FIGHT + ".orun.pred.core.fighters[0].x")
@@ -116,6 +135,7 @@ try:
         B.keyboard.press('Escape'); B.wait_for_timeout(600)
         B.mouse.click(760, 420)   # «Abandonar»
         check("B abandona y ambos llegan a la pantalla de resultado del servidor", until(A, SC + "==='onlineResult'", 30000) and until(B, SC + "==='onlineResult'", 30000))
+        A.wait_for_timeout(900); shot(A, 'v08_04_resultado_ganador.png'); shot(B, 'v08_04_resultado_perdedor.png')
         ea = A.evaluate(ON + ".end"); eb = B.evaluate(ON + ".end")
         check("ambos reciben el MISMO resultado y el mismo id de partida", ea['id'] == eb['id'] and ea['result'] == eb['result'], str(ea['result']))
         check("A ganó por abandono de B; la sala privada no cuenta para clasificación", ea['result']['winner'] == A.evaluate(FIGHT.replace("getScene('fight')", "getScene('onlineResult')") + ".side") and ea['counted'] is False and ea['reason'] == 'forfeit')
