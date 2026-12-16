@@ -1,2 +1,2 @@
 # ARENA LEGENDS (compilación para GitHub Pages)
-Generado por scripts/deploy-pages.sh desde ed66277. No editar a mano.
+Generado por scripts/deploy-pages.sh desde e1d90ab. No editar a mano.
