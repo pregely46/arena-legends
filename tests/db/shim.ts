@@ -16,7 +16,7 @@ export function startShim(sock: string, port: number, secretKey: string, publish
     let body = ''; req.on('data', d => body += d);
     req.on('end', () => {
       const key = req.headers.apikey as string | undefined; calls.push({ path: req.url ?? '', key });
-      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'apikey,authorization,content-type,x-client-info', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
       const send = (code: number, o: unknown): void => { res.writeHead(code, { 'content-type': 'application/json', ...cors }); res.end(JSON.stringify(o)); };
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
       if (fail) { send(503, { message: 'down' }); return; }

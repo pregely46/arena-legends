@@ -57,11 +57,11 @@ try:
         check("el modo clasificatoria se muestra como NO disponible (atenuado) mientras no exista", A.evaluate("window.__game.scene.getScene('online').btns.ranked.alpha<1"))
 
         # ---------- crear sala, unirse con el código
-        A.mouse.click(560, 312)
+        A.mouse.click(560, 296)
         check("A crea la sala y pasa a la sala de espera", until(A, SC + "==='room'") and A.evaluate(ON + ".room.code.length")==6)
         code = A.evaluate(ON + ".room.code")
         check("el código usa el alfabeto sin ambigüedades", all(c in "ABCDEFGHJKMNPQRSTUVWXYZ23456789" for c in code), code)
-        B.mouse.click(560, 376); B.wait_for_timeout(400)
+        B.mouse.click(560, 354); B.wait_for_timeout(400)
         B.keyboard.type(code); B.keyboard.press('Enter')
         check("B se une con el código y ambos están en la sala de espera con los dos jugadores",
               until(B, SC + "==='room'") and until(A, ON + ".room && " + ON + ".room.players.length===2") and until(B, ON + ".room.players.length===2"))
@@ -132,9 +132,9 @@ try:
         check("ambos vuelven al menú principal", until(A, SC + "==='menu'") and until(B, SC + "==='menu'"))
         A.mouse.click(720, 178); B.mouse.click(720, 178)
         until(A, ON + ".link==='open'", 30000); until(B, ON + ".link==='open'", 30000)
-        A.mouse.click(560, 440); A.wait_for_timeout(1200)
+        A.mouse.click(560, 412); A.wait_for_timeout(1200)
         check("A busca partida casual: queda en la cola real (sin bots)", A.evaluate("!!" + ON + ".queue") and h is not None)
-        B.mouse.click(560, 440)
+        B.mouse.click(560, 412)
         check("al entrar B, el servidor los empareja y empieza el combate", until(A, SC + "==='fight'", 40000) and until(B, SC + "==='fight'", 40000))
         health = json.load(urllib.request.urlopen(f'http://127.0.0.1:{PORT}/health', timeout=3))
         check("el servidor reporta 1 partida activa y 2 conexiones", health['matches'] == 1 and health['conns'] == 2, str(health))

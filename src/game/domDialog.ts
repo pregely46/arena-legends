@@ -35,6 +35,8 @@ let styled = false;
 export function openDialog(o: DialogOpts): DialogHandle {
   if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); styled = true; }
   const root = document.createElement('div'); root.className = 'al-dlg'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
+  // Phaser escucha el ratón/tacto en la ventana: sin esto, tocar un botón del diálogo también «tocaría» el botón del juego que queda debajo.
+  for (const ev of ['mousedown', 'mouseup', 'mousemove', 'touchstart', 'touchend', 'touchmove', 'pointerdown', 'pointerup', 'pointermove', 'click', 'wheel']) root.addEventListener(ev, e => e.stopPropagation());
   const box = document.createElement('div'); box.className = 'box'; root.appendChild(box);
   const h = document.createElement('h2'); h.textContent = o.title; box.appendChild(h);
   if (o.intro) { const p = document.createElement('p'); p.textContent = o.intro; box.appendChild(p); }

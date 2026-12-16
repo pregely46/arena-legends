@@ -400,7 +400,7 @@ export class OnlineResultScene extends Phaser.Scene {
     text(this, 640, 300, [`${t('res.online.casts')}: ${st.casts ?? 0}`, `${t('res.online.dodges')}: ${st.dodges ?? 0}`, `${t('res.online.interrupts')}: ${st.interrupts ?? 0}`].join('\n'), 14, '#c8b890', { align: 'center', lineSpacing: 6, stroke: '#000', strokeThickness: 2 }).setOrigin(0.5, 0);
     // recompensas: sólo las que el servidor confirmó; nunca se inventan
     const rw = e.reward;
-    const rewardMsg = !e.counted ? t('res.online.noReward.private') : rw?.saved ? t('res.online.reward', { p: rw.points ?? 0, x: rw.xp ?? 0, c: rw.coins ?? 0 }) : t('res.online.noReward.unsaved');
+    const rewardMsg = !e.counted ? t('res.online.noReward.private') : rw?.saved ? t('res.online.reward', { p: `${(rw.points ?? 0) >= 0 ? '+' : ''}${rw.points ?? 0}`, x: rw.xp ?? 0, c: rw.coins ?? 0 }) : t('res.online.noReward.unsaved');
     fit(text(this, 640, 500, rewardMsg, 15, '#cfe6c0', { align: 'center', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5), 800);
     // revancha / volver
     const canRe = e.reason === 'finished' || e.reason === 'forfeit' ? online.room?.kind !== 'ranked' : false;
