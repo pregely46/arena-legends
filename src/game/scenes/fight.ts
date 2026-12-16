@@ -28,8 +28,13 @@ import { segmentBlocked } from '../../sim/geometry';
 import { Vfx } from '../vfx';
 import { applyViewport, view } from '../layout';
 import { TouchControls } from '../touch';
+import { OnlineRunner } from '../onlineRunner';
+import type { NetClient } from '../../net/client';
+import type { Predictor } from '../../net/predict';
+import type { MatchStartInfo } from '../../net/protocol';
 
-export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string; /** aspectos [jugador, rival] elegidos al cargar (v0.7) */ looks?: (ResolvedLook | null)[] }
+export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string; /** aspectos [jugador, rival] elegidos al cargar (v0.7) */ looks?: (ResolvedLook | null)[]; /** v0.8: partida en línea (servidor autoritativo) */ online?: OnlineData }
+export interface OnlineData { net: NetClient; pred: Predictor; info: MatchStartInfo; names: [string, string] }
 
 /** Atajos extra del modo ratón (además de las teclas configuradas). */
 const LEGACY_SLOTS: Record<string, SlotId> = { Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4', Numpad1: 'a1', Numpad2: 'a2', Numpad3: 'a3', Numpad4: 'a4' };
@@ -64,15 +69,17 @@ export class FightScene extends Phaser.Scene {
   private tipTxt!: Phaser.GameObjects.Text;
   private moved = 0; private lockToggled = false; private tipIdx = -1; private tipT = 0;
   private finished = false;
+  private orun: OnlineRunner | null = null;
+  private netTxt: Phaser.GameObjects.Text | null = null; private netT = 0;
   private cleanup: (() => void)[] = [];
   private columnImgs: { c: { x: number; y: number }; img: Phaser.GameObjects.Image }[] = [];
 
   constructor() { super('fight'); }
 
   init(d: FightData): void {
-    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, looks: d.looks, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
+    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, looks: d.looks, online: d.online, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
     (this as { runner?: MatchRunner }).runner = undefined; (this as { match?: Match }).match = undefined;
-    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
+    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.orun = null; this.netTxt = null; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
   }
 
   create(): void {
@@ -98,17 +105,27 @@ export class FightScene extends Phaser.Scene {
     this.vfx.setEmberTint(scenery.ambient);
 
     // ---- partida ----
-    this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
-    const seed = Math.floor(Math.random() * 1e9);
-    this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
+    if (d.online) {
+      // partida en línea: la simulación autoritativa vive en el servidor; aquí hay una réplica con predicción (ver net/predict.ts)
+      this.orun = new OnlineRunner(d.online.pred, d.online.net);
+      this.match = this.orun.view;
+      this.runner = this.orun as unknown as MatchRunner;
+      this.cleanup.push(() => this.orun?.destroy());
+    } else {
+      this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
+      const seed = Math.floor(Math.random() * 1e9);
+      this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
+    }
     this.views = [createSkin(this, d.player, 0, d.looks[0] ?? null), createSkin(this, training ? 'dummy' : d.rival, 1, d.looks[1] ?? null)];
     // identificación de equipos: jugador azul / rival rojo, también en espejo (ver teams.ts)
     this.marks = [0, 1].map(i => {
       const tm = teamOf(i), cls = i === 0 ? d.player : training ? 'dummy' : d.rival;
       const toneHue = i === 0 ? COS_BY_ID[progress.equipped.tone]?.art.hue : undefined;
       if (!(training && i === 1)) this.views[i].setTeam?.(toneHue ?? tm.hue);
-      const ring = i === 0 ? (progress.equipped.ring.replace('rg_', '') as 'plain') : 'plain';
-      return new TeamMarks(this, { team: tm, label: i === 0 ? t('hud.you') : training ? t('team.dummy') : t('hud.ai'), ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
+      const rivalRing = d.online ? (d.online.info.players[1 - d.online.info.side].loadout.ring ?? 'rg_plain') : 'rg_plain';
+      const ring = (i === 0 ? progress.equipped.ring : rivalRing).replace('rg_', '') as 'plain';
+      const label = i === 0 ? t('hud.you') : d.online ? d.online.names[1] : training ? t('team.dummy') : t('hud.ai');
+      return new TeamMarks(this, { team: tm, label, ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
     });
     this.hud = new Hud(this, d.player, training ? 'dummy' : d.rival, training, s => this.pressSlot(s), d.looks);
     this.touch = new TouchControls(this, d.player, { press: s => this.pressSlot(s), lock: () => { this.lockToggled = true; this.toggleLock(); }, pause: () => this.togglePause(true), paused: () => this.paused });
@@ -120,6 +137,7 @@ export class FightScene extends Phaser.Scene {
       this.tipTxt = text(this, 640, 112, '', 16, '#ffe9a0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 0).setDepth(10001);
       this.distTxt = text(this, 640, 300, '', 13, '#e9d6a6', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(9001).setVisible(false);
     }
+    if (d.online) this.netTxt = text(this, 640, 128, '', 13, '#cfe6c0', { stroke: '#000', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0).setDepth(10002);
     const hint = text(this, 1262 + view.off, 705, settings.controlMode === 'mouse' ? t('fight.hintMouse') : t('fight.hintKeys', { k: keyLabel(settings.keys.lock) }), 12, '#a89878', { stroke: '#000', strokeThickness: 2 }).setOrigin(1, 1).setDepth(10001).setAlpha(0.8);
     hint.setVisible(!this.touch.visible);
 
@@ -169,10 +187,11 @@ export class FightScene extends Phaser.Scene {
     this.runner.press(0, s);
   }
 
-  private autoPause(): void { if (!this.paused && this.match && this.match.state !== 'ended') this.togglePause(true); }
+  private autoPause(): void { if (this.orun) return; if (!this.paused && this.match && this.match.state !== 'ended') this.togglePause(true); }
 
   togglePause(force?: boolean): void {
     if (this.match.state === 'ended' || this.finished) return;
+    if (this.orun) { if (force !== false) this.askAbandon(); return; }   // en línea no hay pausa: sólo abandonar
     const want = force ?? !this.paused;
     if (want === this.paused) return;
     this.paused = want;
@@ -210,10 +229,10 @@ export class FightScene extends Phaser.Scene {
     if (this.confirming) return;
     this.confirming = true;
     this.pauseNav?.destroy(); this.pauseNav = null;
-    const cost = abandonCost(profile.points, this.data0.difficulty);
+    const cost = this.orun ? 0 : abandonCost(profile.points, this.data0.difficulty);
     const pn = panel(this, 640, 360, 620, 300).setDepth(30010);
     const atitle = text(this, 640, 262, t('abandon.title'), 34, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5).setDepth(30011);
-    const msg = text(this, 640, 330, t('abandon.msg', { n: Math.abs(cost) }), 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
+    const msg = text(this, 640, 330, this.orun ? t('online.abandonMsg') : t('abandon.msg', { n: Math.abs(cost) }), 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
     const stay = button(this, 520, 420, t('abandon.stay'), () => this.closeConfirm(), { w: 240, primary: true, depth: 30011 });
     const quit = button(this, 760, 420, t('abandon.quit'), () => this.abandon(), { w: 240, depth: 30011 });
     const hint = text(this, 640, 478, t('abandon.hint'), 13, '#a89878').setOrigin(0.5).setDepth(30011);
@@ -227,11 +246,13 @@ export class FightScene extends Phaser.Scene {
     for (const o of this.confirmUi) o.destroy();
     this.confirmUi = []; this.pauseNav?.destroy(); this.pauseNav = null;
     // vuelve al menú de pausa
+    if (this.orun) return;   // en línea la partida sigue corriendo: no hay menú de pausa al que volver
     for (const o of this.pauseUi) o.destroy();
     this.pauseUi = []; this.paused = false; this.togglePause(true);
   }
   /** Abandono confirmado: derrota registrada (una sola vez) y pantalla de resultados. */
   private abandon(): void {
+    if (this.orun) { this.orun.net.send({ t: 'forfeit' }); this.closeConfirm(); return; }   // el servidor decide: llega el resultado
     if (this.finished) return;
     this.finished = true;
     const m = this.match, [a, b] = m.fighters;
@@ -299,6 +320,7 @@ export class FightScene extends Phaser.Scene {
     this.hud.update(m, real);
     this.touch.update(m.fighters[0], this.paused);
 
+    if (this.orun && this.netTxt) this.drawNet(real);
     if (m.state === 'ended' && !this.finished) {
       if (this.endTimer < 0) this.endTimer = 0;
       this.endTimer += real;
@@ -633,8 +655,32 @@ export class FightScene extends Phaser.Scene {
     void e;
   }
 
+  /** Indicador discreto de latencia y avisos reales de conexión (rival desconectado, reconectando). */
+  private drawNet(dt: number): void {
+    const o = this.orun!;
+    this.netT -= dt; if (this.netT > 0) return; this.netT = 0.4;
+    const st = o.net.state, rtt = o.net.rtt;
+    let msg = '', col = '#cfe6c0';
+    if (st !== 'open') { msg = t('online.reconnecting'); col = '#ffb070'; }
+    else if (o.peerGone) { msg = t('online.peerLost', { n: Math.max(0, Math.round(o.net.graceMs / 1000 - (Date.now() - o.peerGone.since) / 1000)) }); col = '#ffb070'; }
+    else if (o.pred.frozen) { msg = t('online.paused'); col = '#ffe9a0'; }
+    else if (rtt !== null) { col = rtt < 80 ? '#bfe8a8' : rtt < 160 ? '#ffe9a0' : '#ff9a80'; msg = `● ${rtt} ms`; }
+    this.netTxt!.setText(msg).setColor(col).setAlpha(rtt !== null && rtt < 160 && st === 'open' && !o.peerGone ? 0.55 : 1);
+  }
+
+  private finishOnline(): void {
+    const o = this.orun!;
+    // el resultado oficial llega del servidor justo tras el último estado: se espera un instante si todavía no está
+    if (!o.end && this.endTimer < 8) return;
+    this.finished = true;
+    this.input.setDefaultCursor('default');
+    audio.music(null);
+    this.scene.start('onlineResult', { online: this.data0.online, end: o.end, side: o.side, data: this.data0, looks: this.data0.looks });
+  }
+
   private finish(): void {
     if (this.finished) return;
+    if (this.orun) { this.finishOnline(); return; }
     this.finished = true;
     const m = this.match;
     if (m.mode === 'training') return;
