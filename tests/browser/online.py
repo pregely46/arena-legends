@@ -58,7 +58,7 @@ try:
 
         # ---------- build sin servidor configurado (como el de GitHub Pages hoy): se dice con claridad y nada figura activo
         N = br.new_context(viewport={"width": 1280, "height": 720}, locale="es-AR").new_page()
-        N.goto(f"file://{os.path.abspath(PATH)}?profile=onN&debug=1"); until(N, SC + "==='menu'", 40000)
+        N.goto(f"file://{os.path.abspath(PATH)}?profile=onN&debug=1&server=none"); until(N, SC + "==='menu'", 40000)
         N.mouse.click(720, 178)
         check("sin servidor configurado: la pantalla online lo dice y no ofrece nada como activo",
               until(N, "window.__game.scene.getScene('online').status.text.length>0", 8000)
