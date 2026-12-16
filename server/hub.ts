@@ -1,0 +1,363 @@
+/**
+ * Concentrador: conexiones, identidad, salas privadas, cola casual, revancha y reconexión.
+ * Todo en memoria del servidor (las partidas activas no se escriben en la base de datos).
+ */
+import { randomBytes } from 'node:crypto';
+import type WebSocket from 'ws';
+import { ClassId } from '../src/sim/config';
+import { CODE_ALPHABET, CODE_LEN, ClientMsg, ErrorCode, Loadout, MatchEnd, NET, PROTOCOL_VERSION, PlayerPublic, RoomState, ServerMsg, parseClientMsg, validName } from '../src/net/protocol';
+import { Backend, Identity, sanitizeLoadout } from './backend';
+import type { ServerConfig } from './config';
+import { MatchHost } from './host';
+import { Conn, Player, bucket, take } from './types';
+import { log } from './log';
+
+type Kind = RoomState['kind'];
+interface Room {
+  code: string; kind: Kind; arena: RoomState['arena']; phase: RoomState['phase']; host: string; players: Player[];
+  match: MatchHost | null; rematch: Set<string>; touched: number; createdAt: number;
+}
+
+const rid = (n: number): string => randomBytes(n).toString('base64url');
+
+export class Hub {
+  readonly conns = new Set<Conn>();
+  readonly players = new Map<string, Player>();      // por sesión
+  readonly rooms = new Map<string, Room>();
+  readonly hosts = new Set<MatchHost>();
+  private queue: Player[] = [];
+  private perIp = new Map<string, number>();
+  closing = false;
+  counters = { msgs: 0, rejected: 0, matches: 0, matchesCancelled: 0, bytesOut: 0 };
+
+  constructor(readonly cfg: ServerConfig, readonly backend: Backend) {}
+
+  // ---------------------------------------------------------------- conexiones
+  accept(ws: WebSocket, ip: string): void {
+    if (this.closing) { ws.close(1013, 'maintenance'); return; }
+    if (this.conns.size >= this.cfg.maxConnections) { this.sendRaw(ws, { t: 'err', code: 'server_full' }); ws.close(1013, 'full'); return; }
+    const n = this.perIp.get(ip) ?? 0;
+    if (n >= this.cfg.maxConnPerIp) { this.sendRaw(ws, { t: 'err', code: 'too_many_connections' }); ws.close(1008, 'ip'); return; }
+    this.perIp.set(ip, n + 1);
+    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.maxMsgPerSec * 2), frames: bucket(NET.maxFramesPerSec, NET.maxFramesPerSec * 2), strikes: 0, lastStrike: 0, openedAt: Date.now() };
+    this.conns.add(c);
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) { this.violation(c, 'bad_message'); return; }
+      const raw = typeof data === 'string' ? data : Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.concat(data as Buffer[]).toString('utf8');
+      void this.onMessage(c, raw).catch(e => { log.error('msg', c.id, e instanceof Error ? e.message : 'error'); this.sendConn(c, { t: 'err', code: 'internal' }); });
+    });
+    ws.on('pong', () => { c.alive = true; if (c.pingSentAt && c.player) { const rtt = Date.now() - c.pingSentAt; c.player.pingMs = c.player.pingMs === null ? rtt : Math.round(c.player.pingMs * 0.6 + rtt * 0.4); } });
+    ws.on('close', () => this.onClose(c, ip));
+    ws.on('error', () => { /* el cierre se gestiona en 'close' */ });
+  }
+
+  private onClose(c: Conn, ip: string): void {
+    this.conns.delete(c);
+    const n = (this.perIp.get(ip) ?? 1) - 1; if (n <= 0) this.perIp.delete(ip); else this.perIp.set(ip, n);
+    const p = c.player;
+    if (p && p.conn === c) {
+      p.conn = null; p.discAt = Date.now();
+      this.dequeue(p);
+      if (p.roomCode) { const r = this.rooms.get(p.roomCode); if (r) this.pushRoom(r); }
+    }
+  }
+
+  /** Latidos nativos de WebSocket: mide la latencia y corta conexiones muertas (Safari suspendido, cambio de red). */
+  heartbeat(): void {
+    for (const c of this.conns) {
+      if (!c.alive) { c.ws.terminate(); continue; }
+      c.alive = false; c.pingSentAt = Date.now();
+      try { c.ws.ping(); } catch { /* ya cerrada */ }
+    }
+  }
+
+  private violation(c: Conn, code: ErrorCode): void {
+    this.counters.rejected++;
+    const now = Date.now();
+    if (now - c.lastStrike > 10000) c.strikes = 0;
+    c.strikes++; c.lastStrike = now;
+    this.sendConn(c, { t: 'err', code });
+    if (c.strikes >= 8) c.ws.close(1008, 'abuse');
+  }
+
+  // ---------------------------------------------------------------- envío
+  private sendRaw(ws: WebSocket, m: ServerMsg): void { try { ws.send(JSON.stringify(m)); } catch { /* cerrada */ } }
+  private sendConn(c: Conn, m: ServerMsg): void {
+    if (c.ws.readyState !== 1) return;
+    if (c.ws.bufferedAmount > 256 * 1024 && m.t === 'snap') return;   // cliente lento: se omiten correcciones, nunca se acumula memoria
+    const s = JSON.stringify(m); this.counters.bytesOut += s.length; c.ws.send(s);
+  }
+  send = (p: Player, m: ServerMsg): void => { if (p.conn) this.sendConn(p.conn, m); };
+
+  // ---------------------------------------------------------------- mensajes
+  private async onMessage(c: Conn, raw: string): Promise<void> {
+    this.counters.msgs++;
+    if (!take(c.msgs)) { this.violation(c, 'rate_limited'); return; }
+    const m = parseClientMsg(raw);
+    if (typeof m === 'string') { this.violation(c, m); return; }
+    if (m.t === 'hello') { await this.onHello(c, m); return; }
+    if (m.t === 'ping') { this.sendConn(c, { t: 'pong', c: m.c, s: Date.now() }); return; }
+    const p = c.player;
+    if (!p) { this.violation(c, 'bad_message'); return; }
+    switch (m.t) {
+      case 'in': this.onInput(c, p, m); return;
+      case 'room.create': this.createRoom(p, m.cls, m.arena ?? 'coliseum', m.loadout); return;
+      case 'room.join': this.joinRoom(p, m.code, m.cls, m.loadout); return;
+      case 'room.set': this.roomSet(p, m); return;
+      case 'room.leave': this.leaveRoom(p); return;
+      case 'queue.join': await this.joinQueue(p, m.mode, m.cls, m.loadout); return;
+      case 'queue.cancel': this.dequeue(p, true); return;
+      case 'rematch': this.onRematch(p, m.want); return;
+      case 'forfeit': { const r = p.roomCode ? this.rooms.get(p.roomCode) : undefined; if (r?.match && !r.match.ended) r.match.forfeit(r.players.indexOf(p) as 0 | 1); return; }
+    }
+  }
+
+  private async onHello(c: Conn, m: Extract<ClientMsg, { t: 'hello' }>): Promise<void> {
+    if (c.player) { this.violation(c, 'bad_message'); return; }
+    if (m.v !== PROTOCOL_VERSION) { this.sendConn(c, { t: 'err', code: 'bad_version' }); c.ws.close(1008, 'version'); return; }
+    // reanudar una sesión (caída de red, Safari suspendido, cambio de Wi-Fi a datos)
+    if (m.resume) {
+      const old = this.players.get(m.resume);
+      if (old) {
+        if (old.conn && old.conn !== c) { old.conn.player = null; old.conn.ws.close(4001, 'replaced'); }
+        old.conn = c; old.discAt = null; c.player = old; old.pingMs = null;
+        this.welcome(c, old);
+        const r = old.roomCode ? this.rooms.get(old.roomCode) : undefined;
+        if (r) {
+          this.pushRoom(r);
+          if (r.match && !r.match.ended) { const side = r.players.indexOf(old) as 0 | 1; this.send(old, { t: 'resumed', m: r.match.info(side) }); r.match.snapshot(undefined, old); }
+        }
+        return;
+      }
+      this.sendConn(c, { t: 'err', code: 'resume_failed' });   // el servidor se reinició o la sesión venció: se sigue como nuevo
+    }
+    let ident: Identity | null = null;
+    if (m.token) {
+      if (!this.backend.accounts) { this.sendConn(c, { t: 'err', code: 'auth_invalid' }); return; }
+      ident = await this.backend.verify(m.token);
+      if (!ident) { this.sendConn(c, { t: 'err', code: 'auth_invalid' }); return; }
+      for (const q of this.players.values()) if (q.userId === ident.userId && q.conn) { q.conn.ws.close(4002, 'other session'); }
+    }
+    if (c.player) return;
+    if (c.ws.readyState !== 1) return;
+    const guestName = m.name && validName(m.name) ? m.name.trim() : `Invitado-${Math.floor(1000 + Math.random() * 9000)}`;
+    const p: Player = {
+      id: ident ? 'u_' + ident.userId.slice(0, 8) : 'g_' + rid(5), name: ident ? ident.name : guestName, guest: !ident, userId: ident?.userId ?? null,
+      session: rid(24), conn: c, discAt: null, roomCode: null, cls: null, ready: false, loadout: {}, pingMs: null, queue: null, rank: ident?.rank ?? null, points: ident?.points ?? null,
+    };
+    (p as Player & { owned?: Set<string> | null }).owned = ident?.owned ?? null;
+    c.player = p; this.players.set(p.session, p);
+    this.welcome(c, p);
+  }
+
+  private welcome(c: Conn, p: Player): void {
+    this.sendConn(c, { t: 'welcome', v: PROTOCOL_VERSION, id: p.id, name: p.name, guest: p.guest, session: p.session,
+      cfg: { snapshotEvery: this.cfg.snapshotEvery, grace: this.cfg.reconnectGraceSec, online: { rooms: true, casual: true, ranked: false, accounts: this.backend.accounts } } });
+  }
+
+  private onInput(c: Conn, p: Player, m: Extract<ClientMsg, { t: 'in' }>): void {
+    if (!take(c.frames, m.f.length)) { this.violation(c, 'rate_limited'); return; }
+    const r = p.roomCode ? this.rooms.get(p.roomCode) : undefined;
+    if (!r?.match || r.match.ended) return;
+    const side = r.players.indexOf(p);
+    if (side < 0) return;
+    r.match.receive(side as 0 | 1, m.f);
+  }
+
+  // ---------------------------------------------------------------- salas
+  private newCode(): string {
+    for (let k = 0; k < 50; k++) {
+      let s = ''; const b = randomBytes(CODE_LEN);
+      for (let i = 0; i < CODE_LEN; i++) s += CODE_ALPHABET[b[i]! % CODE_ALPHABET.length];
+      if (!this.rooms.has(s)) return s;
+    }
+    throw new Error('sin códigos libres');
+  }
+
+  private clean(p: Player, cls: ClassId, l: Loadout | undefined): Loadout {
+    return sanitizeLoadout(cls, l, (p as Player & { owned?: Set<string> | null }).owned ?? null, this.cfg.guestCosmetics === 'any');
+  }
+
+  private err(p: Player, code: ErrorCode): void { this.send(p, { t: 'err', code }); }
+
+  createRoom(p: Player, cls: ClassId, arena: RoomState['arena'], loadout?: Loadout, kind: Kind = 'private'): Room | null {
+    if (p.roomCode) { this.err(p, 'already_in_room'); return null; }
+    if (this.rooms.size >= this.cfg.maxRooms) { this.err(p, 'server_full'); return null; }
+    p.queue = null; this.queue = this.queue.filter(q => q !== p);
+    const room: Room = { code: this.newCode(), kind, arena, phase: 'lobby', host: p.id, players: [p], match: null, rematch: new Set(), touched: Date.now(), createdAt: Date.now() };
+    this.rooms.set(room.code, room);
+    p.roomCode = room.code; p.cls = cls; p.ready = false; p.loadout = this.clean(p, cls, loadout);
+    this.pushRoom(room);
+    return room;
+  }
+
+  joinRoom(p: Player, code: string, cls: ClassId, loadout?: Loadout): void {
+    if (p.roomCode) { this.err(p, 'already_in_room'); return; }
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) { this.err(p, 'bad_code'); return; }
+    const room = this.rooms.get(code);
+    if (!room) { this.err(p, 'room_not_found'); return; }
+    if (room.kind !== 'private') { this.err(p, 'room_not_found'); return; }
+    if (room.phase !== 'lobby' && room.match && !room.match.ended) { this.err(p, 'room_started'); return; }
+    if (room.players.length >= 2) { this.err(p, 'room_full'); return; }
+    p.queue = null; this.queue = this.queue.filter(q => q !== p);
+    room.players.push(p); room.touched = Date.now();
+    p.roomCode = code; p.cls = cls; p.ready = false; p.loadout = this.clean(p, cls, loadout);
+    this.pushRoom(room);
+  }
+
+  private roomSet(p: Player, m: Extract<ClientMsg, { t: 'room.set' }>): void {
+    const room = p.roomCode ? this.rooms.get(p.roomCode) : undefined;
+    if (!room) { this.err(p, 'not_in_room'); return; }
+    if (room.match && !room.match.ended) { this.err(p, 'room_started'); return; }
+    if (room.kind !== 'private' && room.phase === 'lobby') { /* casual/ranked: la clase ya está elegida */ }
+    if (room.phase === 'ended') { room.phase = 'lobby'; room.rematch.clear(); for (const q of room.players) q.ready = false; }
+    room.touched = Date.now();
+    if (m.cls) { p.cls = m.cls; p.ready = false; p.loadout = this.clean(p, m.cls, m.loadout ?? p.loadout); }
+    else if (m.loadout) p.loadout = this.clean(p, p.cls!, m.loadout);
+    if (m.arena) { if (room.host !== p.id || room.kind !== 'private') { this.err(p, 'busy'); } else { room.arena = m.arena; for (const q of room.players) q.ready = false; } }
+    if (m.ready !== undefined) {
+      if (m.ready && !p.cls) { this.err(p, 'not_ready'); return; }
+      p.ready = m.ready;
+    }
+    this.pushRoom(room);
+    if (room.players.length === 2 && room.players.every(q => q.ready && q.conn)) this.startMatch(room);
+  }
+
+  leaveRoom(p: Player): void {
+    const room = p.roomCode ? this.rooms.get(p.roomCode) : undefined;
+    p.roomCode = null; p.ready = false;
+    if (!room) { this.send(p, { t: 'room', room: null }); return; }
+    if (room.match && !room.match.ended) room.match.forfeit(room.players.indexOf(p) as 0 | 1);   // abandono voluntario
+    room.players = room.players.filter(q => q !== p);
+    room.rematch.delete(p.id);
+    this.send(p, { t: 'room', room: null });
+    if (room.players.length === 0) { this.dropRoom(room); return; }
+    if (room.host === p.id) room.host = room.players[0]!.id;
+    if (room.phase === 'ended') { for (const q of room.players) this.send(q, { t: 'rematch', state: 'declined' }); }
+    room.phase = room.match && !room.match.ended ? room.phase : 'lobby'; room.match = room.match?.ended ? null : room.match;
+    for (const q of room.players) q.ready = false;
+    room.touched = Date.now();
+    this.pushRoom(room);
+  }
+
+  private dropRoom(room: Room): void {
+    if (room.match && !room.match.ended) room.match.cancel();
+    if (room.match) this.hosts.delete(room.match);
+    for (const q of room.players) if (q.roomCode === room.code) q.roomCode = null;
+    this.rooms.delete(room.code);
+  }
+
+  private publicOf(p: Player): PlayerPublic {
+    return { id: p.id, name: p.name, guest: p.guest, cls: p.cls, ready: p.ready, connected: !!p.conn, pingMs: p.pingMs, loadout: p.loadout, rank: p.rank ?? null, points: p.points ?? null };
+  }
+  roomState(room: Room): RoomState {
+    const ttl = Math.max(0, Math.round(((room.phase === 'ended' ? this.cfg.endedRoomTtlSec : this.cfg.roomTtlSec) * 1000 - (Date.now() - room.touched)) / 1000));
+    return { code: room.code, kind: room.kind, arena: room.arena, phase: room.phase, host: room.host, players: room.players.map(q => this.publicOf(q)), ttl };
+  }
+  private pushRoom(room: Room): void { const st = this.roomState(room); for (const q of room.players) this.send(q, { t: 'room', room: st }); }
+
+  // ---------------------------------------------------------------- partidas
+  private startMatch(room: Room): void {
+    if (this.hosts.size >= this.cfg.maxConcurrentMatches) { for (const q of room.players) { this.err(q, 'match_limit'); q.ready = false; } this.pushRoom(room); return; }
+    const [a, b] = room.players as [Player, Player];
+    room.phase = 'playing'; room.rematch.clear(); room.touched = Date.now();
+    const host = new MatchHost([a, b], room.kind, room.arena, this.cfg, this.send, (h, e) => this.onMatchEnd(room, h, e));
+    room.match = host; this.hosts.add(host); this.counters.matches++;
+    log.info('match.start', host.id, room.kind, a.cls, b.cls);
+    this.send(a, { t: 'match.start', m: host.info(0) });
+    this.send(b, { t: 'match.start', m: host.info(1) });
+    this.pushRoom(room);
+  }
+
+  private onMatchEnd(room: Room, host: MatchHost, e: MatchEnd): void {
+    this.hosts.delete(host);
+    if (e.reason === 'cancelled') this.counters.matchesCancelled++;
+    room.phase = 'ended'; room.touched = Date.now();
+    for (const q of room.players) q.ready = false;
+    log.info('match.end', host.id, e.reason, e.result.winner);
+    const finish = (rewards: MatchEnd['reward'][] | null): void => {
+      room.players.forEach((q, i) => this.send(q, { t: 'end', e: { ...e, reward: rewards?.[i] ?? undefined } }));
+      this.pushRoom(room);
+    };
+    if (e.counted && room.kind !== 'private') {
+      // sólo partidas contadas con cuentas llegan a la base; si no se confirma, no se inventa ninguna recompensa
+      this.backend.saveMatch(e, [room.players[0]!.userId, room.players[1]!.userId], room.kind as 'casual' | 'ranked').then(finish, () => finish(null));
+    } else finish(null);
+  }
+
+  private onRematch(p: Player, want: boolean): void {
+    const room = p.roomCode ? this.rooms.get(p.roomCode) : undefined;
+    if (!room || room.phase !== 'ended') { this.err(p, 'not_in_room'); return; }
+    const other = room.players.find(q => q !== p);
+    if (!want) { room.rematch.delete(p.id); if (other) this.send(other, { t: 'rematch', state: 'declined' }); return; }
+    // las clasificatorias vuelven al emparejamiento normal: la revancha directa facilitaría pactar resultados
+    if (room.kind === 'ranked' || !other) { this.err(p, 'busy'); return; }
+    room.rematch.add(p.id); room.touched = Date.now();
+    if (room.rematch.size === 2 && room.players.every(q => q.conn)) { this.startMatch(room); this.send(p, { t: 'rematch', state: 'start' }); this.send(other, { t: 'rematch', state: 'start' }); }
+    else { this.send(p, { t: 'rematch', state: 'waiting' }); this.send(other, { t: 'rematch', state: 'asked' }); }
+  }
+
+  // ---------------------------------------------------------------- cola casual
+  private async joinQueue(p: Player, mode: 'casual' | 'ranked', cls: ClassId, loadout?: Loadout): Promise<void> {
+    if (p.roomCode) { this.err(p, 'already_in_room'); return; }
+    if (mode === 'ranked') { this.err(p, p.guest ? 'auth_required' : 'queue_unavailable'); return; }
+    if (this.queue.includes(p)) return;
+    p.queue = { mode, since: Date.now(), cls, loadout: this.clean(p, cls, loadout) };
+    this.queue.push(p);
+    this.sendQueue(p);
+    this.pairQueue();
+  }
+
+  dequeue(p: Player, notify = false): void {
+    const was = !!p.queue; p.queue = null; this.queue = this.queue.filter(q => q !== p);
+    if (notify && was) this.send(p, { t: 'queue', state: 'cancelled', elapsed: 0 });
+  }
+
+  private sendQueue(p: Player): void {
+    if (!p.queue) return;
+    this.send(p, { t: 'queue', state: 'searching', mode: p.queue.mode, elapsed: Math.round((Date.now() - p.queue.since) / 1000), waiting: this.queue.length });
+  }
+
+  /** Empareja de dos en dos por orden de llegada (casual). El rival es siempre una persona real: nunca se sustituye por un bot. */
+  pairQueue(): void {
+    this.queue = this.queue.filter(q => q.conn && q.queue);
+    while (this.queue.length >= 2) {
+      const a = this.queue.shift()!, b = this.queue.shift()!;
+      const room: Room = { code: this.newCode(), kind: 'casual', arena: (['coliseum', 'ruins', 'sanctuary'] as const)[Math.floor(Math.random() * 3)]!, phase: 'lobby', host: a.id, players: [a, b], match: null, rematch: new Set(), touched: Date.now(), createdAt: Date.now() };
+      for (const q of [a, b]) { q.roomCode = room.code; q.cls = q.queue!.cls; q.loadout = q.queue!.loadout; q.ready = true; q.queue = null; }
+      this.rooms.set(room.code, room);
+      this.startMatch(room);
+    }
+  }
+
+  // ---------------------------------------------------------------- mantenimiento
+  sweep(now = Date.now()): void {
+    for (const room of [...this.rooms.values()]) {
+      const ttl = (room.phase === 'ended' ? this.cfg.endedRoomTtlSec : this.cfg.roomTtlSec) * 1000;
+      const live = room.match && !room.match.ended;
+      if (!live && now - room.touched > ttl) {
+        for (const q of room.players) this.send(q, { t: 'err', code: 'room_expired' });
+        for (const q of room.players) this.send(q, { t: 'room', room: null });
+        this.dropRoom(room); continue;
+      }
+      if (!live) {   // jugadores desconectados en la sala de espera: 30 s de gracia
+        for (const q of [...room.players]) if (!q.conn && q.discAt && now - q.discAt > 30000) { this.leaveRoom(q); }
+      }
+    }
+    for (const [k, p] of this.players) {
+      if (!p.conn && p.discAt && now - p.discAt > Math.max(60000, this.cfg.reconnectGraceSec * 1000 + 5000) && !p.roomCode) this.players.delete(k);
+    }
+    for (const q of this.queue) this.sendQueue(q);
+  }
+
+  stats(): { conns: number; players: number; rooms: number; matches: number; queue: number } {
+    return { conns: this.conns.size, players: this.players.size, rooms: this.rooms.size, matches: this.hosts.size, queue: this.queue.length };
+  }
+
+  /** Cierre ordenado: las partidas en curso se cancelan SIN ganador ni recompensas (nunca derrotas injustas). */
+  shutdown(): void {
+    this.closing = true;
+    for (const h of [...this.hosts]) h.cancel();
+    for (const c of this.conns) { try { c.ws.close(1001, 'shutdown'); } catch { /* */ } }
+  }
+}

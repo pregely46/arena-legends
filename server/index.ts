@@ -1,0 +1,118 @@
+/**
+ * Servidor online de ARENA LEGENDS (Node.js + ws). Un solo proceso:
+ *   · HTTP: /health (estado real, sin secretos) y /.
+ *   · WebSocket en la misma ruta: duelos autoritativos 1 contra 1.
+ * Variables de entorno: ver .env.example y docs/ONLINE_V08.md.
+ */
+import http from 'node:http';
+import { performance } from 'node:perf_hooks';
+import { WebSocketServer } from 'ws';
+import { PROTOCOL_VERSION } from '../src/net/protocol';
+import { RULES } from '../src/sim/config';
+import { GuestBackend } from './backend';
+import { loadConfig, ServerConfig } from './config';
+import { Hub } from './hub';
+import { log, setLogLevel } from './log';
+
+export interface Running { hub: Hub; cfg: ServerConfig; port: number; close(): Promise<void>; metrics(): Metrics }
+export interface Metrics { ticks: number; avgTickUs: number; maxTickUs: number; lagMs: number; maxLagMs: number; rssMb: number; heapMb: number; cpuUserMs: number; cpuSysMs: number }
+
+export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./backend').Backend): Promise<Running> {
+  let cfg = cfgIn;
+  if (!cfg) {
+    const { cfg: c, errors, warnings } = loadConfig();
+    if (errors.length) { for (const e of errors) console.error('CONFIGURACIÓN: ' + e); throw new Error('Configuración inválida'); }
+    for (const w of warnings) console.warn('AVISO: ' + w);
+    cfg = c;
+  }
+  setLogLevel(cfg.logLevel);
+  const backend = backendIn ?? new GuestBackend();
+  const hub = new Hub(cfg, backend);
+  const startedAt = Date.now();
+  const origins = new Set(cfg.allowedOrigins);
+  const originOk = (o: string | undefined): boolean => (o ? origins.size === 0 ? cfg.env !== 'production' : origins.has(o) : cfg.allowNoOrigin);
+
+  const m = { ticks: 0, sumUs: 0, maxUs: 0, lag: 0, maxLag: 0 };
+  const cpu0 = process.cpuUsage();
+  const metrics = (): Metrics => {
+    const mu = process.memoryUsage(), cu = process.cpuUsage(cpu0);
+    return { ticks: m.ticks, avgTickUs: m.ticks ? Math.round(m.sumUs / m.ticks) : 0, maxTickUs: Math.round(m.maxUs), lagMs: Math.round(m.lag * 10) / 10, maxLagMs: Math.round(m.maxLag * 10) / 10, rssMb: Math.round(mu.rss / 1048576), heapMb: Math.round(mu.heapUsed / 1048576), cpuUserMs: Math.round(cu.user / 1000), cpuSysMs: Math.round(cu.system / 1000) };
+  };
+
+  const server = http.createServer((req, res) => {
+    const origin = req.headers.origin;
+    const headers: Record<string, string> = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+    if (origin && originOk(origin)) { headers['access-control-allow-origin'] = origin; headers['vary'] = 'Origin'; }
+    if (req.method === 'OPTIONS') { res.writeHead(204, { ...headers, 'access-control-allow-methods': 'GET', 'access-control-max-age': '600' }); res.end(); return; }
+    const url = (req.url ?? '/').split('?')[0];
+    if (url === '/health') {
+      const st = hub.stats();
+      res.writeHead(200, headers);
+      res.end(JSON.stringify({ ok: !hub.closing, v: PROTOCOL_VERSION, game: '0.8', uptimeSec: Math.round((Date.now() - startedAt) / 1000), ...st, limits: { connections: cfg.maxConnections, matches: cfg.maxConcurrentMatches }, accounts: backend.accounts, tickHz: RULES.fixedDt ? Math.round(1 / RULES.fixedDt) : 60, snapshotEvery: cfg.snapshotEvery }));
+      return;
+    }
+    if (url === '/metrics' && cfg.env !== 'production') { res.writeHead(200, headers); res.end(JSON.stringify({ ...metrics(), ...hub.stats(), counters: hub.counters })); return; }
+    if (url === '/') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end('ARENA LEGENDS · servidor online\n'); return; }
+    res.writeHead(404, headers); res.end('{"error":"not_found"}');
+  });
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false });
+  server.on('upgrade', (req, socket, head) => {
+    if (!originOk(req.headers.origin)) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); socket.destroy(); return; }
+    const fwd = cfg!.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() : '';
+    const ip = fwd || req.socket.remoteAddress || 'unknown';
+    wss.handleUpgrade(req, socket, head, ws => hub.accept(ws, ip));
+  });
+
+  // reloj del servidor: pasos fijos de 1/60 s con corrección de deriva; sólo se simulan las partidas activas
+  const dtMs = RULES.fixedDt * 1000;
+  let last = performance.now(), acc = 0, timer: NodeJS.Timeout | null = null, stopped = false;
+  const loop = (): void => {
+    if (stopped) return;
+    const now = performance.now();
+    acc += now - last; last = now;
+    let n = 0;
+    const t0 = performance.now();
+    while (acc >= dtMs && n < 5) {
+      acc -= dtMs; n++;
+      for (const h of [...hub.hosts]) h.tick();
+    }
+    if (acc > dtMs * 5) acc = 0;   // atraso excesivo (proceso suspendido): no se acumula
+    if (n) {
+      const us = (performance.now() - t0) * 1000 / n;
+      m.ticks += n; m.sumUs += us * n; m.maxUs = Math.max(m.maxUs, us);
+    }
+    const wait = Math.max(1, dtMs - acc - (performance.now() - now));
+    m.lag = Math.max(0, acc); m.maxLag = Math.max(m.maxLag, m.lag);
+    timer = setTimeout(loop, wait);
+  };
+  timer = setTimeout(loop, dtMs);
+  const hb = setInterval(() => hub.heartbeat(), 5000);
+  const sw = setInterval(() => hub.sweep(), 5000);
+  hb.unref(); sw.unref();
+
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(cfg!.port, cfg!.host, () => resolve()); });
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : cfg.port;
+  log.info(`servidor escuchando en ${cfg.host}:${port} (${cfg.env}); cuentas: ${backend.accounts ? 'sí' : 'no (sólo invitados)'}`);
+
+  return {
+    hub, cfg, port, metrics,
+    async close(): Promise<void> {
+      stopped = true; if (timer) clearTimeout(timer); clearInterval(hb); clearInterval(sw);
+      hub.shutdown();
+      await new Promise<void>(r => wss.close(() => r()));
+      server.closeAllConnections?.();
+      await new Promise<void>(r => server.close(() => r()));
+    },
+  };
+}
+
+// arranque directo (node server/dist/index.js); los tests importan startServer
+const entry = process.argv[1] ?? '';
+if (/server[\\/](dist[\\/])?index\.(js|cjs|mjs|ts)$/.test(entry) && !process.env.ARENA_NO_AUTOSTART) {
+  startServer().then(run => {
+    const stop = (sig: string): void => { log.info(`${sig}: cerrando…`); run.close().then(() => process.exit(0), () => process.exit(1)); setTimeout(() => process.exit(1), 8000).unref(); };
+    process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
+  }, e => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
+}

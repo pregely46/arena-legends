@@ -1,0 +1,136 @@
+/**
+ * Partida autoritativa de un duelo. Sólo la simulación (src/sim): sin Phaser, sin gráficos, sin recursos.
+ * El servidor consume UNA trama de entrada por jugador y por paso (nunca más de 2 si hay atraso), así que ningún cliente
+ * puede ir más rápido que el reloj del servidor. Daño, salud, cooldowns, proyectiles y resultado salen sólo de aquí.
+ */
+import { randomBytes } from 'node:crypto';
+import { Match, Input, emptyInput } from '../src/sim/match';
+import { RULES } from '../src/sim/config';
+import { InputFrame, MatchEnd, MatchStartInfo, NET, ServerMsg, heldOf, unpackInput } from '../src/net/protocol';
+import type { Player, Send } from './types';
+import type { ServerConfig } from './config';
+import type { RoomState } from '../src/net/protocol';
+
+const STAT_KEYS = ['damageDealt', 'damageTaken', 'blocked', 'casts', 'meleeThrown', 'meleeHit', 'projFired', 'projHit', 'interrupts', 'dodges', 'ccTime', 'distMoved', 'trapHits', 'dotDamage'] as const;
+
+export class MatchHost {
+  readonly id = randomBytes(9).toString('base64url');
+  readonly match: Match;
+  ended = false;
+  end: MatchEnd | null = null;
+  private q: [InputFrame[], InputFrame[]] = [[], []];
+  private lastRecv: [number, number] = [0, 0];
+  private ack: [number, number] = [0, 0];
+  private lastFrame: [InputFrame | null, InputFrame | null] = [null, null];
+  private discSince: [number | null, number | null] = [null, null];
+  private pauseLeft: [number, number];
+  private stepsSinceSnap = 0;
+  stalls = 0; merged = 0; dropped = 0; steps = 0;
+
+  constructor(readonly players: [Player, Player], readonly kind: RoomState['kind'], arena: RoomState['arena'], private cfg: ServerConfig, private send: Send, private onEnd: (h: MatchHost, e: MatchEnd) => void) {
+    this.match = new Match({ a: players[0].cls!, b: players[1].cls!, arena });
+    this.pauseLeft = [cfg.pauseBudgetSec, cfg.pauseBudgetSec];
+  }
+
+  info(side: 0 | 1): MatchStartInfo {
+    const p = this.players;
+    return {
+      id: this.id, side, arena: this.match.arena, kind: this.kind, grace: this.cfg.reconnectGraceSec,
+      players: [{ id: p[0].id, name: p[0].name, cls: p[0].cls!, loadout: p[0].loadout }, { id: p[1].id, name: p[1].name, cls: p[1].cls!, loadout: p[1].loadout }],
+    };
+  }
+
+  /** Entradas del cliente (ya validadas en forma por el protocolo). Descarta repetidas, viejas y el exceso de cola. */
+  receive(side: 0 | 1, frames: InputFrame[]): void {
+    if (this.ended) return;
+    for (const f of frames) {
+      if (f[0] <= this.lastRecv[side]) continue;
+      this.lastRecv[side] = f[0];
+      if (this.q[side].length >= NET.maxQueue) { this.dropped++; continue; }
+      this.q[side].push(f);
+    }
+  }
+
+  private consume(side: 0 | 1): Input {
+    const q = this.q[side];
+    if (q.length === 0) { this.stalls++; return heldOf(this.lastFrame[side]); }
+    // con atraso acumulado (ráfaga tras un tirón de red) se consumen 2, fundiendo las pulsaciones para no perder ninguna
+    let f = q.shift()!;
+    if (q.length > 4) {
+      const g = q.shift()!;
+      this.merged++;
+      f = [g[0], g[1], g[2], f[3] | g[3], f[4] | g[4], g[5], g[6]];
+    }
+    this.ack[side] = f[0];
+    this.lastFrame[side] = f;
+    return unpackInput(f);
+  }
+
+  private connected(side: 0 | 1): boolean { return !!this.players[side].conn && this.players[side].discAt === null; }
+
+  /** Un paso del reloj del servidor (1/60 s). */
+  tick(now = Date.now()): void {
+    if (this.ended) return;
+    const dt = RULES.fixedDt;
+    let paused = false, pausedFor = 0;
+    for (const s of [0, 1] as const) {
+      if (this.connected(s)) {
+        if (this.discSince[s] !== null) { this.discSince[s] = null; this.broadcast({ t: 'peer', status: 'back', side: s }); }
+      } else {
+        if (this.discSince[s] === null) { this.discSince[s] = now; this.broadcast({ t: 'peer', status: 'dc', side: s, left: this.cfg.reconnectGraceSec }); }
+        const away = (now - this.discSince[s]!) / 1000;
+        if (away > this.cfg.reconnectGraceSec) { this.finishForfeit(s, 'disconnect'); return; }
+        // pausa justa con tope por jugador: no se puede ganar tiempo desconectándose indefinidamente
+        if (this.pauseLeft[s] > 0) { this.pauseLeft[s] = Math.max(0, this.pauseLeft[s] - dt); paused = true; pausedFor = Math.max(pausedFor, this.pauseLeft[s]); }
+      }
+    }
+    if (paused) {
+      if (++this.stepsSinceSnap >= 15) { this.stepsSinceSnap = 0; this.snapshot(pausedFor); }
+      return;
+    }
+    const inputs: [Input, Input] = [emptyInput(), emptyInput()];
+    for (const s of [0, 1] as const) inputs[s] = this.discSince[s] !== null ? emptyInput() : this.consume(s);
+    this.match.step(inputs);
+    this.match.drain();
+    this.steps++;
+    if (this.match.state === 'ended') { this.finish('finished'); return; }
+    if (++this.stepsSinceSnap >= this.cfg.snapshotEvery) { this.stepsSinceSnap = 0; this.snapshot(); }
+  }
+
+  snapshot(pausedFor?: number, only?: Player): void {
+    const m: ServerMsg = { t: 'snap', k: this.match.tick, ack: [this.ack[0], this.ack[1]], last: [this.lastFrame[0], this.lastFrame[1]], st: this.match.exportState(3) };
+    if (pausedFor !== undefined) (m as { pausedFor?: number }).pausedFor = Math.round(pausedFor * 10) / 10;
+    if (only) this.send(only, m); else this.broadcast(m);
+  }
+
+  private broadcast(m: ServerMsg): void { for (const p of this.players) this.send(p, m); }
+
+  forfeit(side: 0 | 1): void { if (!this.ended) this.finishForfeit(side, 'forfeit'); }
+
+  private finishForfeit(loser: 0 | 1, reason: 'forfeit' | 'disconnect'): void {
+    if (this.match.state !== 'ended') this.match.finish({ winner: 1 - loser, reason: 'ko' });
+    this.finish(reason);
+  }
+
+  /** Cancela sin ganador ni recompensas (p. ej. cierre del servidor): nunca se aplica una derrota injusta. */
+  cancel(): void {
+    if (this.ended) return;
+    if (this.match.state !== 'ended') this.match.finish({ winner: -1, reason: 'draw' });
+    this.finish('cancelled');
+  }
+
+  private finish(reason: MatchEnd['reason']): void {
+    if (this.ended) return;
+    this.ended = true;
+    const m = this.match, [a, b] = m.fighters;
+    const mk = (f: typeof a, p: Player): MatchEnd['players'][0] => ({ name: p.name, cls: p.cls!, damageDealt: Math.round(f.stats.damageDealt), damageTaken: Math.round(f.stats.damageTaken), hpFrac: Math.max(0, Math.round((f.hp / f.maxHp) * 1000) / 1000) });
+    const pick = (f: typeof a): Record<string, number> => { const o: Record<string, number> = {}; for (const k of STAT_KEYS) o[k] = Math.round((f.stats[k] as number) * 10) / 10; return o; };
+    this.end = {
+      id: this.id, result: m.result ?? { winner: -1, reason: 'draw' }, time: Math.round(m.time * 10) / 10, reason,
+      players: [mk(a, this.players[0]), mk(b, this.players[1])], stats: [pick(a), pick(b)],
+      counted: reason !== 'cancelled' && this.kind !== 'private',
+    };
+    this.snapshot();
+    this.onEnd(this, this.end);
+  }
+}
