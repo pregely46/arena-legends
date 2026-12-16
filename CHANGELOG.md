@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## v0.8 — 2026-12-16 · Multijugador online y competición real
+- **JUGAR ONLINE** en el menú (JUGAR OFFLINE intacto, con el foco inicial de teclado en JUGAR): salas privadas con código de 6 caracteres y enlace `?room=CÓDIGO`, cola casual, clasificatoria online (sólo con cuenta) y revancha. Nunca se reemplaza a un humano por un bot; sólo se muestran los modos que el servidor ofrece de verdad.
+- **Servidor autoritativo** (`server/`, Node + `ws`) que ejecuta la misma simulación `src/sim` a 60 Hz; el cliente predice y se reconcilia (`src/net/predict.ts`). Reconexión con gracia de 25 s, sesión reanudable al recargar la pestaña, apagado ordenado, límites y antiabuso (conexiones, IP, mensajes, intentos de código).
+- **Cuentas con Supabase Auth** (correo + contraseña; offline no las exige): perfil online, regalo de bienvenida, tienda y equipamiento online **separados** de la economía local de v0.7 (lo local no se importa), ranking Elo (mundial, país, amigos, personaje), historial y amigos (buscar, solicitar, aceptar, rechazar, quitar, invitar a sala, presencia con privacidad).
+- **Base de datos**: 3 migraciones SQL versionadas (`supabase/migrations/`), RLS en todas las tablas, escrituras sólo por funciones `security definer` accesibles sólo al servidor; recompensas y precios decididos por el servidor, idempotentes y con topes.
+- **Despliegue**: `render.yaml`, `.env.example` (valores falsos), `/health`, validación de variables, guía para no programadores `docs/DESPLIEGUE_RENDER_SUPABASE.md`. Mensaje «Preparando el servidor online…» con cancelar (arranque en frío del plan gratuito), sin pings artificiales.
+- **6 idiomas** para toda la interfaz nueva (cientos de claves nuevas; códigos de error estables traducidos en el cliente).
+- **Correcciones**: carrera de texturas del retrato en partidas espejo; los diálogos HTML ya no dejan pasar clics al lienzo.
+- Pruebas nuevas: unitarias de instantáneas, protocolo/salas, autenticación y seguridad; `tests/db/` (políticas RLS en PostgreSQL local, e2e de cuentas con un doble del protocolo de Supabase); navegador `online.py` (dos clientes), `accounts.py`, `webkit_online.py`; carga y latencia `tests/load.ts` (`docs/LOAD_TEST_v0.8.txt`). Ver `docs/TEST_RESULTS_v0.8.txt`.
+- **No se probó contra Render ni Supabase reales ni en celulares físicos** (ver `docs/ONLINE_V08.md`).
+
 ## v0.7 — 2026-12-16 · Economía, tienda, equipamiento y personalización
 - **Monedas y Gemas de Arena** integradas con la progresión de v0.6 (sin un segundo sistema): monedas por partidas, desafíos, logros, niveles, rangos y maestría; gemas sólo por hitos. Regalo inicial de 500 monedas (también, una vez, para quien viene de v0.6, con lo ya ganado). Sin monedas en entrenamiento, abandono ni partidas inválidas; recompensas idempotentes. Sin pagos reales ni cajas de botín. `docs/ECONOMIA_V07.md`.
 - **Tienda de la Arena** (menú → TIENDA): 9 categorías, tarjetas con la imagen real del luchador vestido, rareza (color + rombos + borde), precio, estado (en posesión / equipado / bloqueado / nuevo), vista previa animada de 8 direcciones antes de comprar, confirmación, animación de adquisición, oferta de equipar, aviso de cuánto falta y cómo conseguirlo. 92 objetos definidos por datos.

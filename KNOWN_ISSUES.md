@@ -1,4 +1,16 @@
-# KNOWN_ISSUES — ARENA LEGENDS v0.7
+# KNOWN_ISSUES — ARENA LEGENDS v0.8
+
+## Modo online (v0.8)
+- ⚠ **Nunca se probó contra Render ni Supabase reales** (hosts no alcanzables desde el entorno de desarrollo). Todo se verificó con el servidor real local, un PostgreSQL 16 local con las migraciones reales y un doble que imita la API HTTP de Supabase. Los límites reales (correos de confirmación por hora, políticas de contraseña, tiempos) pueden diferir.
+- ⚠ **Tampoco en celulares físicos ni entre humanos reales en redes móviles distintas.** Los dos clientes de prueba son navegadores independientes (Chromium y WebKit emulando iPhone) en la misma máquina.
+- **Arranque en frío de Render (plan gratuito):** tras 15 min sin uso el servidor se duerme; la primera conexión tarda ≈30–60 s. El juego lo explica («Preparando el servidor online…», con cancelar). No hay pings artificiales a propósito.
+- **Sin compensación de lag:** el jugador con más latencia actúa más tarde; con 250 ms de ida y vuelta el error de predicción medio fue ≈42 px (ver `docs/LOAD_TEST_v0.8.txt`). La pérdida de paquetes se simuló como retardo de retransmisión de TCP, no como pérdida real.
+- **Anticheat básico, no infalible:** servidor autoritativo y validaciones, pero no detecta bots que envíen entradas válidas, ni varias cuentas de una misma persona (el tope de 5 partidas clasificatorias por pareja en 24 h mitiga el trueque de victorias).
+- **Economía online ≠ economía local:** empezar una cuenta online parte de cero (regalo de bienvenida de 300 monedas); lo ganado offline no se transfiere (el almacenamiento local es editable y no es confiable).
+- **Recuperación de contraseña:** se envía el correo, pero el regreso desde el enlace a la pantalla del juego no está integrado.
+- **No implementado:** banners de perfil, clase favorita elegible (se usa la más jugada), temporadas, repeticiones, espectadores, chat/voz (excluidos a propósito), 2v2 online.
+- Primera partida online de una sesión: se descarga y compone el retrato del rival; en móviles lentos puede notarse unos instantes.
+- Los códigos de sala de 6 caracteres tienen ≈ 9·10⁸ combinaciones; hay límite de intentos fallidos (8/min), pero una sala privada no es un secreto fuerte: no compartas el código públicamente.
 
 ## Tienda, economía y personalización (v0.7)
 - ⚠ **La economía es local y editable:** monedas, gemas e inventario viven en `localStorage`; quien abra las herramientas del navegador puede cambiarlos. **No es una economía segura** (ver `docs/ECONOMIA_V07.md`). La interfaz ya habla con un `ShopService` para poder validarlo en un servidor, que no existe.
