@@ -1,0 +1,36 @@
+ARENA LEGENDS v0.7 — resultados de pruebas (corrida final, 2026-12-16)
+Entorno: contenedor Linux sin GPU (WebGL por SwiftShader), Chrome del sistema vía Playwright, WebKit de Playwright (Linux).
+
+Estáticas / unitarias
+  npm run typecheck ........................ limpio
+  npm test ................................. 241/241 (221 de v0.6 + 20 de tests/shop.test.ts)
+
+Navegador (compilación de producción, dist/index.html = 34 633 647 B, sha256 2d977ad7…1a831c)
+  keyboard ................................. 31/31
+  extremes ................................. 24/24
+  skin ..................................... 11/11
+  ranked ................................... 23/23
+  touch .................................... 61/61
+  teams .................................... 46/46
+  meta ..................................... 36/36
+  audio .................................... 20/20
+  shop (nueva) ............................. 46/46
+
+Navegador (compilación --dev)
+  sprites .................................. 52/52
+  roster ................................... 46/46
+
+WebKit (motor de Safari, EMULADO en Linux; dist servido por HTTP)
+  webkit_ios ............................... 7/7  (único aviso: "Failed to start the audio device", esperado: Linux WebKit no tiene dispositivo de audio)
+  webkit_shop (nueva) ...................... 9/9  (toque real: TIENDA → Armas → tarjeta → Comprar → confirmar → recargar)
+
+Rendimiento (mismo entorno, mediana de 3, tools/capture/perf.py; ver docs/V06_VS_V07.md)
+  v0.6 → v0.7: carga 1,91 → 2,02 s · heap menú 86,3 → 112,3 MB · heap combate 104,8 → 130,7 MB · update 1,00 → 0,79 ms · render 2,77 → 2,53 ms
+  HTML de producción 26 188 519 → 34 633 647 B (+32 %).
+  Son cifras de SwiftShader, no de un celular: NO prueban 60 FPS en dispositivos reales.
+
+Qué NO se probó
+  - iPhone/Android físicos (sólo WebKit/Chromium emulados con viewport y toque táctil).
+  - Audio escuchado por una persona; sensación de juego; ritmo de la economía con jugadores reales.
+  - Revisión de las traducciones por hablantes nativos.
+  - Equilibrio: la simulación no cambió (221 pruebas de v0.6 + matrices siguen válidas); no se re-ejecutó la matriz 6×6 porque no hubo cambios en src/sim.

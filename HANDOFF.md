@@ -2,9 +2,21 @@
 
 Documento de traspaso: permite retomar desde una conversación nueva sin contexto previo. Complementa `CLAUDE.md` (reglas permanentes). **Actualizalo al final de cada sesión.**
 
-Última actualización: 2026-12-15 · Versión del juego: **v0.6** (rama `claude/arena-legends-v0.6-progression`, PR hacia la rama v0.5, **sin fusionar**) · v0.5.x en `claude/arena-legends-v0.5-expansion` (PR #2 abierta, sin fusionar) · `main` = v0.4 migrado.
+Última actualización: 2026-12-16 · Versión del juego: **v0.7** (rama `claude/arena-legends-v0.7-shop`, PR hacia la rama v0.6, **sin fusionar**) · v0.6 en `claude/arena-legends-v0.6-progression` (PR hacia la rama v0.5, sin fusionar) · v0.5.x en `claude/arena-legends-v0.5-expansion` (PR #2 abierta, sin fusionar) · `main` = v0.4 migrado.
 
-## v0.6 — Progresión, competitividad e internacionalización (lo más reciente)
+## v0.7 — Economía, tienda, equipamiento y personalización (lo más reciente)
+Monedas de Arena y Gemas, tienda con 9 categorías, guardarropa/inventario con vista previa animada (8 direcciones, probar antes de comprar), 92 ítems de catálogo (30 apariencias, 24 armas, 19 equipamientos, 4 avatares, 4 marcos, 5 títulos, 3 efectos/anillos, 3 celebraciones), apariencias y equipo **visibles en combate** (sprites por capas + recoloreo por shader), apariencias para la IA, recompensas de progresión (nivel, rango, logros, desafíos, maestría) y migración segura desde v0.6 con concesión retroactiva única. **El combate (sim) no cambió y no importa nada de la tienda** (hay una prueba que lo verifica).
+- Léelo en este orden: `docs/ECONOMIA_V07.md` (reglas, precios, antifarmeo, límites de seguridad) → `docs/AUDITORIA_KAYKIT_V07.md` → `docs/V06_VS_V07.md` (peso/memoria) → `docs/TEST_RESULTS_v0.7.txt` → `docs/SPRITE_PIPELINE.md` (sección de capas).
+- Código nuevo: `src/shop/` (lógica pura, sin Phaser: `types`, `config`, `state`, `economy`, `rewards`, `service` (`LocalShopService`, interfaz lista para un servidor futuro), `looks`, `catalog*`), `src/i18n/shop.ts` + `src/i18n/ui/{shopUi,shopItems}.ts`, `src/game/{lookArt,looksRuntime,celebrate}.ts`, `src/game/scenes/shop.ts` (modos `store`/`inventory`), cambios en `atlasSkin`, `teams`, `spritePacks`, `hud`, `menu`, `results`, `select`, `widgets`.
+- Estado guardado: `arenaLegends.shop.v1` (+ `.bak` / `.corrupt`). Compras idempotentes (`ops`), recompensas idempotentes (`claimed`); si falla el guardado, la compra se revierte. **El almacenamiento local es editable: no es una economía segura** (documentado; no hay cuentas, pagos ni servidor).
+- Atlas: `assets/sprites/<clase>/` ahora trae cuerpo sin capa/carcaj/armas (`layered:true`) y `layers/<id>/` con cada pieza. Se regeneró con `tools/sprites/bake_char.py` (v0.7); no volver a hornear sin necesidad.
+- Pruebas nuevas: `tests/shop.test.ts` (20), `tests/browser/shop.py` (46), `tests/browser/webkit_shop.py` (9, necesita URL HTTP: `(cd dist && python3 -m http.server 8766 &)` y `python3 -I tests/browser/webkit_shop.py http://127.0.0.1:8766/index.html`). Capturas: `docs/screenshots_v0.7/` (`tools/capture/v07.py`); comparación de rendimiento: `tools/capture/perf.py`.
+- **No implementado / parcial:** banners de perfil y clase favorita elegible; sin poses nuevas ni cambio de casco; la celebración de cuerpo entero sólo en el guardarropa (resultados usa el busto con equipamiento); HTML +32 % (34,6 MB) y heap +26 MB.
+- **Pendiente humano (no verificable aquí):** iPhone/Android reales (WebKit sólo emulado), FPS en celulares modestos, juzgar precios/ritmo de la economía con jugadores, traducciones con nativos, decidir la fusión de las PR.
+- Despliegue: `scripts/deploy-pages.sh` + `git push origin claude/arena-legends-pages`. Restauración v0.6: rama `claude/arena-legends-pages-backup-v0.6`.
+- Ideas siguientes: banners y clase favorita, 2v2 (los equipos ya se diferencian), servicio de tienda remoto detrás de `ShopService`, packs temáticos de apariencias.
+
+## v0.6 — Progresión, competitividad e internacionalización 
 Perfil local, 7 rangos con divisiones y puntos, modos Rápida/Clasificatoria/Entrenamiento, XP (100 niveles), maestría por clase, desafíos, 38 logros, 48 cosméticos, jugador azul/rival rojo (también en espejo), 6 idiomas, menú/perfil/clasificación/personajes/resultados renovados, ajustes por categorías con efecto real, tutorial, copia de seguridad. **El combate no cambió.**
 - Léelo en este orden: `docs/PROGRESION_V06.md` (reglas y números) → `docs/INTERNACIONALIZACION.md` → `docs/V05_VS_V06.md` (costo) → `docs/TEST_RESULTS_v0.6.txt`.
 - Código nuevo: `src/meta/` (lógica pura, probada en Node: `ranks`, `xp`, `profile`, `progress`, `challenges`, `achievements`, `cosmetics`, `classInfo`, `backup`, `types`), `src/i18n/` (diccionarios y `t()`), `src/game/teams.ts` (equipos), `src/game/scenes/{characters,profile,ranking,challenges,achievements,tutorial}.ts`, `widgets.ts`/`screen.ts`/`classPanel.ts`. `src/game/settings.ts` expone `recordMatch(MatchSummary): Report`, único punto por el que una partida entra al progreso (idempotente por `id`).
@@ -27,10 +39,10 @@ Ver `docs/AUDIO.md`. Los MP3/WAV de Pixabay viven sólo en `assets-src/audio-pri
 
 ## Cómo arrancar una sesión nueva
 ```bash
-git checkout claude/arena-legends-v0.6-progression
+git checkout claude/arena-legends-v0.7-shop
 npm ci
 pip install playwright pillow          # sólo pruebas de navegador / sprites
-npm run check                          # typecheck + 221 pruebas + build
+npm run check                          # typecheck + 241 pruebas + build
 node scripts/build.cjs --dev           # antes de sprites.py y roster.py
 npx tsx tests/matrix.ts 40 normal coliseum --write   # matriz 6×6 (≈ minutos)
 ```
