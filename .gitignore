@@ -44,3 +44,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Servidor online compilado (se genera con npm run build:server)
+server/dist/

@@ -7,7 +7,10 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "tsx --test tests/*.test.ts",
     "build": "node scripts/build.cjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=server/dist/index.cjs --external:bufferutil --external:utf-8-validate --legal-comments=none",
+    "start:server": "node server/dist/index.cjs",
+    "dev:server": "tsx server/index.ts"
   },
   "dependencies": {
     "phaser": "3.90.0",

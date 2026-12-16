@@ -46,6 +46,23 @@ function audioPacks() {
 }
 const outName = process.argv.find(a => a.startsWith('--out='))?.slice(6) ?? 'dist/index.html';
 
+/** Configuración pública del modo online (v0.8): sólo valores no secretos. La compilación se detiene si aparece una clave privada. */
+function onlineConfig() {
+  const file = path.join(__dirname, '..', 'online.config.json');
+  const base = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const cfg = {
+    serverUrl: process.env.ARENA_SERVER_URL ?? base.serverUrl ?? '',
+    supabaseUrl: process.env.ARENA_SUPABASE_URL ?? base.supabaseUrl ?? '',
+    supabasePublishableKey: process.env.ARENA_SUPABASE_PUBLISHABLE_KEY ?? base.supabasePublishableKey ?? '',
+  };
+  const vals = Object.values(cfg).join(' ');
+  if (/sb_secret_|service_role/i.test(vals) || /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}/.test(vals) && /service_role/.test(Buffer.from((vals.match(/eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})/) || [])[1] || '', 'base64').toString())) {
+    console.error('ERROR: la configuración pública contiene una clave privada (secret/service_role). Quitala: esa clave sólo va en el servidor.'); process.exit(1);
+  }
+  if (cfg.serverUrl && !/^wss?:\/\/[^\s]+$/.test(cfg.serverUrl)) { console.error('ERROR: serverUrl debe empezar con wss:// (o ws:// para pruebas locales)'); process.exit(1); }
+  return cfg;
+}
+
 esbuild.build({
   entryPoints: [path.resolve(root, entry)],
   bundle: true,
@@ -56,7 +73,7 @@ esbuild.build({
   sourcemap: false,
   legalComments: 'none',
   alias: { phaser: path.join(root, 'node_modules/phaser/dist/phaser.min.js') },
-  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(spritePacks()), __AUDIO_PACKS__: JSON.stringify(audioPacks()) },
+  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(spritePacks()), __AUDIO_PACKS__: JSON.stringify(audioPacks()), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
   logLevel: 'warning',
 }).then(res => {
   const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

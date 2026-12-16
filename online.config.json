@@ -1,0 +1,6 @@
+{
+  "_nota": "Valores PÚBLICOS (no son secretos). serverUrl: la URL wss:// del servicio de Render (ej. wss://arena-legends-server.onrender.com). Vacío = el modo online se muestra como «no configurado» y el juego sigue funcionando sin conexión. NUNCA pongas aquí una clave secreta o service_role: la compilación lo rechaza.",
+  "serverUrl": "",
+  "supabaseUrl": "https://feievnfgdjwrtalmoyms.supabase.co",
+  "supabasePublishableKey": ""
+}
