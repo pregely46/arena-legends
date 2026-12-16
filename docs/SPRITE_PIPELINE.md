@@ -57,3 +57,13 @@ Separados: **animación** (sólo visual), **movimiento real** (simulación), **h
 - Renderizado con WebGL por software (SwiftShader): sin sombras ni oclusión ambiental; la iluminación es simple.
 - El Caballero queda mayormente gris metálico con capa roja (así son los colores de KayKit); no se retocaron las texturas.
 - Algunas animaciones se reutilizan (la barrera del Mago usa la pose de bloqueo; el teletransporte, la de levantar el bastón).
+
+## v0.7 — Cuerpo + capas (apariencias y equipamiento)
+Desde v0.7 cada clase se hornea en **dos tipos de atlas**: el **cuerpo** (con casco/gorro/capucha/máscara, **sin** capa, carcaj ni armas; `manifest.json` lleva `"layered": true`) y varias **capas** pequeñas (`layers/<id>/{manifest.json, atlas_0.webp, portrait.webp}`): capa, carcaj, arma principal, mano secundaria. Comparten celda, ancla, escala y las 8 direcciones del cuerpo; para que traigan sólo los píxeles visibles, el cuerpo se renderiza como oclusor de profundidad sin color al hornear cada capa. Detalle y razones: `docs/AUDITORIA_KAYKIT_V07.md`.
+Las specs (`tools/sprites/specs/<clase>.json`) ganaron `parts` (piezas del cuerpo), `attach[].id` y `layers { id: { slot, order, back, parts | attach | extra, tintPieces } }` (`extra` permite piezas de otro modelo, p. ej. la capa del Caballero en el Bárbaro).
+```bash
+python3 -I tools/sprites/bake_char.py tools/sprites/specs/<clase>.json --scale 0.75 --quality 80 --body                # sólo el cuerpo
+python3 -I tools/sprites/bake_char.py tools/sprites/specs/<clase>.json --scale 0.75 --layer-quality 68 --layer-alpha 80 --layers all   # todas las capas (o --layers cape.red,main.axe)
+python3 -I tools/sprites/bake_char.py tools/sprites/specs/<clase>.json --portrait                                       # busto del cuerpo y recortes de capas
+```
+Las **variantes de color no necesitan atlas**: son recoloreos por GPU (`TINTS` en `src/shop/looks.ts`, shader en `src/game/teams.ts`). Una apariencia nueva de color = una entrada de datos. Una variante de **forma** (otra arma o escudo) = una capa nueva en la spec + su entrada en el catálogo. Un horneado completo de las seis clases tarda ≈7,5 min. `scripts/build.cjs` incrusta las capas por paquete.

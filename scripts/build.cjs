@@ -14,7 +14,18 @@ function spritePacks() {
     const mp = path.join(dir, id, 'manifest.json'); if (!fs.existsSync(mp)) continue;
     const manifest = JSON.parse(fs.readFileSync(mp, 'utf8'));
     const pp = path.join(dir, id, 'portrait.webp');
-    out[id] = { manifest, portrait: fs.existsSync(pp) ? 'data:image/webp;base64,' + fs.readFileSync(pp).toString('base64') : undefined, atlases: manifest.atlases.map(f => 'data:image/webp;base64,' + fs.readFileSync(path.join(dir, id, f)).toString('base64')) };
+    const b64 = (f) => 'data:image/webp;base64,' + fs.readFileSync(f).toString('base64');
+    out[id] = { manifest, portrait: fs.existsSync(pp) ? b64(pp) : undefined, atlases: manifest.atlases.map(f => b64(path.join(dir, id, f))) };
+    // v0.7: capas de equipamiento (capa, arma, escudo…) horneadas aparte del cuerpo: assets/sprites/<clase>/layers/<capa>/
+    const ld = path.join(dir, id, 'layers');
+    if (fs.existsSync(ld)) {
+      out[id].layers = {};
+      for (const lid of fs.readdirSync(ld).sort()) {
+        const lm = path.join(ld, lid, 'manifest.json'); if (!fs.existsSync(lm)) continue;
+        const lman = JSON.parse(fs.readFileSync(lm, 'utf8')); const lp = path.join(ld, lid, 'portrait.webp');
+        out[id].layers[lid] = { manifest: lman, portrait: fs.existsSync(lp) ? b64(lp) : undefined, atlases: lman.atlases.map(f => b64(path.join(ld, lid, f))) };
+      }
+    }
   }
   return out;
 }

@@ -5,11 +5,13 @@
     {
       "file": "weapons/dagger.gltf",
       "bone": "handslot.r",
-      "tip": true
+      "tip": true,
+      "id": "main"
     },
     {
       "file": "weapons/smokebomb.gltf",
-      "bone": "handslot.l"
+      "bone": "handslot.l",
+      "id": "off"
     }
   ],
   "animFiles": [
@@ -181,5 +183,44 @@
     "pxPerUnit": 100,
     "headY": 1.62,
     "dir": 3
+  },
+  "parts": {
+    "cape": [
+      "Rogue_Cape"
+    ]
+  },
+  "layers": {
+    "cape.moss": {
+      "slot": "cape",
+      "order": 10,
+      "back": 60,
+      "parts": [
+        "cape"
+      ]
+    },
+    "main.dagger": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/dagger.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "main.sword": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/sword_1handed.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "off.bomb": {
+      "slot": "off",
+      "order": 32,
+      "attach": {
+        "file": "weapons/smokebomb.gltf",
+        "bone": "handslot.l"
+      }
+    }
   }
 }

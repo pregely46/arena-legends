@@ -5,7 +5,8 @@
     {
       "file": "weapons/bow_withString.gltf",
       "bone": "handslot.l",
-      "tip": true
+      "tip": true,
+      "id": "main"
     }
   ],
   "animFiles": [
@@ -189,5 +190,47 @@
     "pxPerUnit": 100,
     "headY": 1.62,
     "dir": 3
+  },
+  "parts": {
+    "cape": [
+      "Ranger_Cape"
+    ],
+    "quiver": [
+      "Ranger_Quiver"
+    ]
+  },
+  "layers": {
+    "cape.azure": {
+      "slot": "cape",
+      "order": 10,
+      "back": 60,
+      "parts": [
+        "cape"
+      ]
+    },
+    "back.quiver": {
+      "slot": "back",
+      "order": 12,
+      "back": 58,
+      "parts": [
+        "quiver"
+      ]
+    },
+    "main.bow": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/bow_withString.gltf",
+        "bone": "handslot.l"
+      }
+    },
+    "main.xbow": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/crossbow_1handed.gltf",
+        "bone": "handslot.l"
+      }
+    }
   }
 }

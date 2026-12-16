@@ -5,11 +5,13 @@
     {
       "file": "weapons/dagger.gltf",
       "bone": "handslot.r",
-      "tip": true
+      "tip": true,
+      "id": "main"
     },
     {
       "file": "weapons/dagger.gltf",
-      "bone": "handslot.l"
+      "bone": "handslot.l",
+      "id": "off"
     }
   ],
   "animFiles": [
@@ -191,5 +193,44 @@
       "sat": 0.8,
       "bright": 0.62
     }
-  ]
+  ],
+  "parts": {
+    "cape": [
+      "RogueHooded_Cape"
+    ]
+  },
+  "layers": {
+    "cape.dusk": {
+      "slot": "cape",
+      "order": 10,
+      "back": 60,
+      "parts": [
+        "cape"
+      ]
+    },
+    "main.dagger": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/dagger.gltf",
+        "bone": "handslot.r"
+      }
+    },
+    "off.dagger": {
+      "slot": "off",
+      "order": 32,
+      "attach": {
+        "file": "weapons/dagger.gltf",
+        "bone": "handslot.l"
+      }
+    },
+    "main.sword": {
+      "slot": "main",
+      "order": 30,
+      "attach": {
+        "file": "weapons/sword_1handed.gltf",
+        "bone": "handslot.r"
+      }
+    }
+  }
 }
