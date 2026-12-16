@@ -13,6 +13,8 @@ const CLASS_IDS: ClassId[] = ['warrior', 'mage', 'assassin', 'archer', 'barbaria
 
 const N = Math.max(2, Number(process.argv[2] ?? 4) & ~1), SECS = Number(process.argv[3] ?? 20);
 const DELAY = Number(process.argv[4] ?? 0), JITTER = Number(process.argv[5] ?? 0), LOSS = Number(process.argv[6] ?? 0);
+// THROTTLE_PCT=10 emula la cuota de CPU de Render Free (≈0,1 CPU, ventanas de 100 ms de CFS): el servidor corre X ms y se detiene el resto de cada ventana
+const THROTTLE = Number(process.env.THROTTLE_PCT ?? 0);
 const PORT = 8900 + Math.floor(Math.random() * 90);
 
 const cpuTicks = (pid: number): number => { const s = readFileSync(`/proc/${pid}/stat`, 'utf8'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return Number(f[11]) + Number(f[12]); };
@@ -21,8 +23,15 @@ const pct = (a: number[], p: number): number => { if (!a.length) return 0; const
 async function main(): Promise<void> {
   const child = spawn('node', ['server/dist/index.cjs'], { env: { ...process.env, PORT: String(PORT), NODE_ENV: 'development', LOG_LEVEL: 'silent', MAX_CONNECTIONS: '200', MAX_CONN_PER_IP: '100', MAX_CONCURRENT_MATCHES: '50', GUEST_COSMETICS: 'any' }, stdio: 'ignore' });
   const pid = child.pid!;
+  let throttling = THROTTLE > 0 && THROTTLE < 100;
+  const duty = (): void => {
+    if (!throttling) return;
+    try { process.kill(pid, 'SIGCONT'); } catch { return; }
+    setTimeout(() => { if (!throttling) return; try { process.kill(pid, 'SIGSTOP'); } catch { return; } setTimeout(duty, 100 - THROTTLE); }, THROTTLE);
+  };
   const base = `127.0.0.1:${PORT}`;
   for (let i = 0; i < 100; i++) { try { const r = await fetch(`http://${base}/health`); if (r.ok) break; } catch { /* aún arrancando */ } await sleep(100); }
+  duty();
   const bots: Bot[] = [];
   const mk = (i: number): Bot => {
     const b = new Bot(`ws://${base}`, { name: `bot${i}`, seed: i + 1, delayMs: DELAY, jitterMs: JITTER });
@@ -39,6 +48,7 @@ async function main(): Promise<void> {
   if (!started) { console.log('FALLO: no todas las partidas arrancaron'); child.kill(); process.exit(1); }
   await sleep(4000);                                   // cuenta atrás
   const c0 = cpuTicks(pid), t0 = Date.now(); const hz = 100;
+  const tk0 = ((await (await fetch(`http://${base}/metrics`)).json()) as { ticks: number }).ticks;
   const rtts: number[] = []; let maxRss = 0; let mx: { avgTickUs: number; maxTickUs: number; maxLagMs: number; lagMs: number } | null = null;
   const samples = SECS; const asked = new Set<object>(); let rounds = 0; const done: { snaps: number; maxErr: number; sumErr: number; snapped: number }[] = [];
   for (let i = 0; i < samples; i++) {
@@ -47,6 +57,7 @@ async function main(): Promise<void> {
     const m = await (await fetch(`http://${base}/metrics`)).json() as { rssMb: number; avgTickUs: number; maxTickUs: number; maxLagMs: number; lagMs: number };
     maxRss = Math.max(maxRss, m.rssMb); mx = m;
   }
+  const tkRate = (((await (await fetch(`http://${base}/metrics`)).json()) as { ticks: number }).ticks - tk0) / ((Date.now() - t0) / 1000);
   const cpu = (cpuTicks(pid) - c0) / hz / ((Date.now() - t0) / 1000) * 100;
   const hp = await (await fetch(`http://${base}/health`)).json() as { matches: number };
   const finished = Math.round(rounds / 2);
@@ -55,10 +66,11 @@ async function main(): Promise<void> {
   const st = [...done, ...(bots.map(b => b.pred?.stats).filter(Boolean) as { snaps: number; maxErr: number; sumErr: number; snapped: number }[])];
   const errMed = st.reduce((a, x) => a + x.sumErr, 0) / Math.max(1, st.reduce((a, x) => a + x.snaps, 0));
   const err = bots.reduce((s, b) => s + b.errors.length, 0);
-  console.log(JSON.stringify({ jugadores: N, partidas: N / 2, segundos: SECS, retardoMs: DELAY, jitterMs: JITTER, perdidaPct: LOSS,
+  console.log(JSON.stringify({ limiteCpuPct: THROTTLE || undefined, ticksPorSeg: Math.round(tkRate * 10) / 10, jugadores: N, partidas: N / 2, segundos: SECS, retardoMs: DELAY, jitterMs: JITTER, perdidaPct: LOSS,
     cpuServidorPct: Math.round(cpu * 10) / 10, rssMaxMb: maxRss, tickMedioUs: mx?.avgTickUs, tickMaxUs: mx?.maxTickUs, atrasoBucleMsMax: mx?.maxLagMs,
     rttMsP50: pct(rtts, 0.5), rttMsP95: pct(rtts, 0.95), rttEmuladoMs: pct(rtts, 0.5) + 2 * DELAY + JITTER / 2, snapsRecibidos: bots.reduce((a, b) => a + b.snaps, 0), errPosMedioPx: Math.round(errMed * 10) / 10, errPosMaxPx: Math.round(Math.max(0, ...st.map(x => x.maxErr))), correccionesBruscas: st.reduce((a, x) => a + x.snapped, 0), kbEntraPorJugador: Math.round(bin * 10) / 10, kbSalePorJugador: Math.round(bout * 10) / 10,
     partidasActivas: hp.matches, partidasTerminadasYReiniciadas: finished, errores: err }));
+  throttling = false; try { process.kill(pid, 'SIGCONT'); } catch { /* */ }
   bots.forEach(b => b.close()); child.kill('SIGTERM'); await sleep(300); process.exit(0);
 }
 main().catch(e => { console.error(e); process.exit(1); });

@@ -38,3 +38,6 @@ Seguridad (tests/security.test.ts, tests/auth.test.ts, tests/db/policies.sql)
 Tamaño: dist/index.html 34.633.647 B (v0.7) → 34.752.380 B (v0.8), +0,3 %. Servidor empaquetado: server/dist/index.cjs 268,7 KB.
 
 NO verificado (ver KNOWN_ISSUES.md): Render y Supabase reales · iPhone/Android físicos · FPS en celulares modestos · partidas reales entre personas en redes móviles · audio · traducciones con nativos.
+
+v0.8.1 (robustez de la conexión, tras la primera prueba real): tsc limpio · npm test 273/273 (nuevas: tests/robustez.test.ts, 6) · online 38/38 · accounts 32/32 · webkit_online 12/12 · build sin sb_secret_/service_role.
+  Carga con CPU limitada (cota superior de Render Free): ver docs/LOAD_TEST_v0.8.txt (≈1,7–3 % de un núcleo por partida, 60 ticks/s sostenidos incluso al 5 % de CPU, 0 errores).

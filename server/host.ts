@@ -97,6 +97,13 @@ export class MatchHost {
     if (++this.stepsSinceSnap >= this.cfg.snapshotEvery) { this.stepsSinceSnap = 0; this.snapshot(); }
   }
 
+  /** Estado actual del rival para quien acaba de reanudar la sesión: lo que se difundió mientras estaba desconectado se perdió (si no, el aviso de «rival desconectado» podía quedar pegado). */
+  peerStateTo(p: Player): void {
+    const mine = this.players.indexOf(p), other = (1 - mine) as 0 | 1;
+    if (mine < 0) return;
+    this.send(p, this.discSince[other] !== null ? { t: 'peer', status: 'dc', side: other, left: Math.max(0, Math.round(this.cfg.reconnectGraceSec - (Date.now() - this.discSince[other]!) / 1000)) } : { t: 'peer', status: 'back', side: other });
+  }
+
   snapshot(pausedFor?: number, only?: Player): void {
     const m: ServerMsg = { t: 'snap', k: this.match.tick, ack: [this.ack[0], this.ack[1]], last: [this.lastFrame[0], this.lastFrame[1]], st: this.match.exportState(3) };
     if (pausedFor !== undefined) (m as { pausedFor?: number }).pausedFor = Math.round(pausedFor * 10) / 10;

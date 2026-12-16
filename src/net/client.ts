@@ -30,7 +30,16 @@ export class NetClient {
   /** Tiempo máximo que se intenta volver a una partida tras una caída (el servidor da su propio plazo en `welcome.cfg.grace`). */
   graceMs = 25000;
 
-  constructor(private o: NetOpts) {}
+  private lastRx = 0;
+  constructor(private o: NetOpts) {
+    // Safari iOS (y los móviles en general) pueden dejar el socket «medio muerto» al pasar a segundo plano o cambiar de red:
+    // al volver se comprueba si llegó algo reciente y, si no, se reconecta ya (sin esperar al cierre tardío del sistema).
+    try {
+      const check = (): void => { this.revive(4000); };
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      window.addEventListener('pageshow', check); window.addEventListener('online', check);
+    } catch { /* sin DOM (pruebas en Node) */ }
+  }
 
   onMessage(cb: (m: ServerMsg) => void): () => void { this.msgCbs.push(cb); return () => { this.msgCbs = this.msgCbs.filter(x => x !== cb); }; }
   onState(cb: (s: NetState) => void): () => void { this.stateCbs.push(cb); return () => { this.stateCbs = this.stateCbs.filter(x => x !== cb); }; }
@@ -86,6 +95,7 @@ export class NetClient {
       ws.send(JSON.stringify(m));
     };
     ws.onmessage = ev => {
+      this.lastRx = Date.now();
       let m: ServerMsg;
       try { m = JSON.parse(String(ev.data)) as ServerMsg; } catch { return; }
       if (m.t === 'welcome') {
@@ -132,7 +142,19 @@ export class NetClient {
   private startPing(): void {
     this.stopPing();
     const tick = (): void => { const c = ++this.pingN; this.pingAt.set(c, Date.now()); if (this.pingAt.size > 10) this.pingAt.delete(c - 10); this.send({ t: 'ping', c }); };
-    tick(); this.pingT = setInterval(tick, 2000);
+    this.lastRx = Date.now();
+    tick(); this.pingT = setInterval(() => { if (!this.revive(12000)) tick(); }, 2000);
+  }
+
+  /** Si la conexión figura abierta pero no llegó NADA en `silenceMs` (en partida llegan ~15 estados por segundo), se da por muerta y se reanuda la sesión. */
+  private revive(silenceMs: number): boolean {
+    if (!this.wantOpen || this.state !== 'open' || !this.ws || Date.now() - this.lastRx <= silenceMs) return false;
+    const old = this.ws; this.ws = null; this.stopPing();
+    old.onmessage = null; old.onclose = null;
+    try { old.close(); } catch { /* */ }
+    this.lostAt = this.lostAt || Date.now();
+    this.scheduleRetry();
+    return true;
   }
   private stopPing(): void { if (this.pingT) { clearInterval(this.pingT); this.pingT = null; } }
 

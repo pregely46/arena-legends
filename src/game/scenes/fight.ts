@@ -660,6 +660,7 @@ export class FightScene extends Phaser.Scene {
     const o = this.orun!;
     this.netT -= dt; if (this.netT > 0) return; this.netT = 0.4;
     const st = o.net.state, rtt = o.net.rtt;
+    if (o.peerGone && Date.now() - o.peerGone.since > o.net.graceMs + 3000) o.peerGone = null;   // el servidor ya habría cerrado la partida: un aviso más viejo que la gracia es obsoleto
     let msg = '', col = '#cfe6c0';
     if (st !== 'open') { msg = t('online.reconnecting'); col = '#ffb070'; }
     else if (o.peerGone) { msg = t('online.peerLost', { n: Math.max(0, Math.round(o.net.graceMs / 1000 - (Date.now() - o.peerGone.since) / 1000)) }); col = '#ffb070'; }

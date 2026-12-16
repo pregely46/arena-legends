@@ -4,7 +4,10 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-16 · Versión del juego: **v0.8** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
 
-## v0.8 — Multijugador online y competición (lo más reciente)
+## v0.8.1 — Robustez de la conexión (lo más reciente)
+Tras probar la copia /beta/ contra Render real (iPhone + Chrome) se corrigió el aviso de rival desconectado que quedaba pegado, se hicieron los latidos tolerantes y el cliente reanuda al instante una conexión muda (ver `CHANGELOG.md`, `KNOWN_ISSUES.md`). **El servidor de Render debe redesplegarse y /beta/ republicarse para tomar los cambios** (Pages sigue sin tocarse hasta que el dueño lo pida).
+
+## v0.8 — Multijugador online y competición
 Duelo 1 vs 1 en tiempo real entre dos celulares/redes distintas con **servidor autoritativo** (Node + `ws`, reutiliza `src/sim`), salas privadas, cola casual, clasificatoria online con Elo, cuentas (Supabase Auth), perfil/tienda/ranking/amigos online, revancha, reconexión (25 s). JUGAR OFFLINE y todo v0.7 siguen intactos.
 - Léelo en este orden: `docs/ONLINE_V08.md` (arquitectura, protocolo, seguridad y límites, qué está hecho/parcial/pendiente) → `docs/DESPLIEGUE_RENDER_SUPABASE.md` (pasos exactos para el dueño, sin programar) → `docs/ESTRATEGIA_RAMAS.md` → `docs/TEST_RESULTS_v0.8.txt` → `docs/LOAD_TEST_v0.8.txt`.
 - Código: `server/` (`index` HTTP+ws+`/health`, `hub` salas/colas/API, `host` partida, `backend` + `supabase` + `rewards`, `config` variables de entorno), `src/net/` (`protocol`, `client`, `predict`, `auth`, `config`), `src/game/netSession.ts` + `scenes/online.ts|account.ts` + `domDialog.ts`, `src/i18n/ui/online.ts|account.ts`, `supabase/migrations/*.sql`, `render.yaml`, `.env.example`, `online.config.json`.

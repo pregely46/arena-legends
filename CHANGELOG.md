@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.8.1 — Robustez de la conexión online (tras la primera prueba real con un iPhone)
+- **Aviso «Tu rival se desconectó» pegado:** el cliente ignoraba de quién era el aviso (el «volví» propio borraba el del rival) y lo que el servidor difunde mientras uno está desconectado se perdía. Ahora el cliente sólo atiende el estado del **rival**, al reanudar la sesión el servidor reenvía el estado real del rival (con el tiempo de gracia restante) y un aviso más viejo que la gracia se descarta.
+- **Latidos más tolerantes:** cualquier mensaje (entradas, ping de la aplicación) cuenta como prueba de vida, no sólo el `pong`; y se corta recién tras **3 latidos seguidos sin ningún tráfico** (15–20 s; antes 1 pong perdido). Se registra en el log de Render cada corte (código, duración).
+- **Safari iOS / segundo plano:** el cliente detecta una conexión «abierta pero muda» (4 s al volver a primer plano o recuperar red; 12 s en uso) y reanuda la **misma** sesión en seguida, sin esperar al cierre tardío del sistema.
+- Servidor: cada difusión se serializa una vez (sin cambio medible de CPU). `perMessageDeflate` ya estaba desactivado desde v0.8.
+- Pruebas: `tests/robustez.test.ts` (6) y medición con CPU limitada (`THROTTLE_PCT` en `tests/load.ts`, `docs/LOAD_TEST_v0.8.txt`).
+
 ## v0.8 — 2026-12-16 · Multijugador online y competición real
 - **JUGAR ONLINE** en el menú (JUGAR OFFLINE intacto, con el foco inicial de teclado en JUGAR): salas privadas con código de 6 caracteres y enlace `?room=CÓDIGO`, cola casual, clasificatoria online (sólo con cuenta) y revancha. Nunca se reemplaza a un humano por un bot; sólo se muestran los modos que el servidor ofrece de verdad.
 - **Servidor autoritativo** (`server/`, Node + `ws`) que ejecuta la misma simulación `src/sim` a 60 Hz; el cliente predice y se reconcilia (`src/net/predict.ts`). Reconexión con gracia de 25 s, sesión reanudable al recargar la pestaña, apagado ordenado, límites y antiabuso (conexiones, IP, mensajes, intentos de código).

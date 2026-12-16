@@ -19,6 +19,8 @@ interface Room {
   match: MatchHost | null; rematch: Set<string>; touched: number; createdAt: number;
 }
 
+/** Latidos seguidos (cada 5 s) sin ningún tráfico antes de cortar una conexión: 3 → entre 15 y 20 s de silencio total. */
+const HEARTBEAT_MISSES = 3;
 const rid = (n: number): string => randomBytes(n).toString('base64url');
 
 export class Hub {
@@ -40,15 +42,16 @@ export class Hub {
     const n = this.perIp.get(ip) ?? 0;
     if (n >= this.cfg.maxConnPerIp) { this.sendRaw(ws, { t: 'err', code: 'too_many_connections' }); ws.close(1008, 'ip'); return; }
     this.perIp.set(ip, n + 1);
-    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.maxMsgPerSec * 2), frames: bucket(NET.maxFramesPerSec, NET.maxFramesPerSec * 2), api: bucket(4, 20), strikes: 0, lastStrike: 0, openedAt: Date.now() };
+    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, missed: 0, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.maxMsgPerSec * 2), frames: bucket(NET.maxFramesPerSec, NET.maxFramesPerSec * 2), api: bucket(4, 20), strikes: 0, lastStrike: 0, openedAt: Date.now() };
     this.conns.add(c);
     ws.on('message', (data, isBinary) => {
+      c.alive = true;   // cualquier tráfico (entradas, ping de la aplicación) prueba que la conexión vive, aunque el pong del protocolo se demore
       if (isBinary) { this.violation(c, 'bad_message'); return; }
       const raw = typeof data === 'string' ? data : Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.concat(data as Buffer[]).toString('utf8');
       void this.onMessage(c, raw).catch(e => { log.error('msg', c.id, e instanceof Error ? e.message : 'error'); this.sendConn(c, { t: 'err', code: 'internal' }); });
     });
     ws.on('pong', () => { c.alive = true; if (c.pingSentAt && c.player) { const rtt = Date.now() - c.pingSentAt; c.player.pingMs = c.player.pingMs === null ? rtt : Math.round(c.player.pingMs * 0.6 + rtt * 0.4); } });
-    ws.on('close', () => this.onClose(c, ip));
+    ws.on('close', (code, reason) => { if (c.player?.roomCode) log.info('conexión cerrada', c.id, 'código', code, reason.toString('utf8').slice(0, 24), 'tras', Math.round((Date.now() - c.openedAt) / 1000), 's'); this.onClose(c, ip); });
     ws.on('error', () => { /* el cierre se gestiona en 'close' */ });
   }
 
@@ -66,7 +69,10 @@ export class Hub {
   /** Latidos nativos de WebSocket: mide la latencia y corta conexiones muertas (Safari suspendido, cambio de red). */
   heartbeat(): void {
     for (const c of this.conns) {
-      if (!c.alive) { c.ws.terminate(); continue; }
+      if (!c.alive) {
+        // tolerante: con la CPU de Render Free (≈0,1) o un móvil con red inestable un pong puede tardar; se corta recién tras varios latidos seguidos sin NADA de tráfico
+        if (++c.missed >= HEARTBEAT_MISSES) { log.info('latido: se corta la conexión', c.id, 'sin tráfico', c.missed * 5, 's', c.player?.roomCode ? '(en sala)' : ''); c.ws.terminate(); continue; }
+      } else c.missed = 0;
       c.alive = false; c.pingSentAt = Date.now();
       try { c.ws.ping(); } catch { /* ya cerrada */ }
     }
@@ -86,8 +92,11 @@ export class Hub {
   private sendConn(c: Conn, m: ServerMsg): void {
     if (c.ws.readyState !== 1) return;
     if (c.ws.bufferedAmount > 256 * 1024 && m.t === 'snap') return;   // cliente lento: se omiten correcciones, nunca se acumula memoria
-    const s = JSON.stringify(m); this.counters.bytesOut += s.length; c.ws.send(s);
+    // una difusión envía el MISMO objeto a ambos jugadores: se serializa una sola vez (JSON.stringify es lo más caro del envío)
+    const s = m === this.lastMsg ? this.lastStr : (this.lastStr = JSON.stringify(m), this.lastMsg = m, this.lastStr);
+    this.counters.bytesOut += s.length; c.ws.send(s);
   }
+  private lastMsg: ServerMsg | null = null; private lastStr = '';
   send = (p: Player, m: ServerMsg): void => { if (p.conn) this.sendConn(p.conn, m); };
 
   // ---------------------------------------------------------------- mensajes
@@ -128,7 +137,7 @@ export class Hub {
         const r = old.roomCode ? this.rooms.get(old.roomCode) : undefined;
         if (r) {
           this.pushRoom(r);
-          if (r.match && !r.match.ended) { const side = r.players.indexOf(old) as 0 | 1; this.send(old, { t: 'resumed', m: r.match.info(side) }); r.match.snapshot(undefined, old); }
+          if (r.match && !r.match.ended) { const side = r.players.indexOf(old) as 0 | 1; this.send(old, { t: 'resumed', m: r.match.info(side) }); r.match.peerStateTo(old); r.match.snapshot(undefined, old); }
         }
         return;
       }

@@ -1,0 +1,138 @@
+/** Robustez de la conexión online (v0.8.1): aviso de «rival desconectado» que no puede quedar pegado, latidos tolerantes y reconexión del cliente. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import { startServer, Running } from '../server/index';
+import { loadConfig } from '../server/config';
+import { Bot, sleep, until } from './helpers/onlineBot';
+import { OnlineRunner } from '../src/game/onlineRunner';
+import { NetClient } from '../src/net/client';
+import type { ClassId } from '../src/sim/config';
+
+async function server(over: Record<string, string> = {}): Promise<{ s: Running; url: string }> {
+  const { cfg } = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...over } as NodeJS.ProcessEnv);
+  const s = await startServer({ ...cfg, port: 0, host: '127.0.0.1' });
+  return { s, url: `ws://127.0.0.1:${s.port}` };
+}
+const mem = (): { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } => {
+  const m = new Map<string, string>();
+  return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: k => { m.delete(k); } };
+};
+async function match(url: string, a: ClassId = 'warrior', b: ClassId = 'mage'): Promise<[Bot, Bot]> {
+  const x = new Bot(url, { name: 'Ana', seed: 1, kv: mem() }), y = new Bot(url, { name: 'Beto', seed: 2, kv: mem() });
+  await x.connect(); await y.connect();
+  x.create(a); assert.ok(await until(() => !!x.room));
+  y.join(x.room!.code, b); assert.ok(await until(() => y.room?.players.length === 2));
+  x.ready(); y.ready();
+  assert.ok(await until(() => !!x.start && !!y.start, 15000));
+  return [x, y];
+}
+
+test('el estado del rival se reenvía al reanudar: el aviso «rival desconectado» no queda pegado', async () => {
+  const { s, url } = await server();
+  try {
+    const [a, b] = await match(url);
+    await sleep(300);
+    // B se cae (sin reconexión automática): A ve el aviso
+    b.net.close(false);
+    assert.ok(await until(() => a.peer === 'dc', 5000), 'A debería ver que B se desconectó');
+    // A también pierde la conexión y B vuelve MIENTRAS tanto: el «back» difundido se pierde para A
+    a.net.close(false);
+    await sleep(150);
+    await b.net.connect();
+    assert.ok(await until(() => b.resumed, 5000), 'B reanuda su sesión');
+    await sleep(300);
+    // A vuelve: sin el arreglo seguiría creyendo que B está caído
+    await a.net.connect();
+    assert.ok(await until(() => a.resumed, 5000), 'A reanuda su sesión');
+    assert.ok(await until(() => a.peer === 'back', 5000), 'A debe recibir el estado actual del rival (conectado)');
+    [a, b].forEach(x => x.close());
+  } finally { await s.close(); }
+});
+
+test('al reanudar con el rival realmente caído, se reenvía «dc» con el tiempo restante', async () => {
+  const { s, url } = await server({ RECONNECT_GRACE_SEC: '25' });
+  try {
+    const [a, b] = await match(url);
+    await sleep(300);
+    a.net.close(false); b.net.close(false);
+    await sleep(1200);
+    await a.net.connect();
+    assert.ok(await until(() => a.peer === 'dc', 5000), 'el rival sigue caído: debe seguir el aviso');
+    [a, b].forEach(x => x.close());
+  } finally { await s.close(); }
+});
+
+test('OnlineRunner: «resumed» limpia un aviso viejo y «dc» respeta el tiempo ya transcurrido', async () => {
+  const { s, url } = await server();
+  try {
+    const [a, b] = await match(url);
+    const r = new OnlineRunner(a.pred!, a.net);
+    const on = (m: object): void => (r as unknown as { onMsg(m: object): void }).onMsg(m);
+    on({ t: 'peer', status: 'dc', side: 1 - a.pred!.side, left: 25 });
+    assert.ok(r.peerGone && Date.now() - r.peerGone.since < 500, 'recién caído: sin tiempo transcurrido');
+    on({ t: 'peer', status: 'dc', side: 1 - a.pred!.side, left: 10 });
+    assert.ok(r.peerGone && Date.now() - r.peerGone.since >= a.net.graceMs - 10000 - 50, 'si ya pasaron 15 s de gracia, se cuenta desde ahí');
+    on({ t: 'peer', status: 'back', side: a.pred!.side });
+    assert.ok(r.peerGone, 'el «volví» PROPIO no borra el aviso del rival');
+    on({ t: 'peer', status: 'back', side: 1 - a.pred!.side });
+    assert.equal(r.peerGone, null, 'el «volvió» del rival sí lo borra');
+    on({ t: 'peer', status: 'dc', side: 1 - a.pred!.side, left: 25 });
+    on({ t: 'resumed', m: {} });
+    assert.equal(r.peerGone, null);
+    r.destroy(); [a, b].forEach(x => x.close());
+  } finally { await s.close(); }
+});
+
+/** Cliente crudo que NO contesta a los ping del protocolo (como un navegador con la pestaña congelada o una CPU saturada). */
+const mute = (url: string): Promise<WebSocket> => new Promise((res, rej) => {
+  const ws = new WebSocket(url, { autoPong: false });
+  ws.once('open', () => res(ws)); ws.once('error', rej);
+});
+
+test('latidos tolerantes: una conexión muda sobrevive 2 latidos y se corta al tercero', async () => {
+  const { s, url } = await server();
+  try {
+    const ws = await mute(url);
+    let closed = false; ws.on('close', () => { closed = true; });
+    s.hub.heartbeat();            // ping 1
+    s.hub.heartbeat();            // sin respuesta: falla 1
+    s.hub.heartbeat();            // falla 2
+    await sleep(150);
+    assert.equal(closed, false, 'tras 2 latidos sin respuesta sigue abierta (antes se cortaba al segundo)');
+    s.hub.heartbeat();            // falla 3 → corta
+    assert.ok(await until(() => closed, 3000), 'tras 3 latidos seguidos sin tráfico se corta');
+  } finally { await s.close(); }
+});
+
+test('latidos: cualquier mensaje (no sólo el pong) prueba que la conexión vive', async () => {
+  const { s, url } = await server();
+  try {
+    const ws = await mute(url);
+    let closed = false; ws.on('close', () => { closed = true; });
+    for (let i = 0; i < 8; i++) {
+      s.hub.heartbeat();
+      ws.send(JSON.stringify({ t: 'ping', c: i }));   // tráfico de la aplicación (el cliente real lo hace cada 2 s y envía entradas a 30/s)
+      await sleep(60);
+    }
+    assert.equal(closed, false, 'con tráfico, aunque no haya pong, no se corta');
+    assert.equal(s.hub.conns.size, 1);
+  } finally { await s.close(); }
+});
+
+test('cliente: una conexión «abierta» pero muda se da por muerta y reanuda la sesión', async () => {
+  const { s, url } = await server();
+  try {
+    const kv = mem();
+    const c = new NetClient({ url, name: 'Zed', kv });
+    await c.connect();
+    const first = c.welcome!.session;
+    // simula un socket medio muerto: el servidor ya no le contesta (se congela su receptor de mensajes) y pasan >12 s sin tráfico
+    const priv = c as unknown as { lastRx: number; revive(ms: number): boolean };
+    priv.lastRx = Date.now() - 20000;
+    assert.equal(priv.revive(12000), true, 'detecta el silencio');
+    assert.ok(await until(() => c.state === 'open' && c.welcome !== null && c.welcome.session === first, 8000), 'reanuda la MISMA sesión');
+    assert.equal(priv.revive(12000), false, 'con tráfico reciente no hace nada');
+    c.close();
+  } finally { await s.close(); }
+});

@@ -47,7 +47,7 @@ export class Bot {
       case 'resumed': this.resumedFlag = true; if (!this.pred) { this.start = m.m; this.pred = new Predictor(m.m); this.run(); } break;
       case 'snap': { this.snaps++; if (m.pausedFor !== undefined) this.frozenSnaps++; if (this.pred) this.events.push(...this.pred.onSnapshot(m)); break; }
       case 'end': this.end = m.e; this.stop(); break;
-      case 'peer': this.peer = m.status; break;
+      case 'peer': if (m.side !== this.pred?.side) this.peer = m.status; break;   // como el cliente real: sólo importa el estado del RIVAL
       case 'rematch': this.rematch = m.state; break;
       case 'invited': this.invited = { from: m.from, code: m.code }; break;
       case 'api.r': { const f = this.pending.get(m.id); if (f) { this.pending.delete(m.id); f(m); } break; }

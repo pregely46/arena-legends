@@ -12,7 +12,7 @@ export function take(b: Bucket, n = 1, now = Date.now()): boolean {
 }
 
 export interface Conn {
-  id: string; ws: WebSocket; ip: string; player: Player | null; alive: boolean; pingSentAt: number;
+  id: string; ws: WebSocket; ip: string; player: Player | null; alive: boolean; missed: number; pingSentAt: number;
   msgs: Bucket; frames: Bucket; api: Bucket; strikes: number; lastStrike: number; openedAt: number;
 }
 
