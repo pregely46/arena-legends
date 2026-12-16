@@ -1,3 +1,5 @@
+import type { ResolvedLook } from '../shop/looks';
+import { lookPortraitKey } from './lookArt';
 import { teamOf } from './teams';
 import Phaser from 'phaser';
 import { CLASSES, ClassId, SlotId } from '../sim/config';
@@ -41,7 +43,7 @@ export class Hud {
   private objs: Phaser.GameObjects.GameObject[] = [];
 
   private rivalId: ClassId;
-  constructor(private scene: Phaser.Scene, private player: ClassId, rival: ClassId, private training: boolean, private onPress: (s: SlotId) => void) {
+  constructor(private scene: Phaser.Scene, private player: ClassId, rival: ClassId, private training: boolean, private onPress: (s: SlotId) => void, looks: readonly (ResolvedLook | null)[] = []) {
     this.rivalId = rival;
     const D = 10000;
     this.g = scene.add.graphics().setDepth(D);
@@ -50,7 +52,8 @@ export class Hud {
     for (let i = 0; i < 2; i++) {
       const left = i === 0;
       const px = left ? 60 : 1220;
-      if (ids[i] !== 'dummy') this.objs.push(scene.add.image(px, 58, `port_${ids[i]}`).setDepth(D + 2).setScale(0.82));
+      const lk = looks[i] ? lookPortraitKey(looks[i]!) : '';
+      if (ids[i] !== 'dummy') this.objs.push(scene.add.image(px, 58, lk && scene.textures.exists(lk) ? lk : `port_${ids[i]}`).setDepth(D + 2).setScale(0.82));
       else this.objs.push(scene.add.image(px, 58, 'port_dummy').setDepth(D + 2).setScale(0.82));
       const name = text(scene, left ? 112 : 1168, 22, className(ids[i]).toUpperCase() + (i === 0 ? `  ·  ${t('hud.you')}` : training ? '' : `  ·  ${t('hud.rival')}`), 17, (CLASS_COL[ids[i]] ?? CLASS_COL.dummy).css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(left ? 0 : 1, 0).setDepth(D + 2);
       const hp = text(scene, left ? 112 + BAR_W / 2 : 1168 - BAR_W / 2, 58, '', 16, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(D + 3);

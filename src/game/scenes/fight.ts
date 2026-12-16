@@ -9,6 +9,8 @@ import { MatchRunner } from '../../sim/runner';
 import { audio } from '../audio';
 import { viewState } from '../fighterView';
 import { CharacterSkin, createSkin } from '../skin';
+import type { ResolvedLook } from '../../shop/looks';
+import { chooseLooks, looksReady } from '../looksRuntime';
 import { applyGrace, newGrace } from '../inputGrace';
 import { Hud } from '../hud';
 import { Action, clearRankedPending, keyLabel, markRankedStarted, recordMatch, settings } from '../settings';
@@ -27,7 +29,7 @@ import { Vfx } from '../vfx';
 import { applyViewport, view } from '../layout';
 import { TouchControls } from '../touch';
 
-export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string }
+export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string; /** aspectos [jugador, rival] elegidos al cargar (v0.7) */ looks?: (ResolvedLook | null)[] }
 
 /** Atajos extra del modo ratón (además de las teclas configuradas). */
 const LEGACY_SLOTS: Record<string, SlotId> = { Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4', Numpad1: 'a1', Numpad2: 'a2', Numpad3: 'a3', Numpad4: 'a4' };
@@ -68,7 +70,7 @@ export class FightScene extends Phaser.Scene {
   constructor() { super('fight'); }
 
   init(d: FightData): void {
-    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
+    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, looks: d.looks, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
     (this as { runner?: MatchRunner }).runner = undefined; (this as { match?: Match }).match = undefined;
     this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
   }
@@ -78,7 +80,8 @@ export class FightScene extends Phaser.Scene {
     const d = this.data0;
     const training = d.mode === 'training';
     // cualquier camino que llegue aquí sin los atlas cargados (p. ej. un reinicio tras descargarlos) pasa antes por la carga a demanda
-    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id))) {
+    if (!d.looks) d.looks = chooseLooks(d.player as never, training ? 'dummy' : d.rival as never);
+    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id)) || !looksReady(d.looks)) {
       startWithPacks(this, 'fight', this.data0, [d.player, d.rival]);
       return;
     }
@@ -98,7 +101,7 @@ export class FightScene extends Phaser.Scene {
     this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
     const seed = Math.floor(Math.random() * 1e9);
     this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
-    this.views = [createSkin(this, d.player, 0), createSkin(this, training ? 'dummy' : d.rival, 1)];
+    this.views = [createSkin(this, d.player, 0, d.looks[0] ?? null), createSkin(this, training ? 'dummy' : d.rival, 1, d.looks[1] ?? null)];
     // identificación de equipos: jugador azul / rival rojo, también en espejo (ver teams.ts)
     this.marks = [0, 1].map(i => {
       const tm = teamOf(i), cls = i === 0 ? d.player : training ? 'dummy' : d.rival;
@@ -107,7 +110,7 @@ export class FightScene extends Phaser.Scene {
       const ring = i === 0 ? (progress.equipped.ring.replace('rg_', '') as 'plain') : 'plain';
       return new TeamMarks(this, { team: tm, label: i === 0 ? t('hud.you') : training ? t('team.dummy') : t('hud.ai'), ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
     });
-    this.hud = new Hud(this, d.player, training ? 'dummy' : d.rival, training, s => this.pressSlot(s));
+    this.hud = new Hud(this, d.player, training ? 'dummy' : d.rival, training, s => this.pressSlot(s), d.looks);
     this.touch = new TouchControls(this, d.player, { press: s => this.pressSlot(s), lock: () => { this.lockToggled = true; this.toggleLock(); }, pause: () => this.togglePause(true), paused: () => this.paused });
     this.hud.setSlotsVisible(!this.touch.visible);
     this.crosshair = this.add.image(640, 360, 'aim').setDepth(25000).setAlpha(0.95).setVisible(settings.controlMode === 'mouse');

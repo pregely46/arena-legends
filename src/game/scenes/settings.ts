@@ -249,7 +249,7 @@ export class SettingsScene extends Phaser.Scene {
     const { profile: p, progress: g } = r.body;
     dialog(this, {
       title: t('set.import'), msg: t('set.importAsk', { n: levelInfo(g.xp).level, p: p.points, m: p.played }), yes: t('common.confirm'), danger: true,
-      onYes: () => { replaceAll(p, g); this.setMsg(t('set.importOk', { n: levelInfo(g.xp).level, p: p.points }), '#8ff090'); this.scene.restart({ cat: 'data' }); },
+      onYes: () => { replaceAll(p, g, r.body.shop); this.setMsg(t('set.importOk', { n: levelInfo(g.xp).level, p: p.points }), '#8ff090'); this.scene.restart({ cat: 'data' }); },
     });
   }
   private doReset(): void {

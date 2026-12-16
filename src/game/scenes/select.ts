@@ -141,7 +141,7 @@ export class SelectScene extends Phaser.Scene {
     const my = ++this.tok[side];
     void ensurePacks(this, [this.pick[0], this.pick[1]]).catch(() => false).then(() => {
       if (!this.sys.isActive() || my !== this.tok[side]) return;
-      const v = createSkin(this, id, side); v.setPreviewScale(0.95);
+      const v = createSkin(this, id, side, side === 0 ? undefined : null); v.setPreviewScale(0.95);
       this.views[side] = v;
     });
     const cc = CLASS_COL[id] ?? CLASS_COL.dummy;
