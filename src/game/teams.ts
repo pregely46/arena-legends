@@ -114,13 +114,12 @@ export interface MarkOpts { team: TeamStyle; label: string; ring?: RingStyle; bi
 
 /** Anillo bajo los pies + marcador sobre la cabeza de un luchador. Se mueve con `update`. */
 export class TeamMarks {
-  private ring: Phaser.GameObjects.Graphics;
+  private ring: Phaser.GameObjects.Image;
   private mark: Phaser.GameObjects.Container;
   private lab: Phaser.GameObjects.Text;
   private t = 0;
   constructor(scene: Phaser.Scene, private o: MarkOpts, private headY: number, private radius = 46) {
-    this.ring = scene.add.graphics().setDepth(68);
-    this.drawRing();
+    this.ring = scene.add.image(0, 0, this.ringTexture(scene)).setDepth(68);
     this.mark = scene.add.container(0, 0).setDepth(9500);
     const g = scene.add.graphics();
     const c = o.team.color, s = o.big ? 1.35 : 1;
@@ -136,9 +135,16 @@ export class TeamMarks {
     this.lab.setVisible(o.showLabel !== false);
     this.mark.add([g, this.lab]);
   }
-  private drawRing(): void {
-    const { team, ring = 'plain' } = this.o, g = this.ring, r = this.radius, c = team.color;
-    g.clear();
+  /** El anillo no cambia nunca: se dibuja UNA vez en una textura (y se reutiliza entre partidas). Un Graphics con ~400 comandos se vuelve a teselar en cada cuadro, que en móvil era lo más caro de la escena. */
+  private ringTexture(scene: Phaser.Scene): string {
+    const { team, ring = 'plain' } = this.o, key = `ring_${team.color}_${team.ring}_${ring}_${this.radius}`;
+    if (scene.textures.exists(key)) return key;
+    const R = Math.ceil(this.radius * 1.12 + 16), g = scene.add.graphics();
+    g.translateCanvas(R, R); this.drawRing(g); g.generateTexture(key, R * 2, R * 2); g.destroy();
+    return key;
+  }
+  private drawRing(g: Phaser.GameObjects.Graphics): void {
+    const { team, ring = 'plain' } = this.o, r = this.radius, c = team.color;
     g.fillStyle(c, 0.16); g.fillEllipse(0, 0, r * 2, r * 0.84);
     if (team.ring === 'solid') {
       g.lineStyle(5, 0x000000, 0.55); g.strokeEllipse(0, 0, r * 2, r * 0.84);
@@ -169,7 +175,6 @@ export class TeamMarks {
         else g.fillTriangle(x - 4, y + 3, x + 4, y + 3, x, y - 5);
       }
     }
-    g.setScale(1, 1);
   }
   update(x: number, y: number, dt: number, dead = false): void {
     this.t += dt;
