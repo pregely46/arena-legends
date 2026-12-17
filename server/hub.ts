@@ -40,9 +40,9 @@ export class Hub {
     if (this.closing) { ws.close(1013, 'maintenance'); return; }
     if (this.conns.size >= this.cfg.maxConnections) { this.sendRaw(ws, { t: 'err', code: 'server_full' }); ws.close(1013, 'full'); return; }
     const n = this.perIp.get(ip) ?? 0;
-    if (n >= this.cfg.maxConnPerIp) { this.sendRaw(ws, { t: 'err', code: 'too_many_connections' }); ws.close(1008, 'ip'); return; }
+    if (n >= this.cfg.maxConnPerIp) { log.info('cierre 1008 ip', n, 'conexiones desde la misma IP'); this.sendRaw(ws, { t: 'err', code: 'too_many_connections' }); ws.close(1008, 'ip'); return; }
     this.perIp.set(ip, n + 1);
-    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, missed: 0, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.maxMsgPerSec * 2), frames: bucket(NET.maxFramesPerSec, NET.maxFramesPerSec * 2), api: bucket(4, 20), strikes: 0, lastStrike: 0, openedAt: Date.now() };
+    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, missed: 0, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.burstMsgs), frames: bucket(NET.maxFramesPerSec, NET.burstFrames), api: bucket(4, 20), strikes: 0, lastStrike: 0, openedAt: Date.now() };
     this.conns.add(c);
     ws.on('message', (data, isBinary) => {
       c.alive = true;   // cualquier tráfico (entradas, ping de la aplicación) prueba que la conexión vive, aunque el pong del protocolo se demore
@@ -83,8 +83,10 @@ export class Hub {
     const now = Date.now();
     if (now - c.lastStrike > 10000) c.strikes = 0;
     c.strikes++; c.lastStrike = now;
+    // diagnóstico (sin datos personales): qué se rechazó y con cuánto cupo quedaba, para ver la causa real en los logs
+    log.info('violación', c.id, code, 'strike', c.strikes + '/8', 'cupo mensajes', Math.round(c.msgs.tokens), 'cupo tramas', Math.round(c.frames.tokens), 'conectado', Math.round((now - c.openedAt) / 1000) + 's', c.player?.roomCode ? '(en sala)' : '');
     this.sendConn(c, { t: 'err', code });
-    if (c.strikes >= 8) c.ws.close(1008, 'abuse');
+    if (c.strikes >= 8) { log.info('cierre 1008 abuse', c.id, 'último motivo', code); c.ws.close(1008, 'abuse'); }
   }
 
   // ---------------------------------------------------------------- envío
@@ -126,7 +128,7 @@ export class Hub {
 
   private async onHello(c: Conn, m: Extract<ClientMsg, { t: 'hello' }>): Promise<void> {
     if (c.player) { this.violation(c, 'bad_message'); return; }
-    if (m.v !== PROTOCOL_VERSION) { this.sendConn(c, { t: 'err', code: 'bad_version' }); c.ws.close(1008, 'version'); return; }
+    if (m.v !== PROTOCOL_VERSION) { log.info('cierre 1008 version', m.v); this.sendConn(c, { t: 'err', code: 'bad_version' }); c.ws.close(1008, 'version'); return; }
     // reanudar una sesión (caída de red, Safari suspendido, cambio de Wi-Fi a datos)
     if (m.resume) {
       const old = this.players.get(m.resume);

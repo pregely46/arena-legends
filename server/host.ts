@@ -46,7 +46,8 @@ export class MatchHost {
     for (const f of frames) {
       if (f[0] <= this.lastRecv[side]) continue;
       this.lastRecv[side] = f[0];
-      if (this.q[side].length >= NET.maxQueue) { this.dropped++; continue; }
+      // cola llena (ráfaga tras un corte de red): se descarta lo más VIEJO, lo reciente es lo que importa
+      if (this.q[side].length >= NET.maxQueue) { this.q[side].shift(); this.dropped++; }
       this.q[side].push(f);
     }
   }

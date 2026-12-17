@@ -4,7 +4,10 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-16 · Versión del juego: **v0.8** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
 
-## v0.8.1 — Robustez de la conexión (lo más reciente)
+## v0.8.2 — Bucle de cierres 1008 (lo más reciente)
+Tras la 2.ª prueba real (iPhone + Chrome contra Render) se halló y corrigió el bucle «reconectar → reenviar historial → 1008 abuse» (ver `CHANGELOG.md`). Falta: **redesplegar Render** (Manual Deploy del último commit; `autoDeploy:false`) y, con OK expreso del dueño, **republicar `beta/`**; luego otra prueba real y revisar el log (`violación`, `cierre 1008`). Nada publicado ni fusionado.
+
+## v0.8.1 — Robustez de la conexión
 Tras probar la copia /beta/ contra Render real (iPhone + Chrome) se corrigió el aviso de rival desconectado que quedaba pegado, se hicieron los latidos tolerantes y el cliente reanuda al instante una conexión muda (ver `CHANGELOG.md`, `KNOWN_ISSUES.md`). **El servidor de Render debe redesplegarse y /beta/ republicarse para tomar los cambios** (Pages sigue sin tocarse hasta que el dueño lo pida).
 
 ## v0.8 — Multijugador online y competición

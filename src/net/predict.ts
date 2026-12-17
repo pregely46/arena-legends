@@ -7,7 +7,7 @@
  * Si la predicción acertó no se nota nada; si falló, la posición se suaviza en lugar de teletransportarse.
  */
 import { Input, Match, SimEvent } from '../sim/match';
-import { InputFrame, MatchStartInfo, ServerMsg, heldOf, packInput, unpackInput } from './protocol';
+import { InputFrame, MatchStartInfo, NET, ServerMsg, heldOf, packInput, unpackInput } from './protocol';
 
 export interface SmoothOpts { /** fracción del error que se corrige de golpe (0 a 1) */ blend: number; /** a partir de este error (px) se corrige de golpe */ snapAt: number }
 const DEFAULT_SMOOTH: SmoothOpts = { blend: 0.4, snapAt: 90 };
@@ -77,7 +77,7 @@ export class Predictor {
     if (!this.frozen && this.core.state !== 'ended') {
       // si el servidor ya procesó tramas que este cliente no tiene (p. ej. tras recargar la página), se continúa desde su cuenta
       if (ack > this.seq) this.seq = ack;
-      for (let s = ack + 1; s <= this.seq; s++) {
+      for (let s = Math.max(ack + 1, this.seq - NET.maxQueue + 1); s <= this.seq; s++) {
         const f = this.hist.get(s);
         const ev = this.stepWith(f ? unpackInput(f) : heldOf(this.hist.get(s - 1) ?? null));
         this.stats.replayed++;
@@ -103,7 +103,19 @@ export class Predictor {
   }
 
   /** Entrega las tramas pendientes (para enviarlas en un lote). */
-  takeOutbox(max = 12): InputFrame[] { return this.outbox.splice(0, max); }
+  takeOutbox(max = 12): InputFrame[] {
+    // tras un corte de red se acumulan cientos de tramas viejas: el servidor sólo admite NET.maxQueue en cola y las demás se pierdan igual, y
+    // enviarlas de golpe rebasa su límite de tasa (cierre 1008). Se conservan las más recientes y las pulsaciones de las descartadas se funden en la primera.
+    const extra = this.outbox.length - NET.maxQueue;
+    if (extra > 0) {
+      const gone = this.outbox.splice(0, extra);
+      let flags = 0, press = 0;
+      for (const g of gone) { flags |= g[3]; press |= g[4]; }
+      const k = this.outbox[0]!;
+      this.outbox[0] = [k[0], k[1], k[2], k[3] | flags, k[4] | press, k[5], k[6]];
+    }
+    return this.outbox.splice(0, max);
+  }
   /** Tras reconectar: vuelve a ofrecer las tramas que el servidor no confirmó. */
   resendFrom(ack: number): void {
     const keep = this.outbox.map(f => f[0]);

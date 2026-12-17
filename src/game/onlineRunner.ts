@@ -92,7 +92,7 @@ export class OnlineRunner {
 
   flush(): void {
     const f = this.pred.takeOutbox();
-    if (f.length && !this.net.send({ t: 'in', f })) { this.pred.outbox.unshift(...f); if (this.pred.outbox.length > 600) this.pred.outbox.splice(0, this.pred.outbox.length - 600); }
+    if (f.length && !this.net.send({ t: 'in', f })) { this.pred.outbox.unshift(...f); if (this.pred.outbox.length > 4 * NET.maxQueue) this.pred.outbox.splice(0, this.pred.outbox.length - 4 * NET.maxQueue); }
   }
 
   destroy(): void { this.off(); }

@@ -8,6 +8,7 @@ import { Bot, sleep, until } from './helpers/onlineBot';
 import { OnlineRunner } from '../src/game/onlineRunner';
 import { NetClient } from '../src/net/client';
 import type { ClassId } from '../src/sim/config';
+import { emptyInput } from '../src/sim/match';
 
 async function server(over: Record<string, string> = {}): Promise<{ s: Running; url: string }> {
   const { cfg } = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...over } as NodeJS.ProcessEnv);
@@ -134,5 +135,78 @@ test('cliente: una conexión «abierta» pero muda se da por muerta y reanuda la
     assert.ok(await until(() => c.state === 'open' && c.welcome !== null && c.welcome.session === first, 8000), 'reanuda la MISMA sesión');
     assert.equal(priv.revive(12000), false, 'con tráfico reciente no hace nada');
     c.close();
+  } finally { await s.close(); }
+});
+
+// ───────────────────────── bucle de cierres 1008 tras un corte de red (v0.8.2) ─────────────────────────
+
+test('Predictor.takeOutbox: tras un corte sólo se envía lo reciente y las pulsaciones descartadas no se pierden', async () => {
+  const { s, url } = await server();
+  try {
+    const [a, b] = await match(url);
+    a.stop();
+    const p = a.pred!;
+    p.outbox.length = 0;
+    // 300 tramas viejas; sólo en la primera hay un botón pulsado (habilidad 1)
+    for (let i = 0; i < 300; i++) { const inp = emptyInput(); if (i === 0) inp.basic = true; p.step(inp); }
+    assert.ok(p.outbox.length >= 300);
+    const first = p.takeOutbox(12);
+    assert.equal(first.length, 12);
+    assert.ok(p.outbox.length <= 24, 'quedan a lo sumo NET.maxQueue tramas pendientes');
+    const lastSeq = p.seq;
+    assert.equal(first[0]![0], lastSeq - 24 + 1, 'se conservan las 24 más recientes');
+    const bits = first[0]![3] | first[0]![4];
+    assert.ok(bits !== 0, 'el golpe básico de la primera trama descartada quedó fundido en la primera conservada');
+    [a, b].forEach(x => x.close());
+  } finally { await s.close(); }
+});
+
+test('ráfaga tras un corte de red: 480 tramas de golpe no tumban la conexión (antes: cierre 1008 abuse)', async () => {
+  const { s, url } = await server();
+  try {
+    const [a, b] = await match(url);
+    a.stop(); b.stop();
+    let closeCode = 0; a.net.onMessage(() => undefined);
+    const ws = (a.net as unknown as { ws: { addEventListener(t: string, f: (e: { code: number }) => void): void } }).ws;
+    ws.addEventListener('close', e => { closeCode = e.code; });
+    let seq = 100000;
+    for (let m = 0; m < 40; m++) {
+      const f: number[][] = [];
+      for (let i = 0; i < 12; i++) f.push([seq++, 0, 0, 0, 0, 0, 0]);
+      a.net.send({ t: 'in', f } as never);
+    }
+    await sleep(600);
+    assert.equal(closeCode, 0, 'la conexión sigue abierta');
+    assert.ok(a.net.isOpen);
+    assert.ok(!a.errors.includes('rate_limited'), 'ni siquiera hubo rechazos de tasa');
+    [a, b].forEach(x => x.close());
+  } finally { await s.close(); }
+});
+
+test('bucle 1008: tras ~15 s sin red el cliente reanuda y NO es expulsado por «abuse» ni se queda congelado', async () => {
+  const { s, url } = await server();
+  try {
+    const [a, b] = await match(url);
+    a.stop();
+    const runner = new OnlineRunner(a.pred!, a.net);
+    const codes: number[] = [];
+    const hook = (): void => { const ws = (a.net as unknown as { ws: { addEventListener(t: string, f: (e: { code: number }) => void): void } | null }).ws; ws?.addEventListener('close', e => codes.push(e.code)); };
+    hook();
+    // 15 s de juego SIN conexión: el predictor sigue avanzando y acumulando tramas
+    a.net.close(false);
+    for (let i = 0; i < 900; i++) runner.advance(1 / 60, null);
+    assert.ok(a.pred!.outbox.length > 0);
+    // vuelve la red: la sesión se reanuda y el juego sigue en tiempo real durante 5 s
+    await a.net.connect(); hook();
+    let ack = 0; const side = a.pred!.side;
+    a.net.onMessage(m => { if (m.t === 'snap') ack = m.ack[side]; });
+    const ack0 = ack;
+    const t0 = Date.now(); let last = t0;
+    while (Date.now() - t0 < 5000) { const n = Date.now(); runner.advance((n - last) / 1000, null); last = n; await sleep(8); }
+    assert.ok(!codes.includes(1008), `no debe cerrarse con 1008 (códigos: ${codes.join(',') || 'ninguno'})`);
+    assert.ok(a.net.isOpen, 'la conexión sigue abierta');
+    assert.ok(!a.errors.includes('rate_limited'), `sin rechazos de tasa (errores: ${a.errors.join(',')})`);
+    assert.ok(ack > ack0 + 60, 'el servidor sigue consumiendo las entradas del jugador (no queda congelado)');
+    runner.destroy(); [a, b].forEach(x => x.close());
   } finally { await s.close(); }
 });

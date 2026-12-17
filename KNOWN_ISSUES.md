@@ -1,6 +1,7 @@
 # KNOWN_ISSUES — ARENA LEGENDS v0.8
 
 ## Modo online (v0.8)
+- **Bucle 1008 tras un corte (v0.8.2, corregido en código, sin confirmar en Render real):** ver `CHANGELOG.md`. Si reaparece, el log de Render ahora dice la causa exacta (`violación … cupo mensajes/tramas`).
 - **Trabas en el iPhone (v0.8.1, sin causa única demostrada):** la primera prueba real (iPhone + Chrome, ping ≈220–250 ms a Ohio) mostró cortes. Con ese ping la predicción del cliente se corrige a menudo (error medio 40–50 px a 250 ms en el laboratorio) y no hay compensación de lag; además un cuelgue de la conexión pausa la partida de **ambos** hasta 12 s por jugador. No se pudo medir la CPU de Render ni el rendimiento real del iPhone; los ajustes de v0.8.1 atacan las causas probables, pero hace falta otra prueba real y, si persiste, los logs de Render (cada corte queda registrado).
 - ⚠ **Nunca se probó contra Render ni Supabase reales** (hosts no alcanzables desde el entorno de desarrollo). Todo se verificó con el servidor real local, un PostgreSQL 16 local con las migraciones reales y un doble que imita la API HTTP de Supabase. Los límites reales (correos de confirmación por hora, políticas de contraseña, tiempos) pueden diferir.
 - ⚠ **Tampoco en celulares físicos ni entre humanos reales en redes móviles distintas.** Los dos clientes de prueba son navegadores independientes (Chromium y WebKit emulando iPhone) en la misma máquina.

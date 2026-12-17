@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v0.8.2 — Bucle de cierres 1008 tras un corte de red (segunda prueba real, iPhone + Chrome)
+Síntoma en Render: `conexión cerrada … código 1008 tras 1 s` cada ~2 s, y el personaje del iPhone quieto en la PC del rival.
+- **Causa (reproducida con prueba):** tras un corte (o al reanudar) el cliente acumulaba hasta 600 tramas de entrada y las enviaba a ~360 tramas/s; el servidor admite 80/s sostenidas, las rechaza (`rate_limited`) y a los 8 rechazos cierra con 1008 «abuse». El cliente reconectaba, reenviaba el mismo historial y volvía a ser expulsado. Las tramas rechazadas se descartaban, por eso el rival lo veía quieto. Un cuelgue de red de ≥3 s en el móvil (el navegador entrega de golpe lo retenido) producía el mismo cierre.
+- **Cliente:** `Predictor.takeOutbox` conserva sólo las **24 tramas más recientes** (lo que el servidor puede encolar) y funde en la primera conservada las pulsaciones/banderas de las descartadas (no se pierde un golpe o habilidad); `resendFrom` reenvía como mucho 24; tope del buzón de envíos fallidos 600 → 96.
+- **Servidor:** con la cola de entradas llena se descarta lo **más viejo** (antes lo más nuevo, que dejaba al jugador clavado en el pasado). La **capacidad de ráfaga** de los cubos de límite sube (mensajes 180→450, tramas 160→640 ≈ 8 s); las **tasas sostenidas no cambian** (90 msg/s, 80 tramas/s) ni los 8 strikes ni el resto de límites.
+- **Diagnóstico:** el log de Render registra cada violación (código, strike n/8, cupo restante de mensajes/tramas, segundos conectado) y la causa real de todo cierre 1008 (`abuse`, `ip`, `version`).
+- Pruebas: 3 nuevas en `tests/robustez.test.ts` (recorte de buzón, ráfaga de 480 tramas, 15 s sin red + reanudación con `OnlineRunner`); fallan con el código anterior (cierre 1008) y pasan con el nuevo.
+- **Requiere redesplegar Render** (servidor) **y republicar `beta/`** (cliente) para el efecto completo; sólo el servidor ya evita la expulsión.
+
 ## v0.8.1 — Robustez de la conexión online (tras la primera prueba real con un iPhone)
 - **Aviso «Tu rival se desconectó» pegado:** el cliente ignoraba de quién era el aviso (el «volví» propio borraba el del rival) y lo que el servidor difunde mientras uno está desconectado se perdía. Ahora el cliente sólo atiende el estado del **rival**, al reanudar la sesión el servidor reenvía el estado real del rival (con el tiempo de gracia restante) y un aviso más viejo que la gracia se descarta.
 - **Latidos más tolerantes:** cualquier mensaje (entradas, ping de la aplicación) cuenta como prueba de vida, no sólo el `pong`; y se corta recién tras **3 latidos seguidos sin ningún tráfico** (15–20 s; antes 1 pong perdido). Se registra en el log de Render cada corte (código, duración).

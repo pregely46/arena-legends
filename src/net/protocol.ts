@@ -17,6 +17,9 @@ export const NET = {
   /** Máximo de mensajes por segundo y de tramas de entrada por segundo aceptadas de un cliente. */
   maxMsgPerSec: 90,
   maxFramesPerSec: 80,
+  /** Ráfaga tolerada (fichas del cubo): un móvil que se queda sin red 5–8 s entrega de golpe todo lo que tenía en cola; la tasa sostenida NO cambia. */
+  burstMsgs: 450,
+  burstFrames: 640,
   /** Tope de una trama de entrada en cola y tamaño máximo de un mensaje (bytes). */
   maxQueue: 24,
   maxMsgBytes: 4096,
