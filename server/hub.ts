@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import type WebSocket from 'ws';
 import { ClassId } from '../src/sim/config';
-import { ApiError, CODE_ALPHABET, CODE_LEN, ClientMsg, ErrorCode, Loadout, MatchEnd, NET, PROTOCOL_VERSION, PlayerPublic, RoomState, ServerMsg, parseClientMsg, validName } from '../src/net/protocol';
+import { whyBad, ApiError, CODE_ALPHABET, CODE_LEN, ClientMsg, ErrorCode, Loadout, MatchEnd, NET, PROTOCOL_VERSION, PlayerPublic, RoomState, ServerMsg, parseClientMsg, validName } from '../src/net/protocol';
 import { Backend, Identity, sanitizeLoadout } from './backend';
 import { ITEM_BY_ID } from '../src/shop/catalog';
 import type { ServerConfig } from './config';
@@ -78,13 +78,13 @@ export class Hub {
     }
   }
 
-  private violation(c: Conn, code: ErrorCode): void {
+  private violation(c: Conn, code: ErrorCode, why = ''): void {
     this.counters.rejected++;
     const now = Date.now();
     if (now - c.lastStrike > 10000) c.strikes = 0;
     c.strikes++; c.lastStrike = now;
     // diagnóstico (sin datos personales): qué se rechazó y con cuánto cupo quedaba, para ver la causa real en los logs
-    log.info('violación', c.id, code, 'strike', c.strikes + '/8', 'cupo mensajes', Math.round(c.msgs.tokens), 'cupo tramas', Math.round(c.frames.tokens), 'conectado', Math.round((now - c.openedAt) / 1000) + 's', c.player?.roomCode ? '(en sala)' : '');
+    log.info('violación', c.id, code, 'strike', c.strikes + '/8', 'cupo mensajes', Math.round(c.msgs.tokens), 'cupo tramas', Math.round(c.frames.tokens), 'conectado', Math.round((now - c.openedAt) / 1000) + 's', c.player?.roomCode ? '(en sala)' : '', why ? 'motivo: ' + why : '');
     this.sendConn(c, { t: 'err', code });
     if (c.strikes >= 8) { log.info('cierre 1008 abuse', c.id, 'último motivo', code); c.ws.close(1008, 'abuse'); }
   }
@@ -106,11 +106,11 @@ export class Hub {
     this.counters.msgs++;
     if (!take(c.msgs)) { this.violation(c, 'rate_limited'); return; }
     const m = parseClientMsg(raw);
-    if (typeof m === 'string') { this.violation(c, m); return; }
+    if (typeof m === 'string') { this.violation(c, m, whyBad(raw)); return; }
     if (m.t === 'hello') { await this.onHello(c, m); return; }
     if (m.t === 'ping') { this.sendConn(c, { t: 'pong', c: m.c, s: Date.now() }); return; }
     const p = c.player;
-    if (!p) { this.violation(c, 'bad_message'); return; }
+    if (!p) { this.violation(c, 'bad_message', `t=${m.t} sin hello previo`); return; }
     switch (m.t) {
       case 'in': this.onInput(c, p, m); return;
       case 'room.create': this.createRoom(p, m.cls, m.arena ?? 'coliseum', m.loadout); return;
@@ -127,7 +127,7 @@ export class Hub {
   }
 
   private async onHello(c: Conn, m: Extract<ClientMsg, { t: 'hello' }>): Promise<void> {
-    if (c.player) { this.violation(c, 'bad_message'); return; }
+    if (c.player) { this.welcome(c, c.player); return; }   // hello repetido en una conexión ya autenticada: se responde welcome, sin strike
     if (m.v !== PROTOCOL_VERSION) { log.info('cierre 1008 version', m.v); this.sendConn(c, { t: 'err', code: 'bad_version' }); c.ws.close(1008, 'version'); return; }
     // reanudar una sesión (caída de red, Safari suspendido, cambio de Wi-Fi a datos)
     if (m.resume) {

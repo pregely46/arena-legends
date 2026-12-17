@@ -106,10 +106,12 @@ export type ServerMsg =
 /** Trama de entrada: [seq, mx, my, banderas, pulsaciones(máscara), ax, ay]. banderas: 1 libre · 2 fijar objetivo · 4 ataque básico. */
 export type InputFrame = [number, number, number, number, number, number, number];
 
+/** El protocolo (y la simulación en línea) sólo admite movimiento de 8 direcciones: el stick analógico táctil (p. ej. 0,7) se cuantiza. */
+export const quant = (v: number): number => (Number.isFinite(v) ? (v >= 0.4 ? 1 : v <= -0.4 ? -1 : 0) : 0);
 export function packInput(seq: number, i: Input): InputFrame {
   let press = 0;
   SLOTS.forEach((s, k) => { if (i.press[s]) press |= 1 << k; });
-  return [seq, i.mx, i.my, (i.free ? 1 : 0) | (i.lockToggle ? 2 : 0) | (i.basic ? 4 : 0), press, Math.round(i.ax), Math.round(i.ay)];
+  return [seq, quant(i.mx), quant(i.my), (i.free ? 1 : 0) | (i.lockToggle ? 2 : 0) | (i.basic ? 4 : 0), press, Math.round(Number.isFinite(i.ax) ? i.ax : 0), Math.round(Number.isFinite(i.ay) ? i.ay : 0)];
 }
 export function unpackInput(f: InputFrame): Input {
   const i = emptyInput();
@@ -154,6 +156,28 @@ export function validFrame(f: unknown): f is InputFrame {
   const [seq, mx, my, fl, pr, ax, ay] = f as unknown[];
   return isInt(seq, 1, 1e9) && isInt(mx, -1, 1) && isInt(my, -1, 1) && isInt(fl, 0, 7) && isInt(pr, 0, (1 << SLOTS.length) - 1)
     && typeof ax === 'number' && typeof ay === 'number' && Math.abs(ax) <= 4000 && Math.abs(ay) <= 4000 && Number.isFinite(ax) && Number.isFinite(ay);
+}
+
+/** Sólo para el log del servidor: por qué `parseClientMsg` rechazó el mensaje (tipo, largo y primer campo inválido). Nunca incluye el contenido. */
+export function whyBad(raw: string): string {
+  const head = `largo ${raw.length}`;
+  if (raw.length > NET.maxMsgBytes) return `${head}: excede ${NET.maxMsgBytes} bytes`;
+  let o: Record<string, unknown>;
+  try { const m = JSON.parse(raw) as unknown; if (!m || typeof m !== 'object' || Array.isArray(m)) return `${head}: no es un objeto`; o = m as Record<string, unknown>; } catch { return `${head}: JSON inválido`; }
+  const t = typeof o.t === 'string' ? o.t.slice(0, 16) : typeof o.t;
+  if (o.t === 'in') {
+    if (!Array.isArray(o.f)) return `t=in ${head}: f no es lista`;
+    if (o.f.length < 1 || o.f.length > 12) return `t=in ${head}: ${o.f.length} tramas (1–12)`;
+    const names = ['seq', 'mx', 'my', 'flags', 'press', 'ax', 'ay'];
+    for (let k = 0; k < o.f.length; k++) {
+      const f = o.f[k] as unknown;
+      if (validFrame(f)) continue;
+      if (!Array.isArray(f) || f.length !== 7) return `t=in ${head}: trama ${k} sin 7 campos`;
+      for (let j = 0; j < 7; j++) { const probe = f.slice(); const ok = validFrame(probe.map((v: unknown, q: number) => (q === j ? v : [1, 0, 0, 0, 0, 0, 0][q]))); if (!ok) return `t=in ${head}: trama ${k} campo ${names[j]} inválido (${typeof f[j] === 'number' ? 'valor ' + Math.round(Number(f[j]) * 100) / 100 : typeof f[j]})`; }
+      return `t=in ${head}: trama ${k} inválida`;
+    }
+  }
+  return `t=${t} ${head}`;
 }
 
 /** Valida un mensaje del cliente. Devuelve el mensaje o un código de error estable. Nunca lanza. */

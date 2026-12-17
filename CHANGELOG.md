@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.8.3 — El bucle 1008 real: el joystick táctil enviaba movimiento fraccionario (`bad_message`)
+Con el log nuevo de v0.8.2 se vio que el 1008 era `bad_message`, no `rate_limited`.
+- **Causa (reproducida con prueba):** el stick analógico del celular da `mx`/`my` fraccionarios (p. ej. 0,71 / −0,38) y `packInput` los enviaba tal cual; el protocolo exige enteros −1/0/1, así que **cada mensaje de entrada con el stick movido era inválido**. A ~30 mensajes/s son 8 strikes en ~0,25 s → cierre 1008 → reconexión → otra vez. Las entradas se descartaban, por eso el rival veía al iPhone quieto. (Con teclado, siempre enteros: no pasaba en la PC.) Un `ax`/`ay` NaN se serializaba como `null` y también era inválido.
+- **Cliente:** `packInput` cuantiza el movimiento a 8 direcciones (umbral 0,4; `quant`) y sanea `ax`/`ay`; la predicción usa la misma trama, así que coincide con el servidor. `NetClient.send` no envía nada hasta recibir `welcome` (nada se envía antes de que el servidor sepa quién es).
+- **Servidor:** un `hello` repetido en una conexión ya autenticada se responde con `welcome` sin strike. El **validador no se aflojó** (sigue rechazando fracciones) ni cambiaron límites ni strikes.
+- **Log:** `violación … motivo: t=in largo 123: trama 0 campo mx inválido (valor 0.71)` (`whyBad`: tipo, largo y primer campo inválido; nunca el contenido).
+- Pruebas (fallan sin el arreglo): cuantización, `whyBad`, `hello` repetido y «iPhone»: stick analógico + corte de 6 s + reanudación con dos `OnlineRunner` (el rival ve moverse al jugador).
+
 ## v0.8.2 — Bucle de cierres 1008 tras un corte de red (segunda prueba real, iPhone + Chrome)
 Síntoma en Render: `conexión cerrada … código 1008 tras 1 s` cada ~2 s, y el personaje del iPhone quieto en la PC del rival.
 - **Causa (reproducida con prueba):** tras un corte (o al reanudar) el cliente acumulaba hasta 600 tramas de entrada y las enviaba a ~360 tramas/s; el servidor admite 80/s sostenidas, las rechaza (`rate_limited`) y a los 8 rechazos cierra con 1008 «abuse». El cliente reconectaba, reenviaba el mismo historial y volvía a ser expulsado. Las tramas rechazadas se descartaban, por eso el rival lo veía quieto. Un cuelgue de red de ≥3 s en el móvil (el navegador entrega de golpe lo retenido) producía el mismo cierre.

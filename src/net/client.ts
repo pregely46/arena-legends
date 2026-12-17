@@ -135,7 +135,8 @@ export class NetClient {
   }
 
   send(m: ClientMsg): boolean {
-    if (!this.ws || this.ws.readyState !== 1) return false;
+    // sólo con la sesión ya aceptada (welcome): antes de eso el servidor aún no sabe quién es y todo lo que llegue sería un mensaje inválido
+    if (!this.ws || this.ws.readyState !== 1 || this.state !== 'open') return false;
     this.ws.send(JSON.stringify(m)); return true;
   }
 

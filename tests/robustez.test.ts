@@ -9,6 +9,7 @@ import { OnlineRunner } from '../src/game/onlineRunner';
 import { NetClient } from '../src/net/client';
 import type { ClassId } from '../src/sim/config';
 import { emptyInput } from '../src/sim/match';
+import { PROTOCOL_VERSION, packInput, quant, validFrame, whyBad } from '../src/net/protocol';
 
 async function server(over: Record<string, string> = {}): Promise<{ s: Running; url: string }> {
   const { cfg } = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...over } as NodeJS.ProcessEnv);
@@ -208,5 +209,76 @@ test('bucle 1008: tras ~15 s sin red el cliente reanuda y NO es expulsado por «
     assert.ok(!a.errors.includes('rate_limited'), `sin rechazos de tasa (errores: ${a.errors.join(',')})`);
     assert.ok(ack > ack0 + 60, 'el servidor sigue consumiendo las entradas del jugador (no queda congelado)');
     runner.destroy(); [a, b].forEach(x => x.close());
+  } finally { await s.close(); }
+});
+
+// ───────────────────────── v0.8.3: bad_message con el joystick táctil (stick analógico) ─────────────────────────
+
+test('packInput: el stick analógico táctil se cuantiza a 8 direcciones y la trama siempre es válida', () => {
+  for (const [mx, my] of [[0.7, -0.3], [0.39, 0.41], [-0.99, 0.5], [0, 0], [1, 1], [-0.2, 0.95], [NaN, 0.5]] as [number, number][]) {
+    const inp = emptyInput(); inp.mx = mx; inp.my = my; inp.ax = NaN;
+    const f = packInput(1, inp);
+    assert.ok(validFrame(f), `trama válida para (${mx}, ${my}): ${JSON.stringify(f)}`);
+    assert.deepEqual([f[1], f[2]], [quant(mx), quant(my)]);
+  }
+  const i = emptyInput(); i.mx = 0.7; i.my = -0.3;
+  assert.deepEqual(packInput(1, i).slice(1, 3), [1, 0]);
+});
+
+test('whyBad: el log dice qué campo falló (tipo, largo, campo) sin volcar el contenido', () => {
+  const bad = JSON.stringify({ t: 'in', f: [[1, 0.7, 0, 0, 0, 0, 0]] });
+  const w = whyBad(bad);
+  assert.match(w, /t=in/); assert.match(w, /campo mx/); assert.match(w, /largo \d+/);
+  assert.ok(!w.includes('0.7,') && !w.includes('[['), 'no vuelca la trama entera');
+  assert.match(whyBad('no es json'), /JSON inválido/);
+  assert.match(whyBad(JSON.stringify({ t: 'zzz' })), /t=zzz/);
+});
+
+test('hello repetido en una conexión ya autenticada: se responde welcome y NO suma strikes', async () => {
+  const { s, url } = await server();
+  try {
+    const ws = await new Promise<WebSocket>((res, rej) => { const w = new WebSocket(url); w.once('open', () => res(w)); w.once('error', rej); });
+    const got: string[] = []; let code = 0;
+    ws.on('message', d => { try { const j = JSON.parse(String(d)) as { t: string; code?: string }; got.push(j.t + (j.code ?? '')); } catch { /* */ } });
+    ws.on('close', c => { code = c; });
+    for (let i = 0; i < 20; i++) ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, name: 'Ana' }));
+    await sleep(500);
+    assert.equal(code, 0, 'la conexión sigue abierta');
+    assert.ok(got.filter(x => x.startsWith('welcome')).length >= 2, 'responde welcome');
+    assert.ok(!got.some(x => x.startsWith('err')), `sin errores: ${got.join(',')}`);
+    ws.close();
+  } finally { await s.close(); }
+});
+
+test('iPhone: stick táctil analógico + corte de varios segundos + reanudación: sin bad_message ni 1008 y el rival ve moverse al jugador', async () => {
+  const { s, url } = await server();
+  try {
+    const [a, b] = await match(url, 'warrior', 'warrior');
+    a.stop(); b.stop();
+    const ra = new OnlineRunner(a.pred!, a.net), rb = new OnlineRunner(b.pred!, b.net);
+    const codes: number[] = [];
+    type W = { addEventListener(t: string, f: (e: { code: number }) => void): void } | null;
+    const hook = (): void => { (a.net as unknown as { ws: W }).ws?.addEventListener('close', e => codes.push(e.code)); };
+    hook();
+    const stick = (): ReturnType<typeof emptyInput> => { const i = emptyInput(); i.mx = 0.71; i.my = -0.38; return i; };   // vector típico de stickVector
+    const pump = async (ms: number, withA: boolean): Promise<void> => {
+      const t0 = Date.now(); let last = t0;
+      while (Date.now() - t0 < ms) { const n = Date.now(); const dt = (n - last) / 1000; last = n; if (withA) ra.advance(dt, stick()); rb.advance(dt, null); await sleep(8); }
+    };
+    await pump(2500, true);
+    const mid = b.pred!.core.fighters[a.pred!.side]!; const x1 = mid.x, y1 = mid.y;
+    assert.ok(Math.hypot(x1 - a.pred!.core.fighters[1 - a.pred!.side]!.x, 0) >= 0);
+    // corte de red de 6 s: A sigue «jugando» localmente
+    a.net.close(false);
+    const t0 = Date.now(); let last = t0;
+    while (Date.now() - t0 < 6000) { const n = Date.now(); const dt = (n - last) / 1000; last = n; ra.advance(dt, stick()); rb.advance(dt, null); await sleep(8); }
+    await a.net.connect(); hook();
+    await pump(4000, true);
+    assert.ok(!codes.includes(1008), `sin cierre 1008 (códigos: ${codes.join(',') || 'ninguno'})`);
+    assert.ok(a.net.isOpen && b.net.isOpen);
+    assert.deepEqual(a.errors.filter(e => e !== 'resume_failed'), [], 'el servidor no rechazó nada');
+    const after = b.pred!.core.fighters[a.pred!.side]!;
+    assert.ok(Math.hypot(after.x - x1, after.y - y1) > 5, 'el rival ve moverse al jugador táctil (no queda quieto)');
+    ra.destroy(); rb.destroy(); [a, b].forEach(x => x.close());
   } finally { await s.close(); }
 });

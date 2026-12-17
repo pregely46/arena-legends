@@ -43,3 +43,5 @@ v0.8.1 (robustez de la conexión, tras la primera prueba real): tsc limpio · np
   Carga con CPU limitada (cota superior de Render Free): ver docs/LOAD_TEST_v0.8.txt (≈1,7–3 % de un núcleo por partida, 60 ticks/s sostenidos incluso al 5 % de CPU, 0 errores).
 
 v0.8.2 (bucle de cierres 1008 tras un corte de red): tsc limpio · npm test 276/276 (nuevas en tests/robustez.test.ts: recorte de buzón, ráfaga de 480 tramas, 15 s sin red + reanudación; las 3 fallan con el código anterior —cierre 1008— y pasan con el nuevo) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · build sin sb_secret_/service_role. Render real y celulares físicos: no verificables desde el entorno.
+
+v0.8.3 (bad_message por stick táctil fraccionario): tsc limpio · npm test 280/280 (4 nuevas en tests/robustez.test.ts; con el código anterior fallan, la del iPhone con cierre 1008) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · teams 46/46 · build sin sb_secret_/service_role. Sin iPhone ni Render reales.
