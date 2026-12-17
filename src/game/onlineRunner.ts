@@ -50,6 +50,7 @@ export class OnlineRunner {
 
   constructor(readonly pred: Predictor, readonly net: NetClient) {
     this.view = perspective(pred.core, pred.side);
+    pred.metrics = net.metrics;
     this.off = net.onMessage(m => this.onMsg(m));
   }
 

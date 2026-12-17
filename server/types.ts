@@ -13,6 +13,7 @@ export function take(b: Bucket, n = 1, now = Date.now()): boolean {
 
 export interface Conn {
   id: string; ws: WebSocket; ip: string; player: Player | null; alive: boolean; missed: number; pingSentAt: number;
+  /** capacidades que declaró el cliente en el hello (bit 0: estado compacto) */ caps: number;
   msgs: Bucket; frames: Bucket; api: Bucket; strikes: number; lastStrike: number; openedAt: number;
 }
 

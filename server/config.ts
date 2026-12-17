@@ -34,7 +34,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): { cfg: ServerCon
     maxConcurrentMatches: num(e, 'MAX_CONCURRENT_MATCHES', 6, 1, 200, errors), maxRooms: num(e, 'MAX_ROOMS', 60, 1, 1000, errors),
     reconnectGraceSec: num(e, 'RECONNECT_GRACE_SEC', 25, 5, 120, errors), pauseBudgetSec: num(e, 'PAUSE_BUDGET_SEC', 12, 0, 60, errors),
     roomTtlSec: num(e, 'ROOM_TTL_SEC', 600, 30, 7200, errors), endedRoomTtlSec: num(e, 'ENDED_ROOM_TTL_SEC', 300, 10, 3600, errors),
-    snapshotEvery: num(e, 'SNAPSHOT_EVERY', 4, 1, 12, errors),
+    snapshotEvery: num(e, 'SNAPSHOT_EVERY', 3, 1, 12, errors),
     guestCosmetics: e.GUEST_COSMETICS === 'any' ? 'any' : 'starter', logLevel: e.LOG_LEVEL === 'debug' ? 'debug' : e.LOG_LEVEL === 'silent' ? 'silent' : 'info',
     supabaseUrl: url, supabasePublishableKey: pub, supabaseSecretKey: sec,
   };

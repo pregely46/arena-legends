@@ -49,7 +49,7 @@ export interface RoomState {
 }
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; name?: string; token?: string; resume?: string; lang?: string }
+  | { t: 'hello'; v: number; name?: string; token?: string; resume?: string; lang?: string; /** capacidades del cliente: bit 0 = entiende el estado compacto */ caps?: number }
   | { t: 'ping'; c: number }
   | { t: 'room.create'; cls: ClassId; arena?: ArenaId; loadout?: Loadout }
   | { t: 'room.join'; code: string; cls: ClassId; loadout?: Loadout }
@@ -95,7 +95,7 @@ export type ServerMsg =
   | { t: 'room'; room: RoomState | null }
   | { t: 'queue'; state: 'searching' | 'cancelled'; elapsed: number; mode?: 'casual' | 'ranked'; waiting?: number }
   | { t: 'match.start'; m: MatchStartInfo }
-  | { t: 'snap'; k: number; ack: [number, number]; last: [InputFrame | null, InputFrame | null]; st: MatchSnapshot; pausedFor?: number }
+  | { t: 'snap'; k: number; ack: [number, number]; last: [InputFrame | null, InputFrame | null]; st: MatchSnapshot; pausedFor?: number; /** 1 = `st.f` viene compacto (ver snapshot.ts) */ c?: 1 }
   | { t: 'peer'; status: 'dc' | 'back'; side: 0 | 1; left?: number }
   | { t: 'end'; e: MatchEnd }
   | { t: 'rematch'; state: 'asked' | 'waiting' | 'declined' | 'start' }
@@ -193,7 +193,8 @@ export function parseClientMsg(raw: string): ClientMsg | ErrorCode {
       if (o.name !== undefined && typeof o.name !== 'string') return 'bad_message';
       if (o.token !== undefined && (typeof o.token !== 'string' || o.token.length > 3000)) return 'bad_message';
       if (o.resume !== undefined && (typeof o.resume !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(o.resume))) return 'bad_message';
-      return { t: 'hello', v: o.v as number, name: o.name as string | undefined, token: o.token as string | undefined, resume: o.resume as string | undefined, lang: typeof o.lang === 'string' ? o.lang.slice(0, 8) : undefined };
+      if (o.caps !== undefined && !isInt(o.caps, 0, 255)) return 'bad_message';
+      return { t: 'hello', v: o.v as number, name: o.name as string | undefined, token: o.token as string | undefined, resume: o.resume as string | undefined, lang: typeof o.lang === 'string' ? o.lang.slice(0, 8) : undefined, caps: o.caps as number | undefined };
     case 'ping': return isInt(o.c, 0, 2 ** 31) ? { t: 'ping', c: o.c } : 'bad_message';
     case 'room.create':
       if (!validClass(o.cls)) return 'bad_class';

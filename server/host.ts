@@ -10,6 +10,7 @@ import { InputFrame, MatchEnd, MatchStartInfo, NET, ServerMsg, heldOf, unpackInp
 import type { Player, Send } from './types';
 import type { ServerConfig } from './config';
 import type { RoomState } from '../src/net/protocol';
+import { baseFighters, compactState } from '../src/net/snapshot';
 
 const STAT_KEYS = ['damageDealt', 'damageTaken', 'blocked', 'casts', 'meleeThrown', 'meleeHit', 'projFired', 'projHit', 'interrupts', 'dodges', 'ccTime', 'distMoved', 'trapHits', 'dotDamage'] as const;
 
@@ -25,11 +26,13 @@ export class MatchHost {
   private discSince: [number | null, number | null] = [null, null];
   private pauseLeft: [number, number];
   private stepsSinceSnap = 0;
+  private base: ReturnType<typeof baseFighters>;
   stalls = 0; merged = 0; dropped = 0; steps = 0;
 
   constructor(readonly players: [Player, Player], readonly kind: RoomState['kind'], arena: RoomState['arena'], private cfg: ServerConfig, private send: Send, private onEnd: (h: MatchHost, e: MatchEnd) => void) {
     this.match = new Match({ a: players[0].cls!, b: players[1].cls!, arena });
     this.pauseLeft = [cfg.pauseBudgetSec, cfg.pauseBudgetSec];
+    this.base = baseFighters(players[0].cls!, players[1].cls!, arena);
   }
 
   info(side: 0 | 1): MatchStartInfo {
@@ -108,7 +111,12 @@ export class MatchHost {
   snapshot(pausedFor?: number, only?: Player): void {
     const m: ServerMsg = { t: 'snap', k: this.match.tick, ack: [this.ack[0], this.ack[1]], last: [this.lastFrame[0], this.lastFrame[1]], st: this.match.exportState(3) };
     if (pausedFor !== undefined) (m as { pausedFor?: number }).pausedFor = Math.round(pausedFor * 10) / 10;
-    if (only) this.send(only, m); else this.broadcast(m);
+    // el estado compacto se arma una sola vez y sólo va a quien declaró entenderlo (hello.caps bit 0): un cliente viejo sigue recibiendo el completo
+    let compact: ServerMsg | null = null;
+    for (const p of only ? [only] : this.players) {
+      if ((p.conn?.caps ?? 0) & 1) { compact ??= { ...m, st: compactState((m as Extract<ServerMsg, { t: 'snap' }>).st, this.base), c: 1 } as ServerMsg; this.send(p, compact); }
+      else this.send(p, m);
+    }
   }
 
   private broadcast(m: ServerMsg): void { for (const p of this.players) this.send(p, m); }

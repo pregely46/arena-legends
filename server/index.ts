@@ -14,9 +14,12 @@ import { SupabaseBackend } from './supabase';
 import { loadConfig, ServerConfig } from './config';
 import { Hub } from './hub';
 import { log, setLogLevel } from './log';
+import { Ring } from '../src/net/metrics';
 
 export interface Running { hub: Hub; cfg: ServerConfig; port: number; close(): Promise<void>; metrics(): Metrics }
-export interface Metrics { ticks: number; avgTickUs: number; maxTickUs: number; lagMs: number; maxLagMs: number; rssMb: number; heapMb: number; cpuUserMs: number; cpuSysMs: number }
+export interface Metrics { ticks: number; avgTickUs: number; maxTickUs: number; lagMs: number; maxLagMs: number; rssMb: number; heapMb: number; cpuUserMs: number; cpuSysMs: number;
+  /** Intervalo real entre pasadas del reloj con partidas activas (ideal 16,7 ms): p50/p99/máx (ms) y cuántas pasadas llegaron >25 ms tarde. */
+  clock: { p50: number; p99: number; max: number; late: number; n: number } }
 
 export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./backend').Backend): Promise<Running> {
   let cfg = cfgIn;
@@ -37,10 +40,11 @@ export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./ba
   const originOk = (o: string | undefined): boolean => (o ? origins.size === 0 ? cfg.env !== 'production' : origins.has(o) : cfg.allowNoOrigin);
 
   const m = { ticks: 0, sumUs: 0, maxUs: 0, lag: 0, maxLag: 0 };
+  const gap = new Ring(); let lateLoops = 0;
   const cpu0 = process.cpuUsage();
   const metrics = (): Metrics => {
     const mu = process.memoryUsage(), cu = process.cpuUsage(cpu0);
-    return { ticks: m.ticks, avgTickUs: m.ticks ? Math.round(m.sumUs / m.ticks) : 0, maxTickUs: Math.round(m.maxUs), lagMs: Math.round(m.lag * 10) / 10, maxLagMs: Math.round(m.maxLag * 10) / 10, rssMb: Math.round(mu.rss / 1048576), heapMb: Math.round(mu.heapUsed / 1048576), cpuUserMs: Math.round(cu.user / 1000), cpuSysMs: Math.round(cu.system / 1000) };
+    return { ticks: m.ticks, avgTickUs: m.ticks ? Math.round(m.sumUs / m.ticks) : 0, maxTickUs: Math.round(m.maxUs), lagMs: Math.round(m.lag * 10) / 10, maxLagMs: Math.round(m.maxLag * 10) / 10, rssMb: Math.round(mu.rss / 1048576), heapMb: Math.round(mu.heapUsed / 1048576), cpuUserMs: Math.round(cu.user / 1000), cpuSysMs: Math.round(cu.system / 1000), clock: { p50: Math.round(gap.pct(0.5) * 10) / 10, p99: Math.round(gap.pct(0.99) * 10) / 10, max: Math.round(gap.max * 10) / 10, late: lateLoops, n: gap.n } };
   };
 
   const server = http.createServer((req, res) => {
@@ -65,15 +69,22 @@ export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./ba
     if (!originOk(req.headers.origin)) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); socket.destroy(); return; }
     const fwd = cfg!.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() : '';
     const ip = fwd || req.socket.remoteAddress || 'unknown';
+    (socket as import('node:net').Socket).setNoDelay?.(true);                 // sin algoritmo de Nagle: cada estado sale al instante (ws ya lo hace; se deja explícito)
+    (socket as import('node:net').Socket).setKeepAlive?.(true, 20000);        // sondeo TCP: detecta antes conexiones muertas y mantiene vivos los NAT móviles
     wss.handleUpgrade(req, socket, head, ws => hub.accept(ws, ip));
   });
 
   // reloj del servidor: pasos fijos de 1/60 s con corrección de deriva; sólo se simulan las partidas activas
   const dtMs = RULES.fixedDt * 1000;
   let last = performance.now(), acc = 0, timer: NodeJS.Timeout | null = null, stopped = false;
+  let lastLog = performance.now(), cpuLog = process.cpuUsage(), gapLog = new Ring(), lateLog = 0;
   const loop = (): void => {
     if (stopped) return;
     const now = performance.now();
+    if (hub.hosts.size > 0) {   // deriva del reloj: sólo se mide con partidas activas (un servidor ocioso no importa)
+      const g = now - last; gap.push(g); gapLog.push(g);
+      if (g > dtMs + 25) { lateLoops++; lateLog++; }
+    }
     acc += now - last; last = now;
     let n = 0;
     const t0 = performance.now();
@@ -89,6 +100,14 @@ export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./ba
     const wait = Math.max(1, dtMs - acc - (performance.now() - now));
     m.lag = Math.max(0, acc); m.maxLag = Math.max(m.maxLag, m.lag);
     timer = setTimeout(loop, wait);
+    // una línea cada 30 s si hubo partidas: deriva del reloj y CPU del proceso (para ver en Render si el plan gratuito se queda corto)
+    if (now - lastLog >= 30000) {
+      if (gapLog.n > 0) {
+        const cu = process.cpuUsage(cpuLog), el = now - lastLog;
+        log.info('reloj', `${gapLog.n} pasadas`, `intervalo p50 ${Math.round(gapLog.pct(0.5) * 10) / 10} p99 ${Math.round(gapLog.pct(0.99) * 10) / 10} máx ${Math.round(gapLog.max)} ms (ideal ${Math.round(dtMs * 10) / 10})`, `tardías>25ms ${lateLog}`, `partidas ${hub.hosts.size}`, `cpu ${Math.round(((cu.user + cu.system) / 1000 / el) * 1000) / 10}%`);
+      }
+      lastLog = now; cpuLog = process.cpuUsage(); gapLog = new Ring(); lateLog = 0;
+    }
   };
   timer = setTimeout(loop, dtMs);
   const hb = setInterval(() => hub.heartbeat(), 5000);

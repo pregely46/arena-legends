@@ -4,6 +4,7 @@
  * guardada, para volver a la misma partida) → failed.
  */
 import { ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg } from './protocol';
+import { NetMetrics } from './metrics';
 
 export type NetState = 'idle' | 'waking' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'failed';
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -40,6 +41,9 @@ export class NetClient {
       window.addEventListener('pageshow', check); window.addEventListener('online', check);
     } catch { /* sin DOM (pruebas en Node) */ }
   }
+
+  /** Métricas de la partida en curso (estados por segundo, bytes, edad…). */
+  readonly metrics = new NetMetrics();
 
   onMessage(cb: (m: ServerMsg) => void): () => void { this.msgCbs.push(cb); return () => { this.msgCbs = this.msgCbs.filter(x => x !== cb); }; }
   onState(cb: (s: NetState) => void): () => void { this.stateCbs.push(cb); return () => { this.stateCbs = this.stateCbs.filter(x => x !== cb); }; }
@@ -91,13 +95,16 @@ export class NetClient {
     this.cancel = () => { if (!done) { done = true; clearTimeout(timer); this.wantOpen = false; try { ws.close(); } catch { /* */ } this.set('closed'); fail(new NetError('cancelled')); } };
     ws.onopen = () => {
       const saved = this.o.kv?.getItem(SESSION_KEY) ?? null;
-      const m: ClientMsg = { t: 'hello', v: PROTOCOL_VERSION, name: this.o.name, token: this.o.token, lang: this.o.lang, ...(saved && /^[A-Za-z0-9_-]{16,64}$/.test(saved) ? { resume: saved } : {}) };
+      const m: ClientMsg = { t: 'hello', v: PROTOCOL_VERSION, name: this.o.name, token: this.o.token, lang: this.o.lang, caps: 1, ...(saved && /^[A-Za-z0-9_-]{16,64}$/.test(saved) ? { resume: saved } : {}) };
       ws.send(JSON.stringify(m));
     };
     ws.onmessage = ev => {
       this.lastRx = Date.now();
       let m: ServerMsg;
-      try { m = JSON.parse(String(ev.data)) as ServerMsg; } catch { return; }
+      const raw = String(ev.data);
+      this.metrics.bytesIn += raw.length;
+      try { m = JSON.parse(raw) as ServerMsg; } catch { return; }
+      if (m.t === 'snap') this.metrics.onSnapshot(raw.length);
       if (m.t === 'welcome') {
         this.welcome = m; this.graceMs = m.cfg.grace * 1000; this.retry = 0;
         try { this.o.kv?.setItem(SESSION_KEY, m.session); } catch { /* almacenamiento no disponible */ }
@@ -137,7 +144,8 @@ export class NetClient {
   send(m: ClientMsg): boolean {
     // sólo con la sesión ya aceptada (welcome): antes de eso el servidor aún no sabe quién es y todo lo que llegue sería un mensaje inválido
     if (!this.ws || this.ws.readyState !== 1 || this.state !== 'open') return false;
-    this.ws.send(JSON.stringify(m)); return true;
+    const s = JSON.stringify(m); this.metrics.bytesOut += s.length;
+    this.ws.send(s); return true;
   }
 
   private startPing(): void {

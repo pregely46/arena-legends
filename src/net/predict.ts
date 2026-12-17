@@ -7,10 +7,17 @@
  * Si la predicción acertó no se nota nada; si falló, la posición se suaviza en lugar de teletransportarse.
  */
 import { Input, Match, SimEvent } from '../sim/match';
+import { RULES } from '../sim/config';
+import { NetMetrics } from './metrics';
+import { FighterState, baseFighters, expandState } from './snapshot';
 import { InputFrame, MatchStartInfo, NET, ServerMsg, heldOf, packInput, unpackInput } from './protocol';
 
-export interface SmoothOpts { /** fracción del error que se corrige de golpe (0 a 1) */ blend: number; /** a partir de este error (px) se corrige de golpe */ snapAt: number }
-const DEFAULT_SMOOTH: SmoothOpts = { blend: 0.4, snapAt: 90 };
+export interface SmoothOpts {
+  /** constante de tiempo (s) con la que el error visible decae; no depende de cuántos estados lleguen por segundo */ tau: number;
+  /** tope de corrección por paso (px): un error grande se absorbe en un deslizamiento, no en un salto */ maxStep: number;
+  /** a partir de este error (px) se corrige de golpe (teletransportes reales: parpadeo, embestida) */ snapAt: number;
+}
+const DEFAULT_SMOOTH: SmoothOpts = { tau: 0.05, maxStep: 10, snapAt: 220 };
 
 export class Predictor {
   readonly core: Match;
@@ -24,13 +31,19 @@ export class Predictor {
   private recent: { seq: number; sig: string }[] = [];
   private endedEmitted = false;
   lastK = -1;
+  private base: FighterState[];
+  /** Error visible que falta por absorber por luchador (hacia dónde deben moverse x,y para coincidir con la predicción corregida). */
+  private resid: { x: number; y: number }[] = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+  /** Métricas opcionales (las pone OnlineRunner): error de predicción, correcciones y coste de rehacer pasos. */
+  metrics: NetMetrics | null = null;
   /** Métricas de calidad de la predicción (para pruebas y para el indicador de red). */
   stats = { snaps: 0, replayed: 0, maxErr: 0, sumErr: 0, snapped: 0, stale: 0 };
 
-  constructor(readonly info: MatchStartInfo, private smooth: SmoothOpts = DEFAULT_SMOOTH) {
+  constructor(readonly info: MatchStartInfo, private smooth: SmoothOpts = { ...DEFAULT_SMOOTH }) {
     this.side = info.side;
     this.core = new Match({ a: info.players[0].cls, b: info.players[1].cls, arena: info.arena });
     this.core.passive = true;
+    this.base = baseFighters(info.players[0].cls, info.players[1].cls, info.arena);
     this.remote = heldOf(null);
   }
 
@@ -60,7 +73,21 @@ export class Predictor {
     this.outbox.push(frame);
     const ev = this.stepWith(unpackInput(frame));
     for (const e of ev) this.note(e, seq);
+    this.absorb();
     return ev;
+  }
+
+  /** Absorbe un trozo del error visible pendiente (se llama en cada paso). Mueve x,y y también px,py para no crear un tirón en la interpolación. */
+  private absorb(): void {
+    const k = 1 - Math.exp(-RULES.fixedDt / this.smooth.tau);
+    this.core.fighters.forEach((f, i) => {
+      const r = this.resid[i]!, m = Math.hypot(r.x, r.y);
+      if (m < 0.05) { r.x = 0; r.y = 0; return; }
+      const take = Math.min(m * k, this.smooth.maxStep), s = take / m;
+      const dx = r.x * s, dy = r.y * s;
+      f.x += dx; f.y += dy; f.px += dx; f.py += dy; r.x -= dx; r.y -= dy;
+      if (this.metrics) this.metrics.jump.push(take);
+    });
   }
 
   /** Corrección del servidor. Devuelve sólo los eventos NUEVOS (los que ya se mostraron por predicción no se repiten). */
@@ -69,11 +96,12 @@ export class Predictor {
     this.lastK = m.k;
     const out: SimEvent[] = [];
     const before = this.core.fighters.map(f => ({ x: f.x, y: f.y, px: f.px, py: f.py }));
-    this.core.importState(m.st);
+    this.core.importState(m.c ? expandState(m.st, this.base) : m.st);
     this.remote = heldOf(m.last[1 - this.side]);
     this.frozen = m.pausedFor !== undefined;
     this.stats.snaps++;
     const ack = m.ack[this.side];
+    const r0 = this.metrics ? performance.now() : 0;
     if (!this.frozen && this.core.state !== 'ended') {
       // si el servidor ya procesó tramas que este cliente no tiene (p. ej. tras recargar la página), se continúa desde su cuenta
       if (ack > this.seq) this.seq = ack;
@@ -84,15 +112,21 @@ export class Predictor {
         for (const e of ev) if (this.fresh(e, s)) { this.note(e, s); out.push(e); }
       }
     }
-    // suavizado: el error de posición se reparte entre varios pasos en lugar de un salto
+    if (this.metrics) this.metrics.replayMs.push(performance.now() - r0);
+    // suavizado: la partida queda en el estado corregido, pero lo que se VE sigue desde donde estaba y el error se absorbe de a poco en cada paso
+    // (antes se mezclaba una fracción por cada estado recibido: la velocidad de corrección dependía de los estados por segundo y se veía a saltos)
     this.core.fighters.forEach((f, i) => {
-      const b = before[i]!, err = Math.hypot(f.x - b.x, f.y - b.y);
+      const b = before[i]!, ex = f.x - b.x, ey = f.y - b.y, err = Math.hypot(ex, ey);
       this.stats.maxErr = Math.max(this.stats.maxErr, err); this.stats.sumErr += err;
+      if (this.metrics) (i === this.side ? this.metrics.errSelf : this.metrics.errPeer).push(err);
+      const r = this.resid[i]!;
       if (err > 0 && err < this.smooth.snapAt && this.core.state !== 'ended') {
-        const k = this.smooth.blend;
-        f.x = b.x + (f.x - b.x) * k; f.y = b.y + (f.y - b.y) * k;
-        f.px = b.px + (f.px - b.px) * k; f.py = b.py + (f.py - b.py) * k;
-      } else if (err >= this.smooth.snapAt) { this.stats.snapped++; f.px = f.x; f.py = f.y; }
+        f.x = b.x; f.y = b.y; f.px = b.px; f.py = b.py;   // lo visible no se mueve de golpe
+        r.x = ex; r.y = ey;
+      } else {
+        r.x = 0; r.y = 0;
+        if (err >= this.smooth.snapAt) { this.stats.snapped++; if (this.metrics) this.metrics.jump.push(err); f.px = f.x; f.py = f.y; }
+      }
     });
     if (this.core.state === 'ended' && !this.endedEmitted) {
       this.endedEmitted = true;

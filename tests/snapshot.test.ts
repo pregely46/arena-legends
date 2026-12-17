@@ -72,3 +72,34 @@ test('con redondeo de red (milésimas) la copia se mantiene a menos de 12 px del
   }
   assert.ok(worst < 12, `peor desviación ${worst.toFixed(3)} px`);
 });
+
+// ───────────────────────── estado compacto (v0.8.4) ─────────────────────────
+import { baseFighters, compactState, expandState } from '../src/net/snapshot';
+
+test('estado compacto: la expansión devuelve EXACTAMENTE el estado original, con todas las clases, y es mucho más chico', () => {
+  let sumFull = 0, sumCompact = 0, n = 0;
+  for (const a of FIGHTER_IDS) for (const b of FIGHTER_IDS) {
+    const arena = ARENA_IDS[(FIGHTER_IDS.indexOf(a) + FIGHTER_IDS.indexOf(b)) % ARENA_IDS.length]!;
+    const f = script(11 + FIGHTER_IDS.indexOf(a) * 7 + FIGHTER_IDS.indexOf(b)), m = new Match({ a, b, arena });
+    const base = baseFighters(a, b, arena);
+    for (let t = 0; t < 1200; t += 37) {
+      run(m, f, t, t + 37);
+      const st = m.exportState(3), c = compactState(st, base);
+      assert.deepEqual(expandState(JSON.parse(JSON.stringify(c)), base), JSON.parse(JSON.stringify(st)), `${a} vs ${b} t=${t}`);
+      sumFull += JSON.stringify(st).length; sumCompact += JSON.stringify(c).length; n++;
+    }
+  }
+  assert.ok(sumCompact < sumFull * 0.65, `el compacto pesa ${Math.round((sumCompact / sumFull) * 100)}% del completo (esperado < 65%)`);
+  console.log(`      estado compacto: ${Math.round(sumFull / n)} → ${Math.round(sumCompact / n)} bytes de media (${Math.round((sumCompact / sumFull) * 100)}%)`);
+});
+
+test('estado compacto: importar el compacto expandido es idéntico a importar el completo (y sigue igual de determinista)', () => {
+  const f = script(5), a = new Match({ a: 'warrior', b: 'rogue' }), full = new Match({ a: 'warrior', b: 'rogue' }), comp = new Match({ a: 'warrior', b: 'rogue' });
+  const base = baseFighters('warrior', 'rogue', a.arena);
+  run(a, f, 0, 500);
+  const st = a.exportState(3);
+  full.importState(JSON.parse(JSON.stringify(st)));
+  comp.importState(expandState(JSON.parse(JSON.stringify(compactState(st, base))), base));
+  run(full, f, 500, 900); run(comp, f, 500, 900);
+  assert.deepEqual(JSON.parse(JSON.stringify(comp.exportState(3))), JSON.parse(JSON.stringify(full.exportState(3))));
+});

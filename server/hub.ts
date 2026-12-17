@@ -42,7 +42,7 @@ export class Hub {
     const n = this.perIp.get(ip) ?? 0;
     if (n >= this.cfg.maxConnPerIp) { log.info('cierre 1008 ip', n, 'conexiones desde la misma IP'); this.sendRaw(ws, { t: 'err', code: 'too_many_connections' }); ws.close(1008, 'ip'); return; }
     this.perIp.set(ip, n + 1);
-    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, missed: 0, pingSentAt: 0, msgs: bucket(NET.maxMsgPerSec, NET.burstMsgs), frames: bucket(NET.maxFramesPerSec, NET.burstFrames), api: bucket(4, 20), strikes: 0, lastStrike: 0, openedAt: Date.now() };
+    const c: Conn = { id: rid(4), ws, ip, player: null, alive: true, missed: 0, pingSentAt: 0, caps: 0, msgs: bucket(NET.maxMsgPerSec, NET.burstMsgs), frames: bucket(NET.maxFramesPerSec, NET.burstFrames), api: bucket(4, 20), strikes: 0, lastStrike: 0, openedAt: Date.now() };
     this.conns.add(c);
     ws.on('message', (data, isBinary) => {
       c.alive = true;   // cualquier tráfico (entradas, ping de la aplicación) prueba que la conexión vive, aunque el pong del protocolo se demore
@@ -127,6 +127,7 @@ export class Hub {
   }
 
   private async onHello(c: Conn, m: Extract<ClientMsg, { t: 'hello' }>): Promise<void> {
+    c.caps = m.caps ?? 0;
     if (c.player) { this.welcome(c, c.player); return; }   // hello repetido en una conexión ya autenticada: se responde welcome, sin strike
     if (m.v !== PROTOCOL_VERSION) { log.info('cierre 1008 version', m.v); this.sendConn(c, { t: 'err', code: 'bad_version' }); c.ws.close(1008, 'version'); return; }
     // reanudar una sesión (caída de red, Safari suspendido, cambio de Wi-Fi a datos)

@@ -37,6 +37,7 @@ export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; d
 export interface OnlineData { net: NetClient; pred: Predictor; info: MatchStartInfo; names: [string, string] }
 
 /** Atajos extra del modo ratón (además de las teclas configuradas). */
+const NETDEBUG = typeof location !== 'undefined' && /[?&]netdebug/.test(location.search);   // línea de diagnóstico de red en pantalla (celulares sin consola)
 const LEGACY_SLOTS: Record<string, SlotId> = { Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4', Numpad1: 'a1', Numpad2: 'a2', Numpad3: 'a3', Numpad4: 'a4' };
 /** Color del tajo según la clase (ligero / pesado). */
 const SLASH_COL: Record<string, number> = { warrior: 0xdce8ff, assassin: 0xd9c4ff, barbarian: 0xffc890, rogue: 0xc8ff9a };
@@ -176,7 +177,7 @@ export class FightScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); this.marks.forEach(m => m.destroy()); });
 
     audio.unlock(); audio.applyVolumes(); audio.setSurface(arenaId); audio.music('combat', arenaId);
-    if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __arena: FightScene }).__arena = this;
+    if (new URLSearchParams(location.search).has('debug')) { (window as unknown as { __arena: FightScene }).__arena = this; (window as unknown as { __netReport: () => unknown }).__netReport = () => this.orun ? { ...this.orun.net.metrics.report(), rtt: this.orun.net.rtt, replays: this.orun.pred.stats } : null; }
   }
 
   // ------------------------------------------------------------------ entrada y pausa
@@ -287,8 +288,10 @@ export class FightScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ bucle
 
+  private lastUpd = 0;
   override update(_t: number, dtMs: number): void {
     if (!this.runner || !this.match) return; // esperando la carga a demanda de los atlas
+    const w0 = performance.now();
     const real = Math.min(0.1, dtMs / 1000);
     const p = this.input.activePointer;
     if (settings.controlMode === 'mouse') this.crosshair.setPosition(p.worldX, p.worldY).setAlpha(this.hud.overUi || p.y > 636 ? 0.25 : 0.95);
@@ -321,6 +324,7 @@ export class FightScene extends Phaser.Scene {
     this.touch.update(m.fighters[0], this.paused);
 
     if (this.orun && this.netTxt) this.drawNet(real);
+    if (this.orun) { const w1 = performance.now(); if (this.lastUpd) this.orun.net.metrics.onFrame(w0 - this.lastUpd, w1 - w0); this.lastUpd = w0; }
     if (m.state === 'ended' && !this.finished) {
       if (this.endTimer < 0) this.endTimer = 0;
       this.endTimer += real;
@@ -665,7 +669,7 @@ export class FightScene extends Phaser.Scene {
     if (st !== 'open') { msg = t('online.reconnecting'); col = '#ffb070'; }
     else if (o.peerGone) { msg = t('online.peerLost', { n: Math.max(0, Math.round(o.net.graceMs / 1000 - (Date.now() - o.peerGone.since) / 1000)) }); col = '#ffb070'; }
     else if (o.pred.frozen) { msg = t('online.paused'); col = '#ffe9a0'; }
-    else if (rtt !== null) { col = rtt < 80 ? '#bfe8a8' : rtt < 160 ? '#ffe9a0' : '#ff9a80'; msg = `● ${rtt} ms`; }
+    else if (rtt !== null) { col = rtt < 80 ? '#bfe8a8' : rtt < 160 ? '#ffe9a0' : '#ff9a80'; msg = `● ${rtt} ms`; if (NETDEBUG) msg += ' · ' + o.net.metrics.brief(); }
     this.netTxt!.setText(msg).setColor(col).setAlpha(rtt !== null && rtt < 160 && st === 'open' && !o.peerGone ? 0.55 : 1);
   }
 
