@@ -63,6 +63,13 @@ function onlineConfig() {
   return cfg;
 }
 
+/** Identificador visible de la compilación (meta «arena-build» del HTML): versión + commit, para comprobar qué se publicó. */
+const BUILD = (() => {
+  let h = 'sin-git';
+  try { h = require('child_process').execSync('git rev-parse --short HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* sin git */ }
+  return 'v0.8.1+' + h;
+})();
+
 esbuild.build({
   entryPoints: [path.resolve(root, entry)],
   bundle: true,
@@ -94,6 +101,7 @@ ${notices}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Arena Legends">
 <meta name="theme-color" content="#0b0806">
+<meta name="arena-build" content="${BUILD}">
 <title>ARENA LEGENDS v0.6</title>
 <style>
 html,body{margin:0;height:100%;background:#0b0806;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
