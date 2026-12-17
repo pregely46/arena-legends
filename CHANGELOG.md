@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.8.5 — Fluidez online, segunda vuelta (medida) — ver `docs/FLUIDEZ_V08_5.md`
+- **Relé de la entrada del rival (`pin`, `hello.caps` bit 1):** el servidor reenvía al instante la entrada más nueva del rival cuando cambia de verdad; el predictor la aplica («la más nueva gana» frente al estado). Error de posición del rival (media/p95): 8,4/60 → 6,4/48,7 px (220 ms ±25), 11,1/68 → 9,2/56 (±60), 10,3/71 → 7,8/51 (cortes de 400 ms).
+- **Ventana de corrección adaptativa** según jitter vivo (25–70 ms) y tope de 12 px por paso; el jugador local ya se movía en el mismo paso y con las mismas 8 direcciones (ahora con prueba).
+- **Servidor:** bucle con calendario absoluto y reloj monótono (sin acumular atraso tras un pico; re-sincroniza si pasan > 250 ms), un solo envío de estado por pasada tras simular, partidas escalonadas, `resincronizaciones` en el log `reloj`. 30 Hz probado: mejora marginal y solo en un escenario (+50 % de ancho de banda) → por defecto sigue 20 Hz (`SNAPSHOT_EVERY=2` opcional).
+- **Cliente táctil:** el anillo de equipo pasa a textura y las partes fijas del HUD se dibujan una sola vez (mismo aspecto, verificado con capturas): −26 % de memoria asignada por cuadro y −28 % de comandos de Graphics (proxy Chromium con CPU ×4/×6; no es un iPhone).
+- **`?netdebug=1`:** panel de diagnóstico (FPS, tiempo de cuadro p95, RTT, jitter, edad del estado, correcciones/s…).
+- Sin cambios en validaciones, límites ni claves. Sin cambios de peso: la división del HTML se evaluó y **no** se aplicó (ver el informe). Requiere redesplegar Render para el relé y el bucle nuevo; los clientes y servidores anteriores siguen siendo compatibles.
+
 ## v0.8.4 — Fluidez del modo online (medida) — ver `docs/FLUIDEZ_V08_4.md`
 - **Medición:** `src/net/metrics.ts` (estados/s, intervalo, bytes, edad al dibujar, error de predicción propio/rival, correcciones, FPS/cuadro), `tests/netperf.ts` + proxy de latencia `tests/helpers/latproxy.ts`, `tests/browser/netperf.py`, `?netdebug=1` (línea de diagnóstico en pantalla) y `__netReport()` con `?debug=1`.
 - **Suavizado continuo de correcciones:** el error visible del rival se absorbe en cada paso (tau 50 ms, tope 10 px/paso) en vez de una fracción por estado recibido. Saltos visibles por paso: p99 ≈ 50–60 px → 10 px (máx 125–234 → 10, salvo cortes de red > 400 ms). Costo medido: el rival se dibuja más rezagado tras un cambio de dirección (error medio 5,4 → 8,4 px; p95 37 → 60 px).

@@ -2,9 +2,12 @@
 
 Documento de traspaso: permite retomar desde una conversación nueva sin contexto previo. Complementa `CLAUDE.md` (reglas permanentes). **Actualizalo al final de cada sesión.**
 
-Última actualización: 2026-12-16 · Versión del juego: **v0.8** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
+Última actualización: 2026-12-16 · Versión del juego: **v0.8.5** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
 
-## v0.8.4 — Fluidez online medida (lo más reciente)
+## v0.8.5 — Fluidez online, segunda vuelta (lo más reciente)
+Ver `docs/FLUIDEZ_V08_5.md` (tabla antes/después, 30 Hz descartado como valor por defecto, perfil del cliente como proxy, análisis del peso del HTML sin cambios). Pendiente del dueño: redesplegar Render (relé `pin` + bucle nuevo) y probar la beta con `?netdebug=1` en el iPhone (captura del panel). Nada fusionado a `main`; la raíz de Pages sigue en v0.7.
+
+## v0.8.4 — Fluidez online medida
 Ver `docs/FLUIDEZ_V08_4.md` (antes/después, límites físicos). Pendiente del dueño: probar la beta con `?netdebug=1` en el iPhone y pasar la línea que aparece sobre el campo; decidir si cambiar la región de Render (servicio nuevo, gratis) para bajar el ping. Nada fusionado a `main`; la raíz de Pages sigue en v0.7.
 
 ## v0.8.3 — Causa real del 1008: stick táctil fraccionario
