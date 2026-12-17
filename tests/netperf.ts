@@ -31,13 +31,14 @@ async function main(): Promise<void> {
   const s = await startServer({ ...cfg, port: 0, host: '127.0.0.1' });
   const proxy = await startProxy(`ws://127.0.0.1:${s.port}`, { oneWayMs: ONE, jitterMs: JIT, stallPct: STALLP, stallMs: STALLMS });
   const a = new Bot(proxy.url, { name: 'Ana', seed: 1, kv: mem() }), b = new Bot(proxy.url, { name: 'Beto', seed: 2, kv: mem() });
+  if (process.env.CAPS) for (const x of [a, b]) (x.net as unknown as { o: { caps?: number } }).o.caps = Number(process.env.CAPS);
   await a.connect(); await b.connect();
   a.create('warrior'); await until(() => !!a.room, 15000);
   b.join(a.room!.code, 'warrior'); await until(() => b.room?.players.length === 2, 15000);
   a.ready(); b.ready();
   if (!(await until(() => !!a.start && !!b.start, 20000))) throw new Error('la partida no arrancó');
   a.stop(); b.stop();
-  if (process.env.SMOOTH) { const [tau, maxStep, snapAt] = process.env.SMOOTH.split(',').map(Number); for (const x of [a, b]) Object.assign((x.pred as unknown as { smooth: object }).smooth, { tau, maxStep, snapAt: snapAt ?? 220 }); }
+  if (process.env.SMOOTH) { const [tauMin, tauMax, tauPorMs, maxStep, snapAt] = process.env.SMOOTH.split(',').map(Number); for (const x of [a, b]) Object.assign((x.pred as unknown as { smooth: object }).smooth, { tauMin, tauMax, tauPorMs, maxStep, snapAt: snapAt ?? 220 }); }
   const ra = new OnlineRunner(a.pred!, a.net), rb = new OnlineRunner(b.pred!, b.net);
   const ia = human(11), ib = human(22);
   let last = Date.now(), lastW = last, resetAt = Date.now() + 5000, done = false;

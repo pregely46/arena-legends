@@ -13,11 +13,12 @@ import { FighterState, baseFighters, expandState } from './snapshot';
 import { InputFrame, MatchStartInfo, NET, ServerMsg, heldOf, packInput, unpackInput } from './protocol';
 
 export interface SmoothOpts {
-  /** constante de tiempo (s) con la que el error visible decae; no depende de cuántos estados lleguen por segundo */ tau: number;
+  /** constante de tiempo base (s) con la que el error visible decae; no depende de cuántos estados lleguen por segundo */ tau: number;
+  /** ventana adaptativa: tau = clamp(tauMin + tauPorMs × jitter de llegada de estados, tauMin, tauMax). Con red estable se corrige rápido (poco rezago); con jitter se suaviza más. */ tauMin: number; tauMax: number; tauPorMs: number;
   /** tope de corrección por paso (px): un error grande se absorbe en un deslizamiento, no en un salto */ maxStep: number;
   /** a partir de este error (px) se corrige de golpe (teletransportes reales: parpadeo, embestida) */ snapAt: number;
 }
-const DEFAULT_SMOOTH: SmoothOpts = { tau: 0.05, maxStep: 10, snapAt: 220 };
+const DEFAULT_SMOOTH: SmoothOpts = { tau: 0.045, tauMin: 0.025, tauMax: 0.07, tauPorMs: 0.0015, maxStep: 12, snapAt: 220 };
 
 export class Predictor {
   readonly core: Match;
@@ -28,6 +29,8 @@ export class Predictor {
   outbox: InputFrame[] = [];
   private hist = new Map<number, InputFrame>();
   private remote: Input;
+  /** Número de la trama más nueva del rival que conocemos (de un estado o de un `pin`): nunca se vuelve a una más vieja. */
+  private peerSeq = 0;
   private recent: { seq: number; sig: string }[] = [];
   private endedEmitted = false;
   lastK = -1;
@@ -79,7 +82,9 @@ export class Predictor {
 
   /** Absorbe un trozo del error visible pendiente (se llama en cada paso). Mueve x,y y también px,py para no crear un tirón en la interpolación. */
   private absorb(): void {
-    const k = 1 - Math.exp(-RULES.fixedDt / this.smooth.tau);
+    const j = this.metrics ? this.metrics.gapJitter : -1;
+    const tau = j < 0 || this.metrics!.snapGap.n < 10 ? this.smooth.tau : Math.min(this.smooth.tauMax, Math.max(this.smooth.tauMin, this.smooth.tauMin + this.smooth.tauPorMs * j));
+    const k = 1 - Math.exp(-RULES.fixedDt / tau);
     this.core.fighters.forEach((f, i) => {
       const r = this.resid[i]!, m = Math.hypot(r.x, r.y);
       if (m < 0.05) { r.x = 0; r.y = 0; return; }
@@ -90,6 +95,12 @@ export class Predictor {
     });
   }
 
+  /** Entrada nueva del rival llegada por `pin`: desde ya se lo predice con ella. */
+  onPeerInput(f: InputFrame): void {
+    if (f[0] <= this.peerSeq) return;
+    this.peerSeq = f[0]; this.remote = heldOf(f);
+  }
+
   /** Corrección del servidor. Devuelve sólo los eventos NUEVOS (los que ya se mostraron por predicción no se repiten). */
   onSnapshot(m: Extract<ServerMsg, { t: 'snap' }>): SimEvent[] {
     if (m.k < this.lastK) { this.stats.stale++; return []; }
@@ -97,7 +108,9 @@ export class Predictor {
     const out: SimEvent[] = [];
     const before = this.core.fighters.map(f => ({ x: f.x, y: f.y, px: f.px, py: f.py }));
     this.core.importState(m.c ? expandState(m.st, this.base) : m.st);
-    this.remote = heldOf(m.last[1 - this.side]);
+    const pl = m.last[1 - this.side];
+    if (!pl) { if (this.peerSeq === 0) this.remote = heldOf(null); }
+    else if (pl[0] >= this.peerSeq) { this.peerSeq = pl[0]; this.remote = heldOf(pl); }   // si un `pin` trajo algo más nuevo, se conserva
     this.frozen = m.pausedFor !== undefined;
     this.stats.snaps++;
     const ack = m.ack[this.side];

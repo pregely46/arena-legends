@@ -142,7 +142,7 @@ export class MenuScene extends Phaser.Scene {
       const yes = button(this, 600, 640, t('tut.offerYes'), () => { done(); go('tutorial'); }, { w: 190, h: 30, size: 13, depth: 61 });
       const no = button(this, 840, 640, t('tut.offerNo'), () => { done(); g.destroy(); msg.destroy(); yes.destroy(); no.destroy(); }, { w: 190, h: 30, size: 13, depth: 61 });
     }
-    text(this, 20, 706, 'v0.8.4', 13, '#b8a888').setOrigin(0, 1);
+    text(this, 20, 706, 'v0.8.5', 13, '#b8a888').setOrigin(0, 1);
     fit(text(this, 1260, 706, t('footer.local'), 13, '#b8a888').setOrigin(1, 1), 330);
     for (const x of [420, 1010]) {
       this.add.image(x, 330, 'torch').setScale(1.4).setDepth(-70);

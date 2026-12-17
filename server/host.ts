@@ -14,6 +14,11 @@ import { baseFighters, compactState } from '../src/net/snapshot';
 
 const STAT_KEYS = ['damageDealt', 'damageTaken', 'blocked', 'casts', 'meleeThrown', 'meleeHit', 'projFired', 'projHit', 'interrupts', 'dodges', 'ccTime', 'distMoved', 'trapHits', 'dotDamage'] as const;
 
+/** ¿Cambió algo que altere el movimiento del rival? (dirección, apuntar libre/básico, o mira libre > 40 px) */
+const changed = (a: InputFrame | null, b: InputFrame): boolean => !a || a[1] !== b[1] || a[2] !== b[2] || (a[3] & 5) !== (b[3] & 5) || ((b[3] & 1) !== 0 && Math.hypot(a[5] - b[5], a[6] - b[6]) > 40);
+
+let hostSeq = 0;   // escalona las partidas: no todas arman su estado en el mismo paso
+
 export class MatchHost {
   readonly id = randomUUID();
   readonly match: Match;
@@ -26,12 +31,16 @@ export class MatchHost {
   private discSince: [number | null, number | null] = [null, null];
   private pauseLeft: [number, number];
   private stepsSinceSnap = 0;
+  /** Estado pendiente de enviar: se arma y envía una sola vez al final de la pasada del reloj (`flush`), aunque haya habido varios pasos de recuperación. */
+  private snapDue: { pausedFor?: number } | null = null;
   private base: ReturnType<typeof baseFighters>;
+  private relayed: [InputFrame | null, InputFrame | null] = [null, null];
   stalls = 0; merged = 0; dropped = 0; steps = 0;
 
   constructor(readonly players: [Player, Player], readonly kind: RoomState['kind'], arena: RoomState['arena'], private cfg: ServerConfig, private send: Send, private onEnd: (h: MatchHost, e: MatchEnd) => void) {
     this.match = new Match({ a: players[0].cls!, b: players[1].cls!, arena });
     this.pauseLeft = [cfg.pauseBudgetSec, cfg.pauseBudgetSec];
+    this.stepsSinceSnap = hostSeq++ % Math.max(1, cfg.snapshotEvery);
     this.base = baseFighters(players[0].cls!, players[1].cls!, arena);
   }
 
@@ -46,12 +55,20 @@ export class MatchHost {
   /** Entradas del cliente (ya validadas en forma por el protocolo). Descarta repetidas, viejas y el exceso de cola. */
   receive(side: 0 | 1, frames: InputFrame[]): void {
     if (this.ended) return;
+    let newest: InputFrame | null = null;
     for (const f of frames) {
       if (f[0] <= this.lastRecv[side]) continue;
       this.lastRecv[side] = f[0];
       // cola llena (ráfaga tras un corte de red): se descarta lo más VIEJO, lo reciente es lo que importa
       if (this.q[side].length >= NET.maxQueue) { this.q[side].shift(); this.dropped++; }
       this.q[side].push(f);
+      newest = f;
+    }
+    // el rival se entera YA de un cambio de dirección/acción (no espera al próximo estado): mensaje diminuto, sólo si cambió algo relevante
+    if (newest && changed(this.relayed[side], newest)) {
+      this.relayed[side] = newest;
+      const other = this.players[1 - side]!;
+      if (((other.conn?.caps ?? 0) & 2) && this.discSince[1 - side] === null) this.send(other, { t: 'pin', f: newest });
     }
   }
 
@@ -89,7 +106,7 @@ export class MatchHost {
       }
     }
     if (paused) {
-      if (++this.stepsSinceSnap >= 15) { this.stepsSinceSnap = 0; this.snapshot(pausedFor); }
+      if (++this.stepsSinceSnap >= 15) { this.stepsSinceSnap = 0; this.snapDue = { pausedFor }; }
       return;
     }
     const inputs: [Input, Input] = [emptyInput(), emptyInput()];
@@ -98,7 +115,13 @@ export class MatchHost {
     this.match.drain();
     this.steps++;
     if (this.match.state === 'ended') { this.finish('finished'); return; }
-    if (++this.stepsSinceSnap >= this.cfg.snapshotEvery) { this.stepsSinceSnap = 0; this.snapshot(); }
+    if (++this.stepsSinceSnap >= this.cfg.snapshotEvery) { this.stepsSinceSnap = 0; this.snapDue = {}; }
+  }
+
+  /** Envía el estado pendiente (si lo hay). El reloj lo llama una vez por pasada, DESPUÉS de simular: tras un pico no salen varios estados viejos de golpe, sólo el más nuevo. */
+  flush(): void {
+    const d = this.snapDue; if (!d || this.ended) { this.snapDue = null; return; }
+    this.snapDue = null; this.snapshot(d.pausedFor);
   }
 
   /** Estado actual del rival para quien acaba de reanudar la sesión: lo que se difundió mientras estaba desconectado se perdió (si no, el aviso de «rival desconectado» podía quedar pegado). */

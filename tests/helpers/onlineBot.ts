@@ -45,6 +45,7 @@ export class Bot {
       case 'err': this.errors.push(m.code); break;
       case 'match.start': this.start = m.m; this.end = null; this.pred = new Predictor(m.m); this.events = []; this.run(); break;
       case 'resumed': this.resumedFlag = true; if (!this.pred) { this.start = m.m; this.pred = new Predictor(m.m); this.run(); } break;
+      case 'pin': this.pred?.onPeerInput(m.f); break;
       case 'snap': { this.snaps++; if (m.pausedFor !== undefined) this.frozenSnaps++; if (this.pred) this.events.push(...this.pred.onSnapshot(m)); break; }
       case 'end': this.end = m.e; this.stop(); break;
       case 'peer': if (m.side !== this.pred?.side) this.peer = m.status; break;   // como el cliente real: sólo importa el estado del RIVAL

@@ -74,39 +74,44 @@ export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./ba
     wss.handleUpgrade(req, socket, head, ws => hub.accept(ws, ip));
   });
 
-  // reloj del servidor: pasos fijos de 1/60 s con corrección de deriva; sólo se simulan las partidas activas
+  // reloj del servidor: pasos fijos de 1/60 s sobre un reloj MONÓTONO (performance.now) con horario absoluto: cada paso se agenda por el instante
+  // que le toca (no por «cuánto tardó el anterior»), así que un tirón se recupera simulando los pasos que faltan (hasta 8 por pasada). Si el atraso supera
+  // 250 ms (proceso suspendido) se resincroniza en vez de acumular. El estado a los clientes se envía UNA vez por pasada, después de simular.
   const dtMs = RULES.fixedDt * 1000;
-  let last = performance.now(), acc = 0, timer: NodeJS.Timeout | null = null, stopped = false;
-  let lastLog = performance.now(), cpuLog = process.cpuUsage(), gapLog = new Ring(), lateLog = 0;
+  const MAX_CATCHUP = 8, RESYNC_MS = 250;
+  let last = performance.now(), next = last + dtMs, timer: NodeJS.Timeout | null = null, stopped = false;
+  let lastLog = performance.now(), cpuLog = process.cpuUsage(), gapLog = new Ring(), lateLog = 0, resyncs = 0;
   const loop = (): void => {
     if (stopped) return;
-    const now = performance.now();
+    let now = performance.now();
     if (hub.hosts.size > 0) {   // deriva del reloj: sólo se mide con partidas activas (un servidor ocioso no importa)
       const g = now - last; gap.push(g); gapLog.push(g);
       if (g > dtMs + 25) { lateLoops++; lateLog++; }
     }
-    acc += now - last; last = now;
+    last = now;
     let n = 0;
-    const t0 = performance.now();
-    while (acc >= dtMs && n < 5) {
-      acc -= dtMs; n++;
+    const t0 = now;
+    while (now >= next && n < MAX_CATCHUP) {
+      next += dtMs; n++;
       for (const h of [...hub.hosts]) h.tick();
+      now = performance.now();
     }
-    if (acc > dtMs * 5) acc = 0;   // atraso excesivo (proceso suspendido): no se acumula
+    if (n) for (const h of [...hub.hosts]) h.flush();
+    now = performance.now();
+    if (now - next > RESYNC_MS) { next = now + dtMs; resyncs++; }
     if (n) {
-      const us = (performance.now() - t0) * 1000 / n;
+      const us = (now - t0) * 1000 / n;
       m.ticks += n; m.sumUs += us * n; m.maxUs = Math.max(m.maxUs, us);
     }
-    const wait = Math.max(1, dtMs - acc - (performance.now() - now));
-    m.lag = Math.max(0, acc); m.maxLag = Math.max(m.maxLag, m.lag);
-    timer = setTimeout(loop, wait);
+    m.lag = Math.max(0, now - next); m.maxLag = Math.max(m.maxLag, m.lag);
+    timer = setTimeout(loop, Math.max(1, next - now));
     // una línea cada 30 s si hubo partidas: deriva del reloj y CPU del proceso (para ver en Render si el plan gratuito se queda corto)
     if (now - lastLog >= 30000) {
       if (gapLog.n > 0) {
         const cu = process.cpuUsage(cpuLog), el = now - lastLog;
-        log.info('reloj', `${gapLog.n} pasadas`, `intervalo p50 ${Math.round(gapLog.pct(0.5) * 10) / 10} p99 ${Math.round(gapLog.pct(0.99) * 10) / 10} máx ${Math.round(gapLog.max)} ms (ideal ${Math.round(dtMs * 10) / 10})`, `tardías>25ms ${lateLog}`, `partidas ${hub.hosts.size}`, `cpu ${Math.round(((cu.user + cu.system) / 1000 / el) * 1000) / 10}%`);
+        log.info('reloj', `${gapLog.n} pasadas`, `intervalo p50 ${Math.round(gapLog.pct(0.5) * 10) / 10} p99 ${Math.round(gapLog.pct(0.99) * 10) / 10} máx ${Math.round(gapLog.max)} ms (ideal ${Math.round(dtMs * 10) / 10})`, `tardías>25ms ${lateLog}`, `resincronizaciones ${resyncs}`, `partidas ${hub.hosts.size}`, `cpu ${Math.round(((cu.user + cu.system) / 1000 / el) * 1000) / 10}%`);
       }
-      lastLog = now; cpuLog = process.cpuUsage(); gapLog = new Ring(); lateLog = 0;
+      lastLog = now; cpuLog = process.cpuUsage(); gapLog = new Ring(); lateLog = 0; resyncs = 0;
     }
   };
   timer = setTimeout(loop, dtMs);

@@ -8,7 +8,7 @@ import { NetMetrics } from './metrics';
 
 export type NetState = 'idle' | 'waking' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'failed';
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
-export interface NetOpts { url: string; name?: string; token?: string; lang?: string; kv?: KV | null; ws?: typeof WebSocket; fetchImpl?: typeof fetch }
+export interface NetOpts { url: string; name?: string; token?: string; lang?: string; kv?: KV | null; ws?: typeof WebSocket; fetchImpl?: typeof fetch; /** capacidades que se declaran al servidor (por defecto 3; sólo para pruebas) */ caps?: number }
 export class NetError extends Error { constructor(readonly code: ErrorCode | 'unreachable' | 'cancelled' | 'timeout') { super(code); } }
 
 type Welcome = Extract<ServerMsg, { t: 'welcome' }>;
@@ -95,7 +95,7 @@ export class NetClient {
     this.cancel = () => { if (!done) { done = true; clearTimeout(timer); this.wantOpen = false; try { ws.close(); } catch { /* */ } this.set('closed'); fail(new NetError('cancelled')); } };
     ws.onopen = () => {
       const saved = this.o.kv?.getItem(SESSION_KEY) ?? null;
-      const m: ClientMsg = { t: 'hello', v: PROTOCOL_VERSION, name: this.o.name, token: this.o.token, lang: this.o.lang, caps: 1, ...(saved && /^[A-Za-z0-9_-]{16,64}$/.test(saved) ? { resume: saved } : {}) };
+      const m: ClientMsg = { t: 'hello', v: PROTOCOL_VERSION, name: this.o.name, token: this.o.token, lang: this.o.lang, caps: this.o.caps ?? 3, ...(saved && /^[A-Za-z0-9_-]{16,64}$/.test(saved) ? { resume: saved } : {}) };
       ws.send(JSON.stringify(m));
     };
     ws.onmessage = ev => {
@@ -114,7 +114,7 @@ export class NetClient {
         try { this.o.kv?.removeItem(SESSION_KEY); } catch { /* */ }
       } else if (m.t === 'pong') {
         const t0 = this.pingAt.get(m.c); this.pingAt.delete(m.c);
-        if (t0 !== undefined) { const r = Date.now() - t0; this.rtt = this.rtt === null ? r : Math.round(this.rtt * 0.7 + r * 0.3); this.rttMax = Math.max(this.rttMax, r); }
+        if (t0 !== undefined) { const r = Date.now() - t0; this.metrics.onRtt(r); this.rtt = this.rtt === null ? r : Math.round(this.rtt * 0.7 + r * 0.3); this.rttMax = Math.max(this.rttMax, r); }
         return;
       }
       for (const cb of [...this.msgCbs]) cb(m);

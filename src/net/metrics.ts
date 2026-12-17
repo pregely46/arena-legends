@@ -12,6 +12,8 @@ export class Ring {
   }
   pct(p: number): number { if (!this.a.length) return 0; const s = [...this.a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]!; }
   clear(): void { this.a = []; this.i = 0; this.n = 0; this.sum = 0; this.max = 0; }
+  /** Media de la ventana reciente (≈ últimos 600 valores), no de toda la partida. */
+  get wmean(): number { return this.a.length ? this.a.reduce((s, v) => s + v, 0) / this.a.length : 0; }
   get mean(): number { return this.n ? this.sum / this.n : 0; }
   summary(d = 1): { n: number; mean: number; p50: number; p95: number; p99: number; max: number } {
     const r = (v: number): number => Math.round(v * 10 ** d) / 10 ** d;
@@ -30,25 +32,40 @@ export class NetMetrics {
   jump = new Ring(); replayMs = new Ring();
   bytesIn = 0; bytesOut = 0; since = Date.now();
   private lastSnapAt = 0;
+  /** Jitter de llegada de estados (ms): media móvil de |intervalo − intervalo medio|. Lo usa el suavizado para adaptar su ventana a la red real. */
+  gapMean = 0; gapJitter = 0;
+  /** Jitter del RTT (ms), lo alimenta NetClient con cada pong. */
+  rttJitter = 0; private rttMean = 0;
+  onRtt(r: number): void { if (!this.rttMean) this.rttMean = r; this.rttJitter += (Math.abs(r - this.rttMean) - this.rttJitter) * 0.15; this.rttMean += (r - this.rttMean) * 0.15; }
 
   onSnapshot(bytes: number, now = Date.now()): void {
-    if (this.lastSnapAt) this.snapGap.push(now - this.lastSnapAt);
+    if (this.lastSnapAt) {
+      const g = now - this.lastSnapAt; this.snapGap.push(g);
+      if (g < 1000) { if (!this.gapMean) this.gapMean = g; this.gapJitter += (Math.abs(g - this.gapMean) - this.gapJitter) * 0.1; this.gapMean += (g - this.gapMean) * 0.1; }   // un corte largo no cuenta como jitter
+    }
     this.lastSnapAt = now; this.snapBytes.push(bytes);
   }
   /** Vuelve a contar desde cero (p. ej. tras la cuenta atrás). */
   reset(): void {
     for (const r of [this.snapGap, this.snapBytes, this.snapAge, this.frame, this.work, this.errSelf, this.errPeer, this.jump, this.replayMs]) r.clear();
-    this.bytesIn = 0; this.bytesOut = 0; this.since = Date.now(); this.lastSnapAt = 0;
+    this.bytesIn = 0; this.bytesOut = 0; this.since = Date.now(); this.lastSnapAt = 0; this.gapMean = 0; this.gapJitter = 0; this.rttJitter = 0; this.rttMean = 0;
   }
   get lastSnap(): number { return this.lastSnapAt; }
   onFrame(dtMs: number, workMs: number, now = Date.now()): void {
     this.frame.push(dtMs); this.work.push(workMs);
     if (this.lastSnapAt) this.snapAge.push(now - this.lastSnapAt);
   }
-  /** Línea corta para ver en pantalla con `?netdebug=1` (en un celular real, sin consola): estados/s · edad p95 · error del rival (media/p95) · salto máx · FPS. */
-  brief(): string {
-    const secs = Math.max(1, (Date.now() - this.since) / 1000), fps = this.frame.mean > 0 ? Math.round(1000 / this.frame.mean) : 0;
-    return `${Math.round(this.snapBytes.n / secs)}/s · edad ${Math.round(this.snapAge.pct(0.95))} ms · err ${this.errPeer.mean.toFixed(0)}/${Math.round(this.errPeer.pct(0.95))} px · salto ${this.jump.max.toFixed(0)} · ${fps} fps · cuadro p95 ${Math.round(this.frame.pct(0.95))} ms · ${Math.round(this.bytesIn / secs / 100) / 10} KB/s`;
+  /** Texto de diagnóstico para `?netdebug=1`: lo que hace falta para diagnosticar con UNA captura de pantalla (ventana reciente ≈ 10 s). */
+  lines(build: string, rtt: number | null): string[] {
+    const secs = Math.max(1, (Date.now() - this.since) / 1000), fm = this.frame.wmean, r = (v: number, d = 0): string => v.toFixed(d);
+    return [
+      `${build}`,
+      `FPS ${fm > 0 ? r(1000 / fm) : '-'} · cuadro p50 ${r(this.frame.pct(0.5))} p95 ${r(this.frame.pct(0.95))} máx ${r(this.frame.pct(0.99))} ms · lógica ${r(this.work.wmean, 1)} ms`,
+      `RTT ${rtt ?? '-'} ms · jitter RTT ${r(this.rttJitter)} ms · jitter estados ${r(this.gapJitter)} ms`,
+      `estados ${r(this.snapBytes.n / secs)}/s · edad p95 ${r(this.snapAge.pct(0.95))} ms · ${r(this.bytesIn / secs / 1000, 1)} KB/s ↓`,
+      `error rival ${r(this.errPeer.wmean)}/${r(this.errPeer.pct(0.95))} px · propio ${r(this.errSelf.wmean)}/${r(this.errSelf.pct(0.95))} px`,
+      `correcciones ${r(this.jump.sum / secs)} px/s · mayor paso ${r(this.jump.max)} px`,
+    ];
   }
   report(): Record<string, unknown> {
     const secs = Math.max(0.001, (Date.now() - this.since) / 1000);

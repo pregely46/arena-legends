@@ -62,6 +62,7 @@ export class OnlineRunner {
       for (const e of this.pred.onSnapshot(m)) this.pending.push(flipEvent(e, this.side));
       if (this.needResend) { this.needResend = false; this.pred.resendFrom(m.ack[this.side]); }
     }
+    else if (m.t === 'pin') this.pred.onPeerInput(m.f);
     else if (m.t === 'end') this.end = m.e;
     else if (m.t === 'peer') { if (m.side !== this.side) this.peerGone = m.status === 'dc' ? { side: m.side, since: Date.now() - (m.left === undefined ? 0 : Math.max(0, this.net.graceMs / 1000 - m.left) * 1000) } : null; }   // sólo cuenta lo que se dice del RIVAL: el «volví» propio no puede borrar ni fijar su aviso
     else if (m.t === 'resumed') { this.needResend = true; this.peerGone = null; }   // lo que se difundió mientras estábamos desconectados se perdió: el servidor reenvía el estado real del rival justo después

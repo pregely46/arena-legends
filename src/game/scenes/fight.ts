@@ -139,6 +139,8 @@ export class FightScene extends Phaser.Scene {
       this.distTxt = text(this, 640, 300, '', 13, '#e9d6a6', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(9001).setVisible(false);
     }
     if (d.online) this.netTxt = text(this, 640, 128, '', 13, '#cfe6c0', { stroke: '#000', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0).setDepth(10002);
+    this.netDbg = null;
+    if (d.online && NETDEBUG) this.netDbg = this.add.text(8, 8, '', { fontFamily: 'monospace', fontSize: '12px', color: '#d8ffd0', backgroundColor: '#000000b0', padding: { x: 6, y: 4 }, lineSpacing: 2 }).setDepth(10003).setScrollFactor(0);
     const hint = text(this, 1262 + view.off, 705, settings.controlMode === 'mouse' ? t('fight.hintMouse') : t('fight.hintKeys', { k: keyLabel(settings.keys.lock) }), 12, '#a89878', { stroke: '#000', strokeThickness: 2 }).setOrigin(1, 1).setDepth(10001).setAlpha(0.8);
     hint.setVisible(!this.touch.visible);
 
@@ -289,6 +291,7 @@ export class FightScene extends Phaser.Scene {
   // ------------------------------------------------------------------ bucle
 
   private lastUpd = 0;
+  private netDbg: Phaser.GameObjects.Text | null = null;
   override update(_t: number, dtMs: number): void {
     if (!this.runner || !this.match) return; // esperando la carga a demanda de los atlas
     const w0 = performance.now();
@@ -669,7 +672,8 @@ export class FightScene extends Phaser.Scene {
     if (st !== 'open') { msg = t('online.reconnecting'); col = '#ffb070'; }
     else if (o.peerGone) { msg = t('online.peerLost', { n: Math.max(0, Math.round(o.net.graceMs / 1000 - (Date.now() - o.peerGone.since) / 1000)) }); col = '#ffb070'; }
     else if (o.pred.frozen) { msg = t('online.paused'); col = '#ffe9a0'; }
-    else if (rtt !== null) { col = rtt < 80 ? '#bfe8a8' : rtt < 160 ? '#ffe9a0' : '#ff9a80'; msg = `● ${rtt} ms`; if (NETDEBUG) msg += ' · ' + o.net.metrics.brief(); }
+    else if (rtt !== null) { col = rtt < 80 ? '#bfe8a8' : rtt < 160 ? '#ffe9a0' : '#ff9a80'; msg = `● ${rtt} ms`; }
+    if (NETDEBUG && this.netDbg) this.netDbg.setText(o.net.metrics.lines(document.querySelector<HTMLMetaElement>('meta[name=arena-build]')?.content ?? 'sin marca', rtt));
     this.netTxt!.setText(msg).setColor(col).setAlpha(rtt !== null && rtt < 160 && st === 'open' && !o.peerGone ? 0.55 : 1);
   }
 

@@ -49,7 +49,7 @@ export interface RoomState {
 }
 
 export type ClientMsg =
-  | { t: 'hello'; v: number; name?: string; token?: string; resume?: string; lang?: string; /** capacidades del cliente: bit 0 = entiende el estado compacto */ caps?: number }
+  | { t: 'hello'; v: number; name?: string; token?: string; resume?: string; lang?: string; /** capacidades del cliente: bit 0 = entiende el estado compacto, bit 1 = acepta `pin` (entrada del rival al instante) */ caps?: number }
   | { t: 'ping'; c: number }
   | { t: 'room.create'; cls: ClassId; arena?: ArenaId; loadout?: Loadout }
   | { t: 'room.join'; code: string; cls: ClassId; loadout?: Loadout }
@@ -97,6 +97,8 @@ export type ServerMsg =
   | { t: 'match.start'; m: MatchStartInfo }
   | { t: 'snap'; k: number; ack: [number, number]; last: [InputFrame | null, InputFrame | null]; st: MatchSnapshot; pausedFor?: number; /** 1 = `st.f` viene compacto (ver snapshot.ts) */ c?: 1 }
   | { t: 'peer'; status: 'dc' | 'back'; side: 0 | 1; left?: number }
+  /** v0.8.5 (caps bit 1): la última entrada del RIVAL apenas cambió de dirección/acción, sin esperar al próximo estado */
+  | { t: 'pin'; f: InputFrame }
   | { t: 'end'; e: MatchEnd }
   | { t: 'rematch'; state: 'asked' | 'waiting' | 'declined' | 'start' }
   | { t: 'resumed'; m: MatchStartInfo }
