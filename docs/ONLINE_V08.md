@@ -37,7 +37,7 @@ Flujo de la sala: crear sala → código → el amigo entra → sala de espera c
 JSON sobre WebSocket (`ws`), mensajes con campo `t`. Los errores son **códigos estables** (`room_not_found`, `room_full`, `rate_limited`, `auth_required`, `auth_unavailable`, `bad_version`…) que el cliente traduce a los 6 idiomas; el servidor nunca manda texto para mostrar.
 
 - Handshake: `hello{v, name, token?}` → `welcome{cfg}`; sesiones reanudables con token de sesión (recarga de pestaña / Safari suspendido / corte de red).
-- Entrada: `[seq, mx, my, flags, pressMask, ax, ay]` por tick; instantáneas servidor→cliente cada `SNAPSHOT_EVERY` ticks.
+- Entrada: `[seq, mx, my, flags, pressMask, ax, ay]` por tick; instantáneas servidor→cliente cada `SNAPSHOT_EVERY` ticks (por defecto 3 desde v0.8.4); `hello.caps` bit 0 = el cliente entiende el estado compacto (`snap.c = 1`, ver `src/net/snapshot.ts`); sin ese bit el servidor envía el estado completo.
 - Genérico: `{t:'api', id, op, a}` → `{t:'api.r', id, ok, code?, d?}`; operaciones: `account, profile.set, welcome.claim, shop.buy, loadout.save, lb, history, friends, friend.search, friend.add, friend.respond`. `{t:'invite', to}` → `{t:'invited', from, code}` (invitación a un amigo conectado).
 
 ## 4. Desconexión y cierre

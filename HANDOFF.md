@@ -4,7 +4,10 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-16 · Versión del juego: **v0.8** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
 
-## v0.8.3 — Causa real del 1008: stick táctil fraccionario (lo más reciente)
+## v0.8.4 — Fluidez online medida (lo más reciente)
+Ver `docs/FLUIDEZ_V08_4.md` (antes/después, límites físicos). Pendiente del dueño: probar la beta con `?netdebug=1` en el iPhone y pasar la línea que aparece sobre el campo; decidir si cambiar la región de Render (servicio nuevo, gratis) para bajar el ping. Nada fusionado a `main`; la raíz de Pages sigue en v0.7.
+
+## v0.8.3 — Causa real del 1008: stick táctil fraccionario
 Ver `CHANGELOG.md`. Falta: Render ya autodespliega la rama; **republicar `beta/` sólo con OK expreso del dueño** (el arreglo principal está en el cliente) y probar de nuevo en iPhone real mirando el log (`violación … motivo:`).
 
 ## v0.8.2 — Bucle de cierres 1008

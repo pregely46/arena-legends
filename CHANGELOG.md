@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.8.4 — Fluidez del modo online (medida) — ver `docs/FLUIDEZ_V08_4.md`
+- **Medición:** `src/net/metrics.ts` (estados/s, intervalo, bytes, edad al dibujar, error de predicción propio/rival, correcciones, FPS/cuadro), `tests/netperf.ts` + proxy de latencia `tests/helpers/latproxy.ts`, `tests/browser/netperf.py`, `?netdebug=1` (línea de diagnóstico en pantalla) y `__netReport()` con `?debug=1`.
+- **Suavizado continuo de correcciones:** el error visible del rival se absorbe en cada paso (tau 50 ms, tope 10 px/paso) en vez de una fracción por estado recibido. Saltos visibles por paso: p99 ≈ 50–60 px → 10 px (máx 125–234 → 10, salvo cortes de red > 400 ms). Costo medido: el rival se dibuja más rezagado tras un cambio de dirección (error medio 5,4 → 8,4 px; p95 37 → 60 px).
+- **Estado compacto negociado** (`hello.caps`, `src/net/snapshot.ts`): solo viaja lo que cambió respecto del luchador recién creado; 1570 → ≈ 605 B por estado. Los clientes viejos reciben el completo. **Estados cada 3 pasos (20/s)** en vez de 4 (`SNAPSHOT_EVERY`): bajada 23,6 → 12,1 KB/s por jugador y edad del estado −15…35 %.
+- **Servidor:** deriva del reloj (`/metrics.clock` y línea `reloj …` cada 30 s con partidas), `setNoDelay`/`setKeepAlive` explícitos.
+- Sin cambios en validaciones, límites ni claves. Requiere redesplegar Render y republicar `beta/` para el efecto completo.
+
 ## v0.8.3 — El bucle 1008 real: el joystick táctil enviaba movimiento fraccionario (`bad_message`)
 Con el log nuevo de v0.8.2 se vio que el 1008 era `bad_message`, no `rate_limited`.
 - **Causa (reproducida con prueba):** el stick analógico del celular da `mx`/`my` fraccionarios (p. ej. 0,71 / −0,38) y `packInput` los enviaba tal cual; el protocolo exige enteros −1/0/1, así que **cada mensaje de entrada con el stick movido era inválido**. A ~30 mensajes/s son 8 strikes en ~0,25 s → cierre 1008 → reconexión → otra vez. Las entradas se descartaban, por eso el rival veía al iPhone quieto. (Con teclado, siempre enteros: no pasaba en la PC.) Un `ax`/`ay` NaN se serializaba como `null` y también era inválido.
