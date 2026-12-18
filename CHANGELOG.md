@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Auditoría del multijugador (2026-12-18) — sin cambios en el juego (sigue v0.8.6)
+- Nuevo banco `tests/netaudit.ts` (servidor y clientes reales con latencia/jitter simulados por jugador, estrategias de dibujo del rival, FPS regulares/irregulares) y datos en `docs/auditoria_datos/`.
+- Nuevo `AUDITORIA_MULTIJUGADOR.md`: diagnóstico (latencia geográfica + extrapolación del rival; infraestructura y FPS descartados como causa de la frecuencia de saltos), proveedores en São Paulo, evaluación de arquitectura y pruebas pendientes.
+- `online.config.example.json`: plantilla de la configuración pública para paquetes de auditoría.
+
 ## v0.8.6 — Datos reales de la beta v0.8.5: el contador del panel mentía y el stick táctil tiembla — ver `docs/FLUIDEZ_V08_6.md`
 - **«5–7 estados/s» era un error del panel `?netdebug=1`:** las tasas se dividían por el tiempo desde que se abrió la conexión (la espera en la sala privada incluida). Ahora las métricas se reinician con cada partida y cuentan desde el primer estado (en el banco: 20 estados/s con RTT 350 ms). El log del servidor muestra `estados enviados X/s por jugador` y `omitidos por cola`; prueba nueva de que con red sana no se descartan estados.
 - **Panel:** «mayor paso» (continuo) separado de **«saltos secos»** (N, máx, míos) y «último salto seco» con causa probable (habilidad de desplazamiento o corrección grande).

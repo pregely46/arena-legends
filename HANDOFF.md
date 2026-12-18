@@ -2,7 +2,10 @@
 
 Documento de traspaso: permite retomar desde una conversación nueva sin contexto previo. Complementa `CLAUDE.md` (reglas permanentes). **Actualizalo al final de cada sesión.**
 
-Última actualización: 2026-12-16 · Versión del juego: **v0.8.6** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
+Última actualización: 2026-12-18 · Versión del juego: **v0.8.6** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
+
+## Auditoría del multijugador (2026-12-18, sin cambios en el juego)
+Ver `AUDITORIA_MULTIJUGADOR.md` (autónomo, para análisis independiente) y `docs/auditoria_datos/` (JSON crudos; banco `tests/netaudit.ts`). Diagnóstico: infraestructura descartada (20,0 estados/s estables, servidor ocioso); causa = latencia geográfica (RTT ≈ 300 ms a Ohio) actuando a través del diseño que dibuja al rival extrapolado ≈ 1 RTT; los FPS no explican la frecuencia de saltos. Propuestas pendientes de autorización del dueño: (1) servidor en São Paulo (medir RTT real antes; no se contrató nada), (2) filtro de presentación del rival (beta). No repetir ajustes de `tau`/`maxStep`/`snapshotEvery`.
 
 ## v0.8.6 — Datos reales de la beta v0.8.5 (lo más reciente)
 Ver `docs/FLUIDEZ_V08_6.md`: el «5–7 estados/s» del panel era un contador mal calculado (no la red); stick táctil con histéresis; tope de corrección 8 px. Pendiente del dueño: probar la beta v0.8.6 con `?netdebug=1` (ahora muestra «saltos secos» y «último salto seco» con causa) y decidir si se quiere mostrar al rival con menos extrapolación (cambia la sensación de combate; no implementado). Nada fusionado a `main`; la raíz de Pages sigue en v0.7.
