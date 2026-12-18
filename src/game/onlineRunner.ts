@@ -35,6 +35,8 @@ export const flipEvent = (e: SimEvent, side: 0 | 1): SimEvent => {
 
 export class OnlineRunner {
   paused = false;
+  /** Sube cada vez que la conexión se reanuda (el filtro visual del rival se reinicia para no arrastrar una posición vieja). */
+  epoch = 0;
   human: number | null = 0;
   readonly view: Match;
   /** Último resultado oficial del servidor (llega justo después del último estado). */
@@ -65,7 +67,7 @@ export class OnlineRunner {
     else if (m.t === 'pin') this.pred.onPeerInput(m.f);
     else if (m.t === 'end') this.end = m.e;
     else if (m.t === 'peer') { if (m.side !== this.side) this.peerGone = m.status === 'dc' ? { side: m.side, since: Date.now() - (m.left === undefined ? 0 : Math.max(0, this.net.graceMs / 1000 - m.left) * 1000) } : null; }   // sólo cuenta lo que se dice del RIVAL: el «volví» propio no puede borrar ni fijar su aviso
-    else if (m.t === 'resumed') { this.needResend = true; this.peerGone = null; }   // lo que se difundió mientras estábamos desconectados se perdió: el servidor reenvía el estado real del rival justo después
+    else if (m.t === 'resumed') { this.epoch++; this.needResend = true; this.peerGone = null; }   // lo que se difundió mientras estábamos desconectados se perdió: el servidor reenvía el estado real del rival justo después
   }
 
   press(_side: number, slot: keyof Input['press']): void { this.pendingPress[slot] = true; }
