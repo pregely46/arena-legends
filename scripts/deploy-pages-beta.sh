@@ -12,9 +12,10 @@ git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1 || { echo "ER
 git fetch -q origin "$BRANCH"; git worktree add -q -B "$BRANCH" "$WT" FETCH_HEAD
 mkdir -p "$WT/beta"
 cp dist/index.html "$WT/beta/index.html"
+[ -f tools/latencia/latencia.html ] && cp tools/latencia/latencia.html "$WT/beta/latencia.html"   # medidor de latencia hacia São Paulo/Ohio/Render (página aparte, sin relación con el juego)
 printf '# Copia de prueba (beta)\nGenerada por scripts/deploy-pages-beta.sh desde %s. La versión pública está en la raíz.\n' "$(git rev-parse --short HEAD)" > "$WT/beta/README.md"
 git -C "$WT" add -A
 git -C "$WT" diff --cached --name-only | grep -qv '^beta/' && { echo "ERROR: el cambio tocaría archivos fuera de beta/" >&2; exit 1; } || true
-git -C "$WT" commit -q -m "Publicar copia de prueba v0.8 en beta/ ($(git rev-parse --short HEAD))" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+git -C "$WT" commit -q -m "Publicar copia de prueba en beta/ ($(git rev-parse --short HEAD))" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01MxPrnUxbEuqPC4wVWTc1rw"
 echo "Rama lista: $BRANCH ($(git rev-parse --short "$BRANCH")). Subila con: git push origin $BRANCH"
