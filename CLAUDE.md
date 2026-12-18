@@ -14,7 +14,7 @@ Videojuego independiente de combate de arena 1 vs 1 (PC y Android a futuro). Hoy
 ```bash
 npm ci                          # instalar (usar el lockfile)
 npm run typecheck               # tsc --noEmit
-npm test                        # 296 pruebas unitarias (≈30 s)
+npm test                        # 307 pruebas unitarias (≈30 s)
 npm run build                   # dist/index.html (minificado) y regenera THIRD_PARTY_LICENSES.txt
 node scripts/build.cjs --dev    # sin minificar; expone window.__ATLAS con ?debug=1 (lo necesita sprites.py)
 npm run check                   # typecheck + test + build
@@ -26,11 +26,14 @@ python3 -I tests/browser/online.py      # 2 clientes Chromium contra el servidor
 python3 -I tests/browser/accounts.py    # cuentas, tienda, Elo, ranking, amigos (necesita tests/db)
 python3 -I tests/browser/webkit_online.py   # 2 contextos WebKit (iPhone emulado)
 npx tsx tests/load.ts           # carga/latencia (ver docs/LOAD_TEST_v0.8.txt)
+npx tsx tests/netaudit.ts <ida> <jitter> [seg]   # banco de suavidad del rival (JSON=1; ver cabecera)
+npx tsx tests/netcombat.ts <claseA> <claseB> <arena> <idaA> <jitA> <idaB> <jitB> [seg]   # combate real: suavidad + precisión de golpes (v0.8.7)
+python3 -I tests/browser/suavizado.py   # selector ?suav=a|b|c del filtro visual del rival (build y build:server antes)
 python3 -I tests/browser/<keyboard|extremes|skin|ranked|touch|teams|meta|audio|shop>.py   # sobre dist/ de producción
 python3 -I tests/browser/sprites.py                                  # sobre dist/ de --dev
 ```
 Pruebas de navegador: `pip install playwright pillow`; usan `/usr/bin/google-chrome` (en este entorno existe). Siempre con `python3 -I`. Reconstruí `dist/` con el modo correcto antes de cada una.
-**Línea base v0.8 (debe mantenerse): tsc limpio · 296/296 unitarias · tests/db 73 · accounts.e2e 51 · keyboard 31 · extremes 24 · skin 11 · ranked 23 · touch 61 · teams 46 · meta 36 · audio 20 · shop 46 · sprites 52 · roster 46 · webkit_ios 7 · webkit_shop 9 · online 38 · accounts 32 · webkit_online 12** (roster.py y sprites.py sobre `--dev`; webkit_* necesitan `dist/` por HTTP salvo webkit_online que lo sirve solo; online/accounts/webkit_online necesitan `npm run build:server` y `npm run build`; `docs/TEST_RESULTS_v0.8.txt`). Las pruebas de navegador fijan `locale='es-AR'` (los textos que buscan están en español). Equilibrio: `npx tsx tests/matrix.ts <partidas> <easy|normal|hard> <coliseum|ruins|sanctuary> --write`.
+**Línea base v0.8 (debe mantenerse): tsc limpio · 307/307 unitarias · tests/db 73 · accounts.e2e 51 · keyboard 31 · extremes 24 · skin 11 · ranked 23 · touch 61 · teams 46 · meta 36 · audio 20 · shop 46 · sprites 52 · roster 46 · webkit_ios 7 · webkit_shop 9 · online 38 · accounts 32 · webkit_online 12 · suavizado 16** (roster.py y sprites.py sobre `--dev`; webkit_* necesitan `dist/` por HTTP salvo webkit_online que lo sirve solo; online/accounts/webkit_online necesitan `npm run build:server` y `npm run build`; `docs/TEST_RESULTS_v0.8.txt`). Las pruebas de navegador fijan `locale='es-AR'` (los textos que buscan están en español). Equilibrio: `npx tsx tests/matrix.ts <partidas> <easy|normal|hard> <coliseum|ruins|sanctuary> --write`.
 
 ## Arquitectura (leer sólo lo que haga falta)
 - `src/sim/` — **simulación pura, sin Phaser ni DOM** (determinista, paso fijo 1/60 s): `config.ts` (TODO el balance/reglas/clases/arena), `match.ts` (reglas y combate), `ai.ts` + `nav.ts` (IA con campo de navegación), `runner.ts` (paso fijo), `geometry.ts`. Nada de `import 'phaser'` aquí: las pruebas y las simulaciones de balance dependen de ello.

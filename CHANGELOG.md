@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.8.7 — Filtro visual experimental del rival (A/B/C), banco corregido y combate real — ver `docs/FLUIDEZ_V08_7.md`
+- **Filtro de 2.º orden solo visual del rival (online), apagado por defecto:** `?suav=a|b|c` → A actual · B 120 ms · C 200 ms (`src/net/viewfilter.ts`, `PeerViewFilter`). Separado de `Match` y del `Predictor`; no toca controles, servidor, alcances, daño ni colisiones. Sombra, anillo, nombre, objetivo, polvo y efectos sobre el rival salen donde se lo ve; no atraviesa columnas ni paredes; se reinicia con teletransportes, reconexiones, muerte y fin de partida; en cargas/rodadas/saltos usa una constante corta (sin tirón). Offline: sin cambios.
+- **Banco corregido:** `Bot.detach()`; el `Predictor` procesaba cada estado dos veces en `tests/netaudit.ts` (Bot + OnlineRunner). Verificado 1 vez por estado; resultados equivalentes (≤ 1,1 pt). `Predictor.onSnapshot` NO descarta `k` igual a propósito (la pausa repite el tick).
+- **Nuevo `tests/netcombat.ts`** (clases, arenas, columnas, habilidades de desplazamiento, reconexión, cuadros irregulares; precisión de golpes visibles vs servidor) y `tests/browser/suavizado.py`; 10 pruebas unitarias (`tests/viewfilter.test.ts`).
+- **Medidor de latencia a São Paulo:** `tools/latencia/latencia.html` (se publica como `beta/latencia.html`) y `docs/MEDIR_LATENCIA_SAO_PAULO.md`.
+- Sin cambios de servidor, protocolo, validaciones, límites ni claves. Versión mostrada v0.8.7.
+
 ## Auditoría del multijugador (2026-12-18) — sin cambios en el juego (sigue v0.8.6)
 - Nuevo banco `tests/netaudit.ts` (servidor y clientes reales con latencia/jitter simulados por jugador, estrategias de dibujo del rival, FPS regulares/irregulares) y datos en `docs/auditoria_datos/`.
 - Nuevo `AUDITORIA_MULTIJUGADOR.md`: diagnóstico (latencia geográfica + extrapolación del rival; infraestructura y FPS descartados como causa de la frecuencia de saltos), proveedores en São Paulo, evaluación de arquitectura y pruebas pendientes.

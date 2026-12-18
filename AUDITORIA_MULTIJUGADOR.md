@@ -3,6 +3,8 @@
 Documento autónomo: está escrito para que otra persona o IA lo analice **sin el historial de la conversación**. No contiene claves, contraseñas ni tokens (ver §14).
 Fecha de la auditoría: 2026-12-18 · Código auditado: rama `claude/arena-legends-v0.8-online`, versión del juego **v0.8.6** (commit `810cd72`; esta auditoría solo agrega la herramienta `tests/netaudit.ts`, datos y documentos: **no cambia el juego**).
 
+> **Actualización v0.8.7 (2026-12-18):** una revisión independiente halló que el banco `tests/netaudit.ts` procesaba cada estado dos veces (Bot + OnlineRunner sobre el mismo Predictor). Corregido y repetidos los escenarios representativos: diferencias ≤ 1,1 puntos, **las conclusiones de este documento no cambian** (`docs/FLUIDEZ_V08_7.md` §2, datos en `docs/auditoria_datos/audit5_corregido/`). Ese informe también contiene la implementación experimental del filtro visual (A/B/C) y las pruebas de combate real.
+
 ---
 
 ## 0. Resumen ejecutivo (leer primero)
