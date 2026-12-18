@@ -2,9 +2,12 @@
 
 Documento de traspaso: permite retomar desde una conversación nueva sin contexto previo. Complementa `CLAUDE.md` (reglas permanentes). **Actualizalo al final de cada sesión.**
 
-Última actualización: 2026-12-16 · Versión del juego: **v0.8.5** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
+Última actualización: 2026-12-16 · Versión del juego: **v0.8.6** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
 
-## v0.8.5 — Fluidez online, segunda vuelta (lo más reciente)
+## v0.8.6 — Datos reales de la beta v0.8.5 (lo más reciente)
+Ver `docs/FLUIDEZ_V08_6.md`: el «5–7 estados/s» del panel era un contador mal calculado (no la red); stick táctil con histéresis; tope de corrección 8 px. Pendiente del dueño: probar la beta v0.8.6 con `?netdebug=1` (ahora muestra «saltos secos» y «último salto seco» con causa) y decidir si se quiere mostrar al rival con menos extrapolación (cambia la sensación de combate; no implementado). Nada fusionado a `main`; la raíz de Pages sigue en v0.7.
+
+## v0.8.5 — Fluidez online, segunda vuelta
 Ver `docs/FLUIDEZ_V08_5.md` (tabla antes/después, 30 Hz descartado como valor por defecto, perfil del cliente como proxy, análisis del peso del HTML sin cambios). Pendiente del dueño: redesplegar Render (relé `pin` + bucle nuevo) y probar la beta con `?netdebug=1` en el iPhone (captura del panel). Nada fusionado a `main`; la raíz de Pages sigue en v0.7.
 
 ## v0.8.4 — Fluidez online medida

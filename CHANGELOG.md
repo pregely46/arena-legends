@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.8.6 — Datos reales de la beta v0.8.5: el contador del panel mentía y el stick táctil tiembla — ver `docs/FLUIDEZ_V08_6.md`
+- **«5–7 estados/s» era un error del panel `?netdebug=1`:** las tasas se dividían por el tiempo desde que se abrió la conexión (la espera en la sala privada incluida). Ahora las métricas se reinician con cada partida y cuentan desde el primer estado (en el banco: 20 estados/s con RTT 350 ms). El log del servidor muestra `estados enviados X/s por jugador` y `omitidos por cola`; prueba nueva de que con red sana no se descartan estados.
+- **Panel:** «mayor paso» (continuo) separado de **«saltos secos»** (N, máx, míos) y «último salto seco» con causa probable (habilidad de desplazamiento o corrección grande).
+- **Stick táctil:** histéresis en la cuantización a 8 direcciones (se mantiene hasta bajar de 0,28; activación en 0,4 como siempre) y predicción del rival con la dirección promedio cuando cambia de rumbo ≥ 4 veces en 30 pasos. Mejora pequeña y dentro del ruido (error medio −8 %).
+- **Tope de corrección visible 12 → 8 px por paso:** velocidad visible p99 del rival 990 → 750 px/s (−24 %) a cambio de ≈ +3–4 px de error medio (compromiso medido en el banco con RTT 350 ms y jitter 80 ms).
+- Sin cambios de protocolo (8 direcciones), de validaciones, límites ni claves. Requiere redesplegar Render solo para el nuevo log; el resto es del cliente (beta/).
+
 ## v0.8.5 — Fluidez online, segunda vuelta (medida) — ver `docs/FLUIDEZ_V08_5.md`
 - **Relé de la entrada del rival (`pin`, `hello.caps` bit 1):** el servidor reenvía al instante la entrada más nueva del rival cuando cambia de verdad; el predictor la aplica («la más nueva gana» frente al estado). Error de posición del rival (media/p95): 8,4/60 → 6,4/48,7 px (220 ms ±25), 11,1/68 → 9,2/56 (±60), 10,3/71 → 7,8/51 (cortes de 400 ms).
 - **Ventana de corrección adaptativa** según jitter vivo (25–70 ms) y tope de 12 px por paso; el jugador local ya se movía en el mismo paso y con las mismas 8 direcciones (ahora con prueba).

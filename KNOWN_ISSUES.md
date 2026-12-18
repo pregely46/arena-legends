@@ -1,6 +1,7 @@
 # KNOWN_ISSUES — ARENA LEGENDS v0.8
 
 ## Modo online (v0.8)
+- **Fluidez (v0.8.6):** con RTT ≈ 350 ms y un rival que cambia de dirección ≈ 10 veces por segundo (stick táctil) el error de predicción del rival ronda 20–25 px y se ve como correcciones; es límite de latencia (ver `docs/FLUIDEZ_V08_6.md`). Las habilidades de desplazamiento del rival se ven como teletransporte (no se predicen). Medido solo en laboratorio.
 - **Fluidez (v0.8.5):** segunda vuelta medida solo en laboratorio (ver `docs/FLUIDEZ_V08_5.md`); no hay FPS de iPhone ni datos de Render real. Con CPU estrangulada el servidor envía menos estados (coalesce), por diseño. El HTML sigue pesando ≈ 34,8 MB (audio no puede ir en archivos versionados; la división de sprites no se aplicó).
 - **Fluidez (v0.8.4):** medida solo en laboratorio (latencia emulada, sin GPU ni iPhone). El rival se dibuja algo más rezagado tras un cambio de dirección a cambio de no «pegar saltos» (ver `docs/FLUIDEZ_V08_4.md` §4). Límite físico: ping ≈ 200–250 ms a Ohio (región fija del plan gratuito); arranque en frío ≈ 1 min tras 15 min de inactividad. Para medir en el celular: `?netdebug=1`.
 - **Bucle 1008 por stick táctil (v0.8.3, corregido en código, sin confirmar en iPhone real):** el movimiento fraccionario se rechazaba como `bad_message`; ver `CHANGELOG.md`. No se probó el stick físico: la prueba usa los mismos valores que `stickVector` pero sin dedo real.
