@@ -18,7 +18,7 @@ export interface SmoothOpts {
   /** tope de corrección por paso (px): un error grande se absorbe en un deslizamiento, no en un salto */ maxStep: number;
   /** a partir de este error (px) se corrige de golpe (teletransportes reales: parpadeo, embestida) */ snapAt: number;
 }
-const DEFAULT_SMOOTH: SmoothOpts = { tau: 0.045, tauMin: 0.025, tauMax: 0.07, tauPorMs: 0.0015, maxStep: 12, snapAt: 220 };
+const DEFAULT_SMOOTH: SmoothOpts = { tau: 0.045, tauMin: 0.025, tauMax: 0.07, tauPorMs: 0.0015, maxStep: 8, snapAt: 220 };
 
 export class Predictor {
   readonly core: Match;
@@ -71,7 +71,7 @@ export class Predictor {
   step(input: Input): SimEvent[] {
     if (this.frozen) return [];
     const seq = ++this.seq;
-    const frame = packInput(seq, input);
+    const frame = packInput(seq, input, this.hist.get(seq - 1));
     this.hist.set(seq, frame); this.hist.delete(seq - 600);
     this.outbox.push(frame);
     const ev = this.stepWith(unpackInput(frame));
@@ -98,7 +98,30 @@ export class Predictor {
   /** Entrada nueva del rival llegada por `pin`: desde ya se lo predice con ella. */
   onPeerInput(f: InputFrame): void {
     if (f[0] <= this.peerSeq) return;
-    this.peerSeq = f[0]; this.remote = heldOf(f);
+    this.peerSeq = f[0]; this.setRemote(f);
+  }
+
+  /** Ajustes del suavizado de la entrada del rival: si cambia de dirección `minChanges` veces en `span` pasos (stick táctil temblando entre direcciones vecinas)
+   *  se lo predice con la dirección PROMEDIO de los últimos `window` pasos en vez de la última, que a esa frecuencia suele ser la contraria a la que ya tiene. */
+  peerSmooth = { span: 30, minChanges: 4, window: 12, hold: 6 };
+  private peerHist: { seq: number; mx: number; my: number }[] = [];
+  private setRemote(f: InputFrame | null): void {
+    const inp = heldOf(f);
+    if (f) {
+      const l = this.peerHist[this.peerHist.length - 1];
+      if (!l || l.mx !== f[1] || l.my !== f[2]) { this.peerHist.push({ seq: f[0], mx: f[1], my: f[2] }); if (this.peerHist.length > 24) this.peerHist.shift(); }
+      const P = this.peerSmooth, h = this.peerHist, now = f[0];
+      let changes = 0; for (const e of h) if (e.seq > now - P.span) changes++;
+      if (changes >= P.minChanges) {
+        const w0 = now - P.window, end = now + P.hold; let sx = 0, sy = 0, sw = 0;
+        for (let k = 0; k < h.length; k++) {
+          const a = Math.max(h[k]!.seq, w0), b = Math.min(k + 1 < h.length ? h[k + 1]!.seq : end, end);
+          if (b > a) { sx += h[k]!.mx * (b - a); sy += h[k]!.my * (b - a); sw += b - a; }
+        }
+        if (sw > 0) { inp.mx = sx / sw; inp.my = sy / sw; }
+      }
+    }
+    this.remote = inp;
   }
 
   /** Corrección del servidor. Devuelve sólo los eventos NUEVOS (los que ya se mostraron por predicción no se repiten). */
@@ -106,11 +129,11 @@ export class Predictor {
     if (m.k < this.lastK) { this.stats.stale++; return []; }
     this.lastK = m.k;
     const out: SimEvent[] = [];
-    const before = this.core.fighters.map(f => ({ x: f.x, y: f.y, px: f.px, py: f.py }));
+    const before = this.core.fighters.map(f => ({ x: f.x, y: f.y, px: f.px, py: f.py, cd: { ...f.cd } }));
     this.core.importState(m.c ? expandState(m.st, this.base) : m.st);
     const pl = m.last[1 - this.side];
-    if (!pl) { if (this.peerSeq === 0) this.remote = heldOf(null); }
-    else if (pl[0] >= this.peerSeq) { this.peerSeq = pl[0]; this.remote = heldOf(pl); }   // si un `pin` trajo algo más nuevo, se conserva
+    if (!pl) { if (this.peerSeq === 0) this.setRemote(null); }
+    else if (pl[0] >= this.peerSeq) { this.peerSeq = pl[0]; this.setRemote(pl); }   // si un `pin` trajo algo más nuevo, se conserva
     this.frozen = m.pausedFor !== undefined;
     this.stats.snaps++;
     const ack = m.ack[this.side];
@@ -138,7 +161,12 @@ export class Predictor {
         r.x = ex; r.y = ey;
       } else {
         r.x = 0; r.y = 0;
-        if (err >= this.smooth.snapAt) { this.stats.snapped++; if (this.metrics) this.metrics.jump.push(err); f.px = f.x; f.py = f.y; }
+        if (err >= this.smooth.snapAt) { this.stats.snapped++; if (this.metrics) {
+          this.metrics.snaps.push(err); if (i === this.side) this.metrics.selfSnaps++;
+          // causa probable: si algún recargo de habilidad SUBIÓ de golpe, fue una habilidad de desplazamiento (parpadeo, embestida, salto) y no la carrera
+          const used = (Object.keys(f.cd) as (keyof typeof f.cd)[]).find(s => (f.cd[s] ?? 0) > (b.cd[s] ?? 0) + 0.5);
+          this.metrics.lastJump = { err: Math.round(err), who: i === this.side ? 'yo' : 'rival', k: m.k, cause: used ? `habilidad ${String(used)}` : 'corrección grande sin habilidad (red/reinicio)' };
+        } f.px = f.x; f.py = f.y; }
       }
     });
     if (this.core.state === 'ended' && !this.endedEmitted) {

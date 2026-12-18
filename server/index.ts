@@ -80,7 +80,7 @@ export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./ba
   const dtMs = RULES.fixedDt * 1000;
   const MAX_CATCHUP = 8, RESYNC_MS = 250;
   let last = performance.now(), next = last + dtMs, timer: NodeJS.Timeout | null = null, stopped = false;
-  let lastLog = performance.now(), cpuLog = process.cpuUsage(), gapLog = new Ring(), lateLog = 0, resyncs = 0;
+  let lastSnapsOut = 0, lastSnapsOmitted = 0, lastLog = performance.now(), cpuLog = process.cpuUsage(), gapLog = new Ring(), lateLog = 0, resyncs = 0;
   const loop = (): void => {
     if (stopped) return;
     let now = performance.now();
@@ -109,7 +109,9 @@ export async function startServer(cfgIn?: ServerConfig, backendIn?: import('./ba
     if (now - lastLog >= 30000) {
       if (gapLog.n > 0) {
         const cu = process.cpuUsage(cpuLog), el = now - lastLog;
-        log.info('reloj', `${gapLog.n} pasadas`, `intervalo p50 ${Math.round(gapLog.pct(0.5) * 10) / 10} p99 ${Math.round(gapLog.pct(0.99) * 10) / 10} máx ${Math.round(gapLog.max)} ms (ideal ${Math.round(dtMs * 10) / 10})`, `tardías>25ms ${lateLog}`, `resincronizaciones ${resyncs}`, `partidas ${hub.hosts.size}`, `cpu ${Math.round(((cu.user + cu.system) / 1000 / el) * 1000) / 10}%`);
+        log.info('reloj', `${gapLog.n} pasadas`, `intervalo p50 ${Math.round(gapLog.pct(0.5) * 10) / 10} p99 ${Math.round(gapLog.pct(0.99) * 10) / 10} máx ${Math.round(gapLog.max)} ms (ideal ${Math.round(dtMs * 10) / 10})`, `tardías>25ms ${lateLog}`, `resincronizaciones ${resyncs}`, `partidas ${hub.hosts.size}`, `cpu ${Math.round(((cu.user + cu.system) / 1000 / el) * 1000) / 10}%`,
+          `estados enviados ${Math.round(((hub.counters.snapsOut - lastSnapsOut) / (el / 1000) / Math.max(1, hub.hosts.size * 2)) * 10) / 10}/s por jugador (esperado ${Math.round((60 / cfg!.snapshotEvery) * 10) / 10})`, `omitidos por cola ${hub.counters.snapsOmitted - lastSnapsOmitted}`);
+        lastSnapsOut = hub.counters.snapsOut; lastSnapsOmitted = hub.counters.snapsOmitted;
       }
       lastLog = now; cpuLog = process.cpuUsage(); gapLog = new Ring(); lateLog = 0; resyncs = 0;
     }

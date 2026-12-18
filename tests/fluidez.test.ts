@@ -40,10 +40,10 @@ test('suavizado: un error grande del rival se absorbe en un deslizamiento (nunca
   assert.ok(Math.abs(x0 - (target + 120)) < 0.5, 'tras el estado, lo VISIBLE sigue donde estaba (no salta)');
   let maxStep = 0, prev = rival.x;
   for (let i = 0; i < 90; i++) { p.step(emptyInput()); maxStep = Math.max(maxStep, Math.abs(rival.x - prev)); prev = rival.x; }
-  assert.ok(maxStep <= 12.5, `ningún paso corrige más que el tope (visto ${maxStep.toFixed(2)} px)`);
+  assert.ok(maxStep <= 8.5, `ningún paso corrige más que el tope (visto ${maxStep.toFixed(2)} px)`);
   assert.ok(maxStep > 3, 'pero sí se mueve hacia el objetivo');
   assert.ok(Math.abs(rival.x - target) < 1, `converge al estado del servidor (resta ${Math.abs(rival.x - target).toFixed(2)} px)`);
-  assert.ok(m.jump.max <= 12.5, 'la métrica registra el mismo tope');
+  assert.ok(m.jump.max <= 8.5, 'la métrica registra el mismo tope');
   // teletransporte real (parpadeo/embestida): más allá de snapAt se aplica de golpe
   truth.fighters[1]!.x -= 400; truth.fighters[1]!.px = truth.fighters[1]!.x;
   p.onSnapshot(snapOf(truth, 200));
@@ -108,6 +108,8 @@ test('reloj del servidor: con una partida activa se mide la deriva (intervalos c
     b.join(a.room!.code, 'mage'); await until(() => b.room?.players.length === 2); a.ready(); b.ready();
     assert.ok(await until(() => !!a.start && !!b.start, 15000)); await sleep(2500);
     const c = s.metrics().clock;
+    // el servidor NO descarta estados con la red sana: ≈ 20 por segundo por jugador (60 / snapshotEvery), ninguno omitido por cola
+    const per = s.hub.counters.snapsOut / 2 / 2.5; assert.ok(per > 14 && per < 26, `estados enviados por jugador y segundo: ${per}`); assert.equal(s.hub.counters.snapsOmitted, 0);
     assert.ok(c.n > 60, `pasadas medidas: ${c.n}`); assert.ok(c.p50 > 10 && c.p50 < 22, `p50 ${c.p50}`); assert.ok(c.max < 400, `máx ${c.max}`);
     a.close(); b.close();
   } finally { await s.close(); }
@@ -212,4 +214,44 @@ test('servidor: el estado pendiente se envía UNA vez por pasada (tras un pico n
   // escalonado: dos partidas creadas seguidas no arman su estado en el mismo paso
   const h1 = mkHost(), h2 = mkHost(); const due = (x: MatchHost): number => { sent.length = 0; for (let i = 1; i <= 6; i++) { x.tick(); x.flush(); if (sent.length) return i; } return -1; };
   assert.notEqual(due(h1), due(h2), 'las dos partidas consecutivas envían en pasos distintos');
+});
+
+test('métricas: las tasas cuentan desde el primer estado de la partida (no desde que se abrió la conexión) y los saltos secos van aparte', () => {
+  const m = new NetMetrics(); m.since -= 60000;      // 60 s de sala de espera
+  const t0 = Date.now(); for (let i = 0; i < 40; i++) m.onSnapshot(500, t0 + i * 50);   // 20 estados/s durante 2 s
+  assert.equal(m.since, t0, 'since se reinicia con el primer estado: la espera no diluye las tasas');
+  assert.equal(m.snapBytes.n, 40);
+  m.snaps.push(273); assert.equal(m.jump.n, 0, 'los saltos secos no se mezclan con las correcciones continuas'); assert.equal(m.snaps.max, 273);
+});
+
+test('stick táctil: la histéresis mantiene la dirección activa hasta bajar de 0,28 (sin ella, un dedo que tiembla alterna) y no cambia el caso sin trama previa', async () => {
+  const { packInput, STICK } = await import('../src/net/protocol');
+  const mk = (my: number) => { const i = emptyInput(); i.mx = 0.9; i.my = my; return i; };
+  const reads = [0.35, 0.45, 0.33, 0.41, 0.3, 0.44, 0.31];
+  let prev = packInput(1, mk(0.1)), flipsH = 0, flips0 = 0, prev0 = prev;
+  reads.forEach((v, k) => {
+    const f = packInput(k + 2, mk(v), prev), g = packInput(k + 2, mk(v), null);
+    if (f[2] !== prev[2]) flipsH++; if (g[2] !== prev0[2]) flips0++; prev = f; prev0 = g;
+  });
+  assert.ok(flipsH <= 1, `con histéresis: ${flipsH} cambios`); assert.ok(flips0 >= 4, `sin histéresis: ${flips0} cambios`);
+  assert.equal(packInput(9, mk(0.1), prev)[2], 0, 'soltar el stick apaga la dirección');
+  assert.equal(packInput(9, mk(0.2), prev)[2], 0, 'bajo 0,28 se apaga');
+  const i = emptyInput(); i.mx = 0.71; i.my = -0.38;
+  assert.deepEqual(packInput(3, i).slice(1, 3), [1, 0], 'sin trama previa: la cuantización de siempre'); void STICK;
+});
+
+test('rival con stick temblón: la predicción usa la dirección promedio (no la última) y con entrada estable usa la exacta', () => {
+  const mk = (): Predictor => new Predictor(info(0));
+  const frame = (seq: number, mx: number, my: number): [number, number, number, number, number, number, number] => [seq, mx, my, 0, 0, 0, 0];
+  const rem = (p: Predictor): { mx: number; my: number } => (p as unknown as { remote: { mx: number; my: number } }).remote;
+  const flap = mk();
+  for (let k = 0; k < 8; k++) flap.onPeerInput(frame(10 + k * 6, 1, k % 2 ? 1 : 0));   // E / SE cada 6 pasos (10 cambios/s)
+  const r = rem(flap);
+  assert.equal(r.mx, 1); assert.ok(r.my > 0.2 && r.my < 0.8, `my promedio ${r.my}`);
+  const calm = mk();
+  calm.onPeerInput(frame(10, 1, 0)); calm.onPeerInput(frame(70, 1, 1));   // un solo cambio en 1 s: se usa tal cual
+  assert.deepEqual([rem(calm).mx, rem(calm).my], [1, 1]);
+  const keys = mk();
+  for (let k = 0; k < 6; k++) keys.onPeerInput(frame(10 + k * 40, k % 2 ? -1 : 1, 0));      // E/O cada 0,66 s: giros deliberados, no tiembla
+  assert.equal(Math.abs(rem(keys).mx), 1);
 });

@@ -110,10 +110,13 @@ export type InputFrame = [number, number, number, number, number, number, number
 
 /** El protocolo (y la simulación en línea) sólo admite movimiento de 8 direcciones: el stick analógico táctil (p. ej. 0,7) se cuantiza. */
 export const quant = (v: number): number => (Number.isFinite(v) ? (v >= 0.4 ? 1 : v <= -0.4 ? -1 : 0) : 0);
-export function packInput(seq: number, i: Input): InputFrame {
+/** Histéresis del stick táctil: una dirección ya activa se mantiene hasta que la lectura baja de `off`, así un dedo que tiembla sobre el umbral no alterna entre direcciones vecinas (el protocolo sigue siendo de 8 direcciones: sólo cambia CUÁNDO se cruza el límite). `on` es el umbral de siempre. */
+export const STICK = { on: 0.4, off: 0.28 };
+export const quantH = (v: number, prev: number): number => (prev !== 0 && Number.isFinite(v) && Math.sign(v) === prev && Math.abs(v) >= STICK.off ? prev : quant(v));
+export function packInput(seq: number, i: Input, prev?: InputFrame | null): InputFrame {
   let press = 0;
   SLOTS.forEach((s, k) => { if (i.press[s]) press |= 1 << k; });
-  return [seq, quant(i.mx), quant(i.my), (i.free ? 1 : 0) | (i.lockToggle ? 2 : 0) | (i.basic ? 4 : 0), press, Math.round(Number.isFinite(i.ax) ? i.ax : 0), Math.round(Number.isFinite(i.ay) ? i.ay : 0)];
+  return [seq, prev ? quantH(i.mx, prev[1]) : quant(i.mx), prev ? quantH(i.my, prev[2]) : quant(i.my), (i.free ? 1 : 0) | (i.lockToggle ? 2 : 0) | (i.basic ? 4 : 0), press, Math.round(Number.isFinite(i.ax) ? i.ax : 0), Math.round(Number.isFinite(i.ay) ? i.ay : 0)];
 }
 export function unpackInput(f: InputFrame): Input {
   const i = emptyInput();

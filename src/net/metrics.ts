@@ -30,8 +30,10 @@ export class NetMetrics {
   errSelf = new Ring(); errPeer = new Ring();
   /** Corrección visible aplicada en cada paso (px, sólo pasos con corrección) y coste de rehacer los pasos (ms por estado). */
   jump = new Ring(); replayMs = new Ring();
+  /** Saltos secos (el error pasó el umbral de teletransporte y se corrigió de golpe): tamaño en px, por separado de las correcciones continuas. `selfSnaps` = los de MI luchador. */
+  snaps = new Ring(); selfSnaps = 0; lastJump: { err: number; who: string; k: number; cause: string } | null = null;
   bytesIn = 0; bytesOut = 0; since = Date.now();
-  private lastSnapAt = 0;
+  private lastSnapAt = 0; private firstSnapAt = 0;
   /** Jitter de llegada de estados (ms): media móvil de |intervalo − intervalo medio|. Lo usa el suavizado para adaptar su ventana a la red real. */
   gapMean = 0; gapJitter = 0;
   /** Jitter del RTT (ms), lo alimenta NetClient con cada pong. */
@@ -43,12 +45,14 @@ export class NetMetrics {
       const g = now - this.lastSnapAt; this.snapGap.push(g);
       if (g < 1000) { if (!this.gapMean) this.gapMean = g; this.gapJitter += (Math.abs(g - this.gapMean) - this.gapJitter) * 0.1; this.gapMean += (g - this.gapMean) * 0.1; }   // un corte largo no cuenta como jitter
     }
+    if (!this.firstSnapAt) { this.firstSnapAt = now; this.since = now; this.bytesIn = bytes; this.bytesOut = 0; }   // las tasas cuentan desde el primer estado de la partida, no desde que se abrió la conexión (sala de espera)
     this.lastSnapAt = now; this.snapBytes.push(bytes);
   }
   /** Vuelve a contar desde cero (p. ej. tras la cuenta atrás). */
   reset(): void {
-    for (const r of [this.snapGap, this.snapBytes, this.snapAge, this.frame, this.work, this.errSelf, this.errPeer, this.jump, this.replayMs]) r.clear();
-    this.bytesIn = 0; this.bytesOut = 0; this.since = Date.now(); this.lastSnapAt = 0; this.gapMean = 0; this.gapJitter = 0; this.rttJitter = 0; this.rttMean = 0;
+    for (const r of [this.snapGap, this.snapBytes, this.snapAge, this.frame, this.work, this.errSelf, this.errPeer, this.jump, this.replayMs, this.snaps]) r.clear();
+    this.selfSnaps = 0; this.firstSnapAt = 0; this.lastJump = null;
+    this.bytesIn = 0; this.bytesOut = 0; this.since = Date.now(); this.lastSnapAt = 0; this.gapMean = 0; this.gapJitter = 0;   // el jitter del RTT se conserva: es de la conexión, no de la partida
   }
   get lastSnap(): number { return this.lastSnapAt; }
   onFrame(dtMs: number, workMs: number, now = Date.now()): void {
@@ -64,7 +68,8 @@ export class NetMetrics {
       `RTT ${rtt ?? '-'} ms · jitter RTT ${r(this.rttJitter)} ms · jitter estados ${r(this.gapJitter)} ms`,
       `estados ${r(this.snapBytes.n / secs)}/s · edad p95 ${r(this.snapAge.pct(0.95))} ms · ${r(this.bytesIn / secs / 1000, 1)} KB/s ↓`,
       `error rival ${r(this.errPeer.wmean)}/${r(this.errPeer.pct(0.95))} px · propio ${r(this.errSelf.wmean)}/${r(this.errSelf.pct(0.95))} px`,
-      `correcciones ${r(this.jump.sum / secs)} px/s · mayor paso ${r(this.jump.max)} px`,
+      `correcciones ${r(this.jump.sum / secs)} px/s · mayor paso ${r(this.jump.max)} px · saltos secos ${this.snaps.n}${this.snaps.n ? ` (máx ${r(this.snaps.max)} px, míos ${this.selfSnaps})` : ''}`,
+      ...(this.lastJump ? [`último salto seco: ${this.lastJump.who} ${this.lastJump.err} px en t=${this.lastJump.k} · ${this.lastJump.cause}`] : []),
     ];
   }
   report(): Record<string, unknown> {
@@ -74,7 +79,7 @@ export class NetMetrics {
       intervaloEstadoMs: this.snapGap.summary(), bytesPorEstado: this.snapBytes.summary(0), bytesEntradaPorSeg: Math.round(this.bytesIn / secs), bytesSalidaPorSeg: Math.round(this.bytesOut / secs),
       edadEstadoAlDibujarMs: this.snapAge.summary(), cuadroMs: this.frame.summary(), trabajoCuadroMs: this.work.summary(2),
       errorPrediccionPropioPx: this.errSelf.summary(), errorPrediccionRivalPx: this.errPeer.summary(),
-      saltoVisiblePorPasoPx: this.jump.summary(2), saltoVisiblePxPorSeg: Math.round((this.jump.sum / secs) * 10) / 10, rehacerPasosMs: this.replayMs.summary(3),
+      saltoVisiblePorPasoPx: this.jump.summary(2), saltosSecosPx: this.snaps.summary(1), saltosSecosMios: this.selfSnaps, ultimoSaltoSeco: this.lastJump, saltoVisiblePxPorSeg: Math.round((this.jump.sum / secs) * 10) / 10, rehacerPasosMs: this.replayMs.summary(3),
     };
   }
 }

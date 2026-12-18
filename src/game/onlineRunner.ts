@@ -50,7 +50,7 @@ export class OnlineRunner {
 
   constructor(readonly pred: Predictor, readonly net: NetClient) {
     this.view = perspective(pred.core, pred.side);
-    pred.metrics = net.metrics;
+    pred.metrics = net.metrics; net.metrics.reset();   // las métricas (y las tasas del panel ?netdebug=1) cuentan desde esta partida, no desde que se abrió la conexión
     this.off = net.onMessage(m => this.onMsg(m));
   }
 

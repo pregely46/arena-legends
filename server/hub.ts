@@ -31,7 +31,7 @@ export class Hub {
   private queue: Player[] = [];
   private perIp = new Map<string, number>();
   closing = false;
-  counters = { msgs: 0, rejected: 0, matches: 0, matchesCancelled: 0, bytesOut: 0 };
+  counters = { msgs: 0, rejected: 0, matches: 0, matchesCancelled: 0, bytesOut: 0, snapsOut: 0, snapsOmitted: 0 };
 
   constructor(readonly cfg: ServerConfig, readonly backend: Backend) {}
 
@@ -93,10 +93,10 @@ export class Hub {
   private sendRaw(ws: WebSocket, m: ServerMsg): void { try { ws.send(JSON.stringify(m)); } catch { /* cerrada */ } }
   private sendConn(c: Conn, m: ServerMsg): void {
     if (c.ws.readyState !== 1) return;
-    if (c.ws.bufferedAmount > 256 * 1024 && m.t === 'snap') return;   // cliente lento: se omiten correcciones, nunca se acumula memoria
+    if (c.ws.bufferedAmount > 256 * 1024 && m.t === 'snap') { this.counters.snapsOmitted++; return; }   // cliente lento: se omiten correcciones, nunca se acumula memoria
     // una difusión envía el MISMO objeto a ambos jugadores: se serializa una sola vez (JSON.stringify es lo más caro del envío)
     const s = m === this.lastMsg ? this.lastStr : (this.lastStr = JSON.stringify(m), this.lastMsg = m, this.lastStr);
-    this.counters.bytesOut += s.length; c.ws.send(s);
+    this.counters.bytesOut += s.length; if (m.t === 'snap') this.counters.snapsOut++; c.ws.send(s);
   }
   private lastMsg: ServerMsg | null = null; private lastStr = '';
   send = (p: Player, m: ServerMsg): void => { if (p.conn) this.sendConn(p.conn, m); };
