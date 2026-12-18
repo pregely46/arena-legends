@@ -95,7 +95,10 @@ async function main(): Promise<void> {
   b.join(a.room!.code, 'warrior'); await until(() => b.room?.players.length === 2, 15000);
   a.ready(); b.ready();
   if (!(await until(() => !!a.start && !!b.start, 20000))) throw new Error('la partida no arrancó');
-  a.stop(); b.stop();
+  // el Bot y el OnlineRunner NO pueden compartir el Predictor: el Bot se da de baja y se verifica que cada estado se procese UNA sola vez
+  a.detach(); b.detach();
+  const procesados = new Map<string, number>();
+  for (const [nm, bot] of [['A', a], ['B', b]] as const) { const p = bot.pred!, f = p.onSnapshot.bind(p); p.onSnapshot = (m): ReturnType<typeof f> => { const key = `${nm}:${m.k}:${m.pausedFor ?? ''}`; procesados.set(key, (procesados.get(key) ?? 0) + 1); return f(m); }; }
   const base = (a.pred as unknown as { base: Parameters<typeof expandState>[1] }).base;
   // verdad del servidor: posición de AMBOS luchadores en cada paso del servidor, y la cola de entradas de cada jugador
   const host = [...s.hub.hosts][0]!; const truth: [P[], P[]] = [[], []]; const tick0 = host.tick.bind(host);
@@ -183,6 +186,7 @@ async function main(): Promise<void> {
     tag: process.env.TAG ?? '', escenario: { idaA: ONE_A, jitA: JIT_A, idaB: ONE_B, jitB: JIT_B, stallPct: STALLP, stallMs: STALLMS, entradaB: WOB ? 'stick tembloroso' : 'stick normal', snapshotEvery: s.cfg.snapshotEvery, segundos: SECS, fps: Number(process.env.FPS ?? 60), cuadrosIrregulares: process.env.FRAMEJ ?? 'ninguno' },
     colaEntradaServidor: { mediaCuadrosA: r1(mean(qlen[0]!)), mediaCuadrosB: r1(mean(qlen[1]!)), p95B: pct(qlen[1]!, 0.95), vaciaStalls: hq.stalls, fundidas: hq.merged, descartadas: hq.dropped },
     servidor: { tickMedioUs: s.metrics().avgTickUs, tickMaxUs: s.metrics().maxTickUs, relojP50Ms: s.metrics().clock.p50, relojP99Ms: s.metrics().clock.p99, tardias: s.metrics().clock.late },
+    estadosProcesadosDuplicados: [...procesados.values()].filter(n => n > 1).length, estadosProcesados: procesados.size,
     vistas: views, duracionS: r1((performance.now() - t0) / 1000),
   };
   console.log(JSON.stringify(res, null, process.env.JSON ? 0 : 1));

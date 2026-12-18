@@ -27,11 +27,12 @@ export class Bot {
   private timer: ReturnType<typeof setInterval> | null = null;
   private last = 0; private acc = 0; private sent = 0;
   private resumedFlag = false;
+  private offMsg: (() => void) | null = null;
   constructor(url: string, readonly o: BotOpts = {}) {
     let s = (o.seed ?? 1) >>> 0;
     this.rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     this.net = new NetClient({ url, name: o.name, token: o.token, kv: o.kv ?? null });
-    this.net.onMessage(m => this.deliver(m));
+    this.offMsg = this.net.onMessage(m => this.deliver(m));
   }
   get resumed(): boolean { return this.resumedFlag; }
   private deliver(m: ServerMsg): void {
@@ -93,6 +94,8 @@ export class Bot {
       }
     }, 8);
   }
+  /** Se da de baja de los mensajes de red. Imprescindible si OTRO objeto (p. ej. un OnlineRunner) pasa a manejar el mismo Predictor: si no, cada estado se procesaría dos veces. */
+  detach(): void { this.stop(); this.offMsg?.(); this.offMsg = null; }
   stop(): void { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
   close(): void { this.stop(); this.net.close(); }
 }
