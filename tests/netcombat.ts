@@ -24,7 +24,7 @@ import { Bot, sleep, until } from './helpers/onlineBot';
 import { OnlineRunner } from '../src/game/onlineRunner';
 import { emptyInput, Input, SimEvent } from '../src/sim/match';
 import { ARENA, ARENAS, ClassId, SlotId } from '../src/sim/config';
-import { PeerViewFilter, SMOOTH_T, peerMode, SmoothMode } from '../src/net/viewfilter';
+import { PeerViewFilter, SMOOTH_T, peerMode, SmoothMode, autoT } from '../src/net/viewfilter';
 import { segmentBlocked } from '../src/sim/geometry';
 
 const [CA, CB, ARENA_ID] = [process.argv[2] ?? 'warrior', process.argv[3] ?? 'warrior', process.argv[4] ?? 'coliseum'] as [ClassId, ClassId, keyof typeof ARENAS];
@@ -34,7 +34,11 @@ const rngOf = (seed: number): (() => number) => { let s = seed >>> 0; return () 
 const pct = (a: number[], p: number): number => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]!; };
 const mean = (a: number[]): number => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
 const r1 = (v: number): number => Math.round(v * 10) / 10;
-const MODES: SmoothMode[] = ['a', 'b', 'c'];
+type Mode = SmoothMode | 'i' | 'j';
+const FMODES: SmoothMode[] = ['a', 'b', 'c', 'd'];   // d = filtro automático por RTT (v0.8.8): aquí la constante es fija por escenario porque el RTT simulado es constante            // las tres del filtro visual del juego (v0.8.7)
+const MODES: Mode[] = ['a', 'b', 'c', 'd', 'i', 'j'];         // + estrategias de INTERPOLACIÓN de estados autoritativos del servidor (v0.8.8, experimental): i = retraso 100 ms, j = 60 ms
+const INTERP_D: Record<'i' | 'j', number> = { i: 100, j: 60 };
+const [STALL_PCT, STALL_MS] = (process.env.STALL ?? '0,0').split(',').map(Number) as [number, number];   // STALL=pct,ms: detención por mensaje (ráfaga de retransmisión TCP) para emular pérdida de paquetes
 
 /** Conductor de combate: 8 direcciones, ataque continuo, todas las habilidades, opcionalmente alrededor de una columna. */
 function driver(seed: number, who: () => OnlineRunner, melee: boolean): (dt: number) => Input {
@@ -65,13 +69,14 @@ function driver(seed: number, who: () => OnlineRunner, melee: boolean): (dt: num
 
 interface P { t: number; x: number; y: number }
 interface Ev { t: number; e: SimEvent }
-interface Sample { t: number; raw: P; disp: Record<SmoothMode, P>; me: P }
+interface Sample { t: number; raw: P; disp: Record<Mode, P>; me: P }
+interface Snap { ta: number; tk: number; x: number; y: number }   // estado autoritativo del rival: llegada (ms), tiempo del servidor (ms) y posición
 
 async function main(): Promise<void> {
   const { cfg } = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent' } as NodeJS.ProcessEnv);
   const s = await startServer({ ...cfg, port: 0, host: '127.0.0.1' });
   const target = `ws://127.0.0.1:${s.port}`;
-  const pA = await startProxy(target, { oneWayMs: ONE_A, jitterMs: JIT_A }), pB = await startProxy(target, { oneWayMs: ONE_B, jitterMs: JIT_B });
+  const pA = await startProxy(target, { oneWayMs: ONE_A, jitterMs: JIT_A, stallPct: STALL_PCT, stallMs: STALL_MS }), pB = await startProxy(target, { oneWayMs: ONE_B, jitterMs: JIT_B, stallPct: STALL_PCT, stallMs: STALL_MS });
   const a = new Bot(pA.url, { name: 'Ana', seed: 1, kv: mem() }), b = new Bot(pB.url, { name: 'Beto', seed: 2, kv: mem() });
   await a.connect(); await b.connect();
   a.create(CA, ARENA_ID); await until(() => !!a.room, 15000);
@@ -87,14 +92,25 @@ async function main(): Promise<void> {
   host.tick = (now?: number): void => { tick0(now); const t = performance.now(); for (const k of [0, 1]) { const f = hq.match.fighters[k]!; truth[k]!.push({ t, x: f.x, y: f.y }); } };
   if (process.env.PUREREPLAY) for (const bot of [a, b]) (bot.pred as unknown as { smooth: { snapAt: number } }).smooth.snapAt = 0;   // snapAt 0: cada corrección se aplica entera y de golpe (el estado predictivo queda = replay puro del servidor)
   const ra = new OnlineRunner(a.pred!, a.net), rb = new OnlineRunner(b.pred!, b.net);
-  type V = { name: string; bot: Bot; run: OnlineRunner; one: number; rival: number; filt: Record<SmoothMode, PeerViewFilter>; epoch: number; samples: Sample[]; step: Ev[]; late: Ev[]; reconn: number };
-  const mk = (name: string, bot: Bot, run: OnlineRunner, one: number): V => ({ name, bot, run, one, rival: 1 - bot.pred!.side, filt: { a: new PeerViewFilter(0), b: new PeerViewFilter(SMOOTH_T.b), c: new PeerViewFilter(SMOOTH_T.c) }, epoch: 0, samples: [], step: [], late: [], reconn: 0 });
+  type V = { name: string; bot: Bot; run: OnlineRunner; one: number; rival: number; filt: Record<SmoothMode, PeerViewFilter>; epoch: number; samples: Sample[]; step: Ev[]; late: Ev[]; reconn: number; snaps: Snap[] };
+  const mk = (name: string, bot: Bot, run: OnlineRunner, one: number): V => ({ name, bot, run, one, rival: 1 - bot.pred!.side, filt: { a: new PeerViewFilter(0), b: new PeerViewFilter(SMOOTH_T.b), c: new PeerViewFilter(SMOOTH_T.c), d: new PeerViewFilter(autoT(2 * one)) }, epoch: 0, samples: [], step: [], late: [], reconn: 0, snaps: [] });
   const VS = [mk('A_ve_a_B', a, ra, ONE_A), mk('B_ve_a_A', b, rb, ONE_B)];
   for (const v of VS) {   // eventos PREDICHOS (los que salen de step) vs TARDÍOS (los que trae el estado del servidor y no se habían predicho)
     const p = v.bot.pred!, st0 = p.step.bind(p), sn0 = p.onSnapshot.bind(p);
     p.step = (i): SimEvent[] => { const ev = st0(i); const t = performance.now(); for (const e of ev) v.step.push({ t, e }); return ev; };
     p.onSnapshot = (m): SimEvent[] => { const ev = sn0(m); const t = performance.now(); for (const e of ev) v.late.push({ t, e }); return ev; };
+    const imp0 = p.core.importState.bind(p.core);   // posición AUTORITATIVA del rival tal como llega (antes de rehacer los pasos pendientes): materia prima de la interpolación
+    p.core.importState = (st): void => { imp0(st); const f = p.core.fighters[v.rival]!; v.snaps.push({ ta: performance.now(), tk: p.lastK * (1000 / 60), x: f.x, y: f.y }); if (v.snaps.length > 400) v.snaps.splice(0, 200); };
   }
+  /** Posición del rival interpolada entre estados autoritativos con retraso `d` ms (sin extrapolar: si el estado se atrasa, se mantiene el último). Reloj del servidor = llegada − percentil 10 del desfase reciente. */
+  const interpAt = (v: V, now: number, d: number): P | null => {
+    const S = v.snaps; if (S.length < 2) return null;
+    const recent = S.slice(-40).map(q => q.ta - q.tk).sort((x, y) => x - y); const off = recent[Math.floor(recent.length * 0.1)]!;
+    const rt = now - off - d; if (rt <= S[0]!.tk) return { t: now, x: S[0]!.x, y: S[0]!.y };
+    let hi = S.length - 1; if (rt >= S[hi]!.tk) return { t: now, x: S[hi]!.x, y: S[hi]!.y };
+    let lo = 0; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m]!.tk <= rt) lo = m; else hi = m; }
+    const a = S[lo]!, b = S[hi]!, k = b.tk === a.tk ? 0 : (rt - a.tk) / (b.tk - a.tk); return { t: now, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+  };
   const drv = [driver(11, () => ra, !['mage', 'archer'].includes(CA)), driver(22, () => rb, !['mage', 'archer'].includes(CB))];
   const resetAt = performance.now() + 4000; let running = true;
   const rnd = rngOf(99), fj = process.env.FRAMEJ ?? '';
@@ -105,14 +121,15 @@ async function main(): Promise<void> {
       if (!running) return;
       const n = Date.now(), dt = (n - last) / 1000; last = n;
       v.run.advance(dt, drv[k]!(dt));
-      for (const arr of [v.step, v.late]) { const from = arr === v.step ? 'ps' : 'pl'; const ptr = v as unknown as Record<string, number>; for (let n2 = ptr[from] ?? 0; n2 < arr.length; n2++) { const e = arr[n2]!.e; if (e.who === v.rival && (e.type === 'dash' || e.type === 'roll' || e.type === 'blink')) for (const m of MODES) v.filt[m].notifyDisplacement(); } ptr[from] = arr.length; }
+      for (const arr of [v.step, v.late]) { const from = arr === v.step ? 'ps' : 'pl'; const ptr = v as unknown as Record<string, number>; for (let n2 = ptr[from] ?? 0; n2 < arr.length; n2++) { const e = arr[n2]!.e; if (e.who === v.rival && (e.type === 'dash' || e.type === 'roll' || e.type === 'blink')) for (const m of FMODES) v.filt[m].notifyDisplacement(); } ptr[from] = arr.length; }
       const now = performance.now(), core = v.bot.pred!.core, rv = core.fighters[v.rival]!, me = core.fighters[v.bot.pred!.side]!;
       if (now >= resetAt) {
         const al = v.run.alpha, raw = { t: now, x: rv.px + (rv.x - rv.px) * al, y: rv.py + (rv.y - rv.py) * al };
-        if (v.run.epoch !== v.epoch) { v.epoch = v.run.epoch; v.reconn++; for (const m of MODES) v.filt[m].reset(raw.x, raw.y); }
+        if (v.run.epoch !== v.epoch) { v.epoch = v.run.epoch; v.reconn++; v.snaps.length = 0; for (const m of FMODES) v.filt[m].reset(raw.x, raw.y); }
         const pm = peerMode(rv, core.state === 'ended', false);
-        const disp = {} as Record<SmoothMode, P>;
-        for (const m of MODES) { const o = v.filt[m].update(raw.x, raw.y, Math.max(0.001, dt), pm, rv.cls.radius); disp[m] = { t: now, x: o.x, y: o.y }; }
+        const disp = {} as Record<Mode, P>;
+        for (const m of FMODES) { const o = v.filt[m].update(raw.x, raw.y, Math.max(0.001, dt), pm, rv.cls.radius); disp[m] = { t: now, x: o.x, y: o.y }; }
+        for (const m of ['i', 'j'] as const) disp[m] = interpAt(v, now, INTERP_D[m]) ?? { t: now, x: raw.x, y: raw.y };
         v.samples.push({ t: now, raw, disp, me: { t: now, x: me.px + (me.x - me.px) * al, y: me.py + (me.y - me.py) * al } });
       }
       setTimeout(frame, period(irr));
@@ -190,7 +207,7 @@ async function main(): Promise<void> {
         golpesCuerpoACuerpo: { emparejados: n, servidorAcierta: srvHit, clientePredice: simHit, clienteVsServidorCoincide: n ? r1(100 * simVsSrv / n) : null, seVeAlAlcance: perc, falsosPositivosVisuales: fp, falsosNegativosVisuales: fn, falsosPositivosPctDeLoQueSeVe: perc ? r1(100 * fp / perc) : null, falsosNegativosPctDeAciertosServidor: srvHit ? r1(100 * fn / srvHit) : null, separacionDibujadoVsHitTestMedia: r1(mean(gap)) },
         proyectiles: { predichosSobreRival: pp.length, confirmadosServidor: pconf, seVeContactoPct: pp.length ? r1(100 * pcontact / pp.length) : null, distanciaImpactoARivalDibujadoMedia: r1(mean(pgap)), p95: r1(pct(pgap, 0.95)) },
         arrastreTras300ms: Object.fromEntries(Object.entries(dragBy).map(([k, a]) => [k, { n: a.length, media: r1(mean(a)), max: r1(Math.max(...a)) }])),
-        reiniciosDelFiltro: v.filt[m].resets,
+        reiniciosDelFiltro: m === 'i' || m === 'j' ? 0 : v.filt[m].resets,
       };
     }
     const lateHits = v.late.filter(x => x.e.type === 'hit' && x.t >= resetAt);
@@ -200,12 +217,29 @@ async function main(): Promise<void> {
       reconexiones: v.reconn, cuadros: v.samples.length,
     };
   }
+  // CONTRAFACTUAL de compensación de latencia en el servidor (no implementada en el juego): si el servidor evaluara cada golpe contra la posición del objetivo
+  // «rebobinada» L = min(RTT del atacante + retraso de interpolación 100 ms, tope), ¿cuántos golpes cambiarían y cuán lejos estaba el objetivo (de verdad, en ese instante)?
+  const comp: Record<string, unknown> = {};
+  const oneOf = [VS[0]!.bot.pred!.side === 0 ? ONE_A : ONE_B, VS[0]!.bot.pred!.side === 0 ? ONE_B : ONE_A];   // ida de cada lado
+  for (const cap of [100, 200, 350]) {
+    let n = 0, now = 0, cmp = 0, gained = 0, lost = 0; const phantom: number[] = [];
+    for (const x of srvEv) {
+      if (x.e.type !== 'swing' || x.t < resetAt || x.e.who === undefined || !x.e.slot) continue;
+      const who = x.e.who, tg = 1 - who, f = hq.match.fighters[who]! as unknown as { cls: { radius: number; abilities: Record<string, { range?: number }> } };
+      const rng = x.e.radius ?? f.cls.abilities[x.e.slot]?.range ?? 0; if (!rng) continue;
+      const reach = rng + (hq.match.fighters[tg]! as unknown as { cls: { radius: number } }).cls.radius;
+      const L = Math.min(2 * oneOf[who]! + 100, cap), at = lookup(who, x.t), tn = lookup(tg, x.t), tb = lookup(tg, x.t - L); if (!at || !tn || !tb) continue;
+      n++; const hitNow = x.e.n === 1, hitComp = Math.hypot(tb.x - at.x, tb.y - at.y) <= reach && !segmentBlocked(at.x, at.y, tb.x, tb.y, 0);
+      if (hitNow) now++; if (hitComp) cmp++; if (hitComp && !hitNow) { gained++; phantom.push(Math.max(0, Math.hypot(tn.x - at.x, tn.y - at.y) - reach)); } if (hitNow && !hitComp) lost++;
+    }
+    comp[`tope${cap}ms`] = { golpesEvaluados: n, aciertosReglaActual: now, aciertosConCompensacion: cmp, ganados: gained, perdidos: lost, victimaFueraDeAlcanceAlRecibirlo_px: { media: r1(mean(phantom)), p95: r1(pct(phantom, 0.95)) } };
+  }
   const swAll = srvEv.filter(x => x.e.type === 'swing').length, hitAll = srvEv.filter(x => x.e.type === 'hit').length;
   const resu = {
     tag: process.env.TAG ?? '', escenario: { claseA: CA, claseB: CB, arena: ARENA_ID, idaA: ONE_A, jitA: JIT_A, idaB: ONE_B, jitB: JIT_B, segundos: SECS, columnas: !!process.env.COLUMN, habilidades: !!process.env.ABIL, replayPuro: !!process.env.PUREREPLAY, reconexion: !!process.env.RECONNECT, cuadrosIrregulares: fj || 'ninguno' },
     eventosServidorPorTipo: Object.fromEntries([...new Set(srvEv.map(x => x.e.type))].sort().map(k => [k, srvEv.filter(x => x.e.type === k).length])),
     servidor: { golpesCuerpoACuerpo: swAll, golpesConfirmados: hitAll, tickMedioUs: s.metrics().avgTickUs, tardias: s.metrics().clock.late, partidaTerminada: !!hq.match && host.match.state === 'ended' },
-    vistas: out, duracionS: r1((performance.now() - t0) / 1000),
+    compensacionDeLatenciaContrafactual: comp, vistas: out, duracionS: r1((performance.now() - t0) / 1000),
   };
   if (process.env.SERIES) {   // depuración: serie por cuadro (t ms, predicho x,y, dibujado B x,y, verdad x,y del rival, yo x,y) de cada espectador
     const fs = await import('node:fs');
