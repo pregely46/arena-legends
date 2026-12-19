@@ -38,3 +38,6 @@ El texto que copia la página (uno por dispositivo y tipo de conexión). Con eso
 ## Notas honestas
 - La página mide HTTPS (1 RTT sobre una conexión ya abierta + el tiempo de respuesta del destino), no WebSocket; sirve para comparar regiones, no para predecir al milisegundo el RTT del juego. El juego agrega ≈ 5–20 ms de proceso.
 - Los endpoints de AWS usados (`dynamodb.<región>.amazonaws.com/ping`) responden 200 desde el entorno de desarrollo, pero **no se pudo ejecutar la página desde Argentina**: las cifras reales las tenés que medir vos.
+
+## Actualización v0.8.8
+`beta/latencia.html` ahora también abre un **WebSocket real** al servidor del juego y mide 40 mensajes ping/pong del protocolo (mediana, mejor, p90, máximo, desvío y tiempo de apertura). Es la medida que corresponde a la partida; las filas HTTP (AWS São Paulo/Ohio/Virginia) solo indican la distancia a cada región y **no son equivalentes**. Además informa en la línea «Gráficos» si el navegador dibuja por software (sin aceleración), lo que limita los FPS. Criterio de decisión: si la mediana de WebSocket a Render es ≥ 150 ms y la HTTP a São Paulo es ≤ 100 ms, conviene probar un servidor en São Paulo (`docs/FLUIDEZ_V08_8.md` §8).
