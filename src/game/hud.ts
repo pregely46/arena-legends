@@ -21,6 +21,9 @@ interface SlotView {
 /** Interfaz de combate: retratos, barras de vida, cronómetro, barra de habilidades con cuenta atrás y descripciones. */
 export class Hud {
   private g: Phaser.GameObjects.Graphics;
+  /** Partes fijas de la barra (placa central, marcos, fondos, marcas, bordes): se dibujan UNA vez; `g` sólo lleva lo que cambia por cuadro. */
+  private back: Phaser.GameObjects.Graphics;
+  private front: Phaser.GameObjects.Graphics;
   private names: Phaser.GameObjects.Text[] = [];
   private hpTexts: Phaser.GameObjects.Text[] = [];
   private timer: Phaser.GameObjects.Text;
@@ -46,9 +49,12 @@ export class Hud {
   constructor(private scene: Phaser.Scene, private player: ClassId, rival: ClassId, private training: boolean, private onPress: (s: SlotId) => void, looks: readonly (ResolvedLook | null)[] = []) {
     this.rivalId = rival;
     const D = 10000;
+    this.back = scene.add.graphics().setDepth(D);
     this.g = scene.add.graphics().setDepth(D);
+    this.front = scene.add.graphics().setDepth(D);
     this.small = scene.add.graphics().setDepth(D - 100);
     const ids = [player, rival];
+    this.drawStatic(ids);
     for (let i = 0; i < 2; i++) {
       const left = i === 0;
       const px = left ? 60 : 1220;
@@ -97,7 +103,7 @@ export class Hud {
       this.objs.push(frame, icon, cd, num, key, glow, hit);
       this.slotObjs.push(frame, icon, cd, num, key, glow, hit);
     });
-    this.objs.push(this.g, this.small, this.tip);
+    this.objs.push(this.back, this.g, this.front, this.small, this.tip);
   }
 
   private slotObjs: Phaser.GameObjects.GameObject[] = [];
@@ -129,13 +135,6 @@ export class Hud {
   update(m: Match, dt: number): void {
     if (this.hidden) return;
     const g = this.g; g.clear();
-    // placa central achaflanada: cronómetro y ronda
-    const plate = (dx: number, dy: number, grow = 0): Phaser.Math.Vector2[] => [[-76, 0], [76, 0], [76, 58], [54, 92], [-54, 92], [-76, 58]].map(([px, py]) => new Phaser.Math.Vector2(640 + px * (1 + grow) + dx, 8 + py + dy));
-    g.fillStyle(0x000000, 0.55); g.fillPoints(plate(2, 5), true);
-    g.fillStyle(0x1a0f08, 0.96); g.fillPoints(plate(0, 0), true);
-    g.fillStyle(0x2a1c12, 1); g.fillPoints(plate(0, 0).map(p => new Phaser.Math.Vector2(p.x, Math.min(p.y, 52))), true);
-    g.lineStyle(3, GOLD, 1); g.strokePoints(plate(0, 0), true, true);
-    g.lineStyle(1.5, 0xffffff, 0.14); g.strokePoints(plate(0, 3).map(p => new Phaser.Math.Vector2(640 + (p.x - 640) * 0.93, p.y)), true, true);
     for (let i = 0; i < 2; i++) this.bar(i, m.fighters[i], dt);
     const left = Math.ceil(m.timeLeft);
     this.timer.setText(this.training ? '∞' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
@@ -143,6 +142,29 @@ export class Hud {
     this.skills(m, dt);
     this.overheads(m);
     this.effects(m);
+  }
+
+  /** Dibuja una sola vez lo que no cambia en la barra de vida: es la misma imagen que antes se rehacía en cada cuadro (placa, marcos, fondos, marcas y subrayado de equipo). */
+  private drawStatic(ids: ClassId[]): void {
+    const b = this.back, fr = this.front;
+    // placa central achaflanada: cronómetro y ronda
+    const plate = (dx: number, dy: number, grow = 0): Phaser.Math.Vector2[] => [[-76, 0], [76, 0], [76, 58], [54, 92], [-54, 92], [-76, 58]].map(([px, py]) => new Phaser.Math.Vector2(640 + px * (1 + grow) + dx, 8 + py + dy));
+    b.fillStyle(0x000000, 0.55); b.fillPoints(plate(2, 5), true);
+    b.fillStyle(0x1a0f08, 0.96); b.fillPoints(plate(0, 0), true);
+    b.fillStyle(0x2a1c12, 1); b.fillPoints(plate(0, 0).map(p => new Phaser.Math.Vector2(p.x, Math.min(p.y, 52))), true);
+    b.lineStyle(3, GOLD, 1); b.strokePoints(plate(0, 0), true, true);
+    b.lineStyle(1.5, 0xffffff, 0.14); b.strokePoints(plate(0, 3).map(p => new Phaser.Math.Vector2(640 + (p.x - 640) * 0.93, p.y)), true, true);
+    for (let i = 0; i < 2; i++) {
+      const left = i === 0, col = CLASS_COL[ids[i]] ?? CLASS_COL.dummy;
+      const x = left ? 112 : 1168 - BAR_W, y = 46, SK = 14;
+      b.fillStyle(0x000000, 0.65); b.fillPoints(this.para(x - 4, y - 4, BAR_W + 8, BAR_H + 8, SK, !left), true);
+      b.fillStyle(col.dark, 1); b.fillPoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true);
+      // marcas cada 20 % de la vida (leer el daño de un vistazo)
+      fr.lineStyle(1, 0x000000, 0.4);
+      for (let k = 1; k < 5; k++) { const tx = x + (BAR_W * k) / 5; fr.lineBetween(tx + (left ? SK * 0.5 : -SK * 0.5), y, tx, y + BAR_H); }
+      fr.lineStyle(2.5, GOLD, 1); fr.strokePoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true, true);
+      fr.lineStyle(4, teamOf(i).color, 1); fr.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
+    }
   }
 
   /** Paralelogramo (barra angular): `skew` desplaza el borde superior. Anclado a la izquierda o a la derecha. */
@@ -163,8 +185,6 @@ export class Hud {
     this.pulse += dt / 2;
     // marco y fondo (el borde superior se inclina hacia el centro de la pantalla)
     const outer = this.para(x - 4, y - 4, BAR_W + 8, BAR_H + 8, SK, !left);
-    g.fillStyle(0x000000, 0.65); g.fillPoints(outer, true);
-    g.fillStyle(col.dark, 1); g.fillPoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true);
     // el relleno se ancla en el lado del retrato y se vacía hacia el centro
     const fillPart = (w: number, c1: number, c2: number, alpha = 1): void => {
       if (w <= 0.5) return;
@@ -179,11 +199,6 @@ export class Hud {
     fillPart(BAR_W * frac, c1, c2);
     if (low) { g.fillStyle(0xff2a1a, 0.25 * flash); g.fillPoints(outer, true); }
     if (f.shield > 0) fillPart(Math.min(BAR_W, BAR_W * (f.shield / f.maxHp)), 0xeee8ff, 0x9a86ff, 0.9);
-    // marcas cada 20 % de la vida (leer el daño de un vistazo)
-    g.lineStyle(1, 0x000000, 0.4);
-    for (let k = 1; k < 5; k++) { const tx = x + (BAR_W * k) / 5; g.lineBetween(tx + (left ? SK * 0.5 : -SK * 0.5), y, tx - (left ? SK * 0.0 : 0), y + BAR_H); }
-    g.lineStyle(2.5, GOLD, 1); g.strokePoints(this.para(x, y, BAR_W, BAR_H, SK, !left), true, true);
-    g.lineStyle(4, teamOf(i).color, 1); g.lineBetween(left ? x - 4 : x + BAR_W + 4, y + BAR_H + 7, left ? x + BAR_W * 0.55 : x + BAR_W * 0.45, y + BAR_H + 7);
     if (f.cls.rage) {
       // furia: barra fina bajo la de vida; se llena al hacer y recibir daño (el Frenesí la deja llena)
       const rf = Math.max(0, Math.min(1, f.rage / 100)), ry = y + BAR_H + 9, rw = BAR_W * 0.5, rx = left ? x : x + BAR_W - rw;

@@ -28,10 +28,19 @@ import { segmentBlocked } from '../../sim/geometry';
 import { Vfx } from '../vfx';
 import { applyViewport, view } from '../layout';
 import { TouchControls } from '../touch';
+import { OnlineRunner } from '../onlineRunner';
+import type { NetClient } from '../../net/client';
+import type { Predictor } from '../../net/predict';
+import type { MatchStartInfo } from '../../net/protocol';
+import { PeerViewFilter, SMOOTH_LABEL, peerMode, SMOOTH_T, SmoothMode, parseSmoothMode, effectiveSmooth, autoT } from '../../net/viewfilter';
 
-export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string; /** aspectos [jugador, rival] elegidos al cargar (v0.7) */ looks?: (ResolvedLook | null)[] }
+export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string; /** aspectos [jugador, rival] elegidos al cargar (v0.7) */ looks?: (ResolvedLook | null)[]; /** v0.8: partida en línea (servidor autoritativo) */ online?: OnlineData }
+export interface OnlineData { net: NetClient; pred: Predictor; info: MatchStartInfo; names: [string, string] }
 
 /** Atajos extra del modo ratón (además de las teclas configuradas). */
+/** Estrategia de suavizado visual del rival (v0.8.7, experimental): `?suav=a|b|c` → A actual (sin filtro) · B filtro 120 ms · C filtro 200 ms. Sin parámetro: A. */
+const SMOOTH_URL: SmoothMode = typeof location !== 'undefined' ? parseSmoothMode(location.search) : 'a';   // lo que PIDE la URL; la estrategia efectiva de cada partida es `this.smooth` (en clasificatorias siempre A)
+const NETDEBUG = typeof location !== 'undefined' && /[?&]netdebug/.test(location.search);   // línea de diagnóstico de red en pantalla (celulares sin consola)
 const LEGACY_SLOTS: Record<string, SlotId> = { Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4', Numpad1: 'a1', Numpad2: 'a2', Numpad3: 'a3', Numpad4: 'a4' };
 /** Color del tajo según la clase (ligero / pesado). */
 const SLASH_COL: Record<string, number> = { warrior: 0xdce8ff, assassin: 0xd9c4ff, barbarian: 0xffc890, rogue: 0xc8ff9a };
@@ -64,15 +73,20 @@ export class FightScene extends Phaser.Scene {
   private tipTxt!: Phaser.GameObjects.Text;
   private moved = 0; private lockToggled = false; private tipIdx = -1; private tipT = 0;
   private finished = false;
+  private orun: OnlineRunner | null = null;
+  /** Filtro visual del rival (sólo online y sólo con ?suav=b|c) y desplazamiento (dibujado − predicho) que se aplica a lo que acompaña al rival. */
+  private peerF: PeerViewFilter | null = null; private peerEpoch = 0; private smooth: SmoothMode = 'a';
+  private off = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+  private netTxt: Phaser.GameObjects.Text | null = null; private netT = 0;
   private cleanup: (() => void)[] = [];
   private columnImgs: { c: { x: number; y: number }; img: Phaser.GameObjects.Image }[] = [];
 
   constructor() { super('fight'); }
 
   init(d: FightData): void {
-    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, looks: d.looks, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
+    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, looks: d.looks, online: d.online, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
     (this as { runner?: MatchRunner }).runner = undefined; (this as { match?: Match }).match = undefined;
-    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
+    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.orun = null; this.peerF = null; this.peerEpoch = 0; this.smooth = 'a'; this.off = [{ x: 0, y: 0 }, { x: 0, y: 0 }]; this.netTxt = null; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
   }
 
   create(): void {
@@ -98,17 +112,30 @@ export class FightScene extends Phaser.Scene {
     this.vfx.setEmberTint(scenery.ambient);
 
     // ---- partida ----
-    this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
-    const seed = Math.floor(Math.random() * 1e9);
-    this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
+    if (d.online) {
+      // partida en línea: la simulación autoritativa vive en el servidor; aquí hay una réplica con predicción (ver net/predict.ts)
+      this.orun = new OnlineRunner(d.online.pred, d.online.net);
+      this.smooth = typeof location !== 'undefined' ? effectiveSmooth(location.search, d.online.pred.info.kind) : 'a';   // clasificatoria: SIEMPRE A, aunque la URL pida otra
+      if (this.smooth === 'd') this.peerF = new PeerViewFilter(0);
+      else if (SMOOTH_T[this.smooth] > 0) this.peerF = new PeerViewFilter(SMOOTH_T[this.smooth]);
+      this.match = this.orun.view;
+      this.runner = this.orun as unknown as MatchRunner;
+      this.cleanup.push(() => this.orun?.destroy());
+    } else {
+      this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
+      const seed = Math.floor(Math.random() * 1e9);
+      this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
+    }
     this.views = [createSkin(this, d.player, 0, d.looks[0] ?? null), createSkin(this, training ? 'dummy' : d.rival, 1, d.looks[1] ?? null)];
     // identificación de equipos: jugador azul / rival rojo, también en espejo (ver teams.ts)
     this.marks = [0, 1].map(i => {
       const tm = teamOf(i), cls = i === 0 ? d.player : training ? 'dummy' : d.rival;
       const toneHue = i === 0 ? COS_BY_ID[progress.equipped.tone]?.art.hue : undefined;
       if (!(training && i === 1)) this.views[i].setTeam?.(toneHue ?? tm.hue);
-      const ring = i === 0 ? (progress.equipped.ring.replace('rg_', '') as 'plain') : 'plain';
-      return new TeamMarks(this, { team: tm, label: i === 0 ? t('hud.you') : training ? t('team.dummy') : t('hud.ai'), ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
+      const rivalRing = d.online ? (d.online.info.players[1 - d.online.info.side].loadout.ring ?? 'rg_plain') : 'rg_plain';
+      const ring = (i === 0 ? progress.equipped.ring : rivalRing).replace('rg_', '') as 'plain';
+      const label = i === 0 ? t('hud.you') : d.online ? d.online.names[1] : training ? t('team.dummy') : t('hud.ai');
+      return new TeamMarks(this, { team: tm, label, ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
     });
     this.hud = new Hud(this, d.player, training ? 'dummy' : d.rival, training, s => this.pressSlot(s), d.looks);
     this.touch = new TouchControls(this, d.player, { press: s => this.pressSlot(s), lock: () => { this.lockToggled = true; this.toggleLock(); }, pause: () => this.togglePause(true), paused: () => this.paused });
@@ -120,6 +147,9 @@ export class FightScene extends Phaser.Scene {
       this.tipTxt = text(this, 640, 112, '', 16, '#ffe9a0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 0).setDepth(10001);
       this.distTxt = text(this, 640, 300, '', 13, '#e9d6a6', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(9001).setVisible(false);
     }
+    if (d.online) this.netTxt = text(this, 640, 128, '', 13, '#cfe6c0', { stroke: '#000', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0).setDepth(10002);
+    this.netDbg = null;
+    if (d.online && NETDEBUG) this.netDbg = this.add.text(8, 8, '', { fontFamily: 'monospace', fontSize: '12px', color: '#d8ffd0', backgroundColor: '#000000b0', padding: { x: 6, y: 4 }, lineSpacing: 2 }).setDepth(10003).setScrollFactor(0);
     const hint = text(this, 1262 + view.off, 705, settings.controlMode === 'mouse' ? t('fight.hintMouse') : t('fight.hintKeys', { k: keyLabel(settings.keys.lock) }), 12, '#a89878', { stroke: '#000', strokeThickness: 2 }).setOrigin(1, 1).setDepth(10001).setAlpha(0.8);
     hint.setVisible(!this.touch.visible);
 
@@ -158,7 +188,7 @@ export class FightScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); this.marks.forEach(m => m.destroy()); });
 
     audio.unlock(); audio.applyVolumes(); audio.setSurface(arenaId); audio.music('combat', arenaId);
-    if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __arena: FightScene }).__arena = this;
+    if (new URLSearchParams(location.search).has('debug')) { (window as unknown as { __arena: FightScene }).__arena = this; (window as unknown as { __netReport: () => unknown }).__netReport = () => this.orun ? { ...this.orun.net.metrics.report(), rtt: this.orun.net.rtt, replays: this.orun.pred.stats } : null; }
   }
 
   // ------------------------------------------------------------------ entrada y pausa
@@ -169,10 +199,11 @@ export class FightScene extends Phaser.Scene {
     this.runner.press(0, s);
   }
 
-  private autoPause(): void { if (!this.paused && this.match && this.match.state !== 'ended') this.togglePause(true); }
+  private autoPause(): void { if (this.orun) return; if (!this.paused && this.match && this.match.state !== 'ended') this.togglePause(true); }
 
   togglePause(force?: boolean): void {
     if (this.match.state === 'ended' || this.finished) return;
+    if (this.orun) { if (force !== false) this.askAbandon(); return; }   // en línea no hay pausa: sólo abandonar
     const want = force ?? !this.paused;
     if (want === this.paused) return;
     this.paused = want;
@@ -210,10 +241,10 @@ export class FightScene extends Phaser.Scene {
     if (this.confirming) return;
     this.confirming = true;
     this.pauseNav?.destroy(); this.pauseNav = null;
-    const cost = abandonCost(profile.points, this.data0.difficulty);
+    const cost = this.orun ? 0 : abandonCost(profile.points, this.data0.difficulty);
     const pn = panel(this, 640, 360, 620, 300).setDepth(30010);
     const atitle = text(this, 640, 262, t('abandon.title'), 34, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5).setDepth(30011);
-    const msg = text(this, 640, 330, t('abandon.msg', { n: Math.abs(cost) }), 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
+    const msg = text(this, 640, 330, this.orun ? t('online.abandonMsg') : t('abandon.msg', { n: Math.abs(cost) }), 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
     const stay = button(this, 520, 420, t('abandon.stay'), () => this.closeConfirm(), { w: 240, primary: true, depth: 30011 });
     const quit = button(this, 760, 420, t('abandon.quit'), () => this.abandon(), { w: 240, depth: 30011 });
     const hint = text(this, 640, 478, t('abandon.hint'), 13, '#a89878').setOrigin(0.5).setDepth(30011);
@@ -227,11 +258,13 @@ export class FightScene extends Phaser.Scene {
     for (const o of this.confirmUi) o.destroy();
     this.confirmUi = []; this.pauseNav?.destroy(); this.pauseNav = null;
     // vuelve al menú de pausa
+    if (this.orun) return;   // en línea la partida sigue corriendo: no hay menú de pausa al que volver
     for (const o of this.pauseUi) o.destroy();
     this.pauseUi = []; this.paused = false; this.togglePause(true);
   }
   /** Abandono confirmado: derrota registrada (una sola vez) y pantalla de resultados. */
   private abandon(): void {
+    if (this.orun) { this.orun.net.send({ t: 'forfeit' }); this.closeConfirm(); return; }   // el servidor decide: llega el resultado
     if (this.finished) return;
     this.finished = true;
     const m = this.match, [a, b] = m.fighters;
@@ -266,8 +299,11 @@ export class FightScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ bucle
 
+  private lastUpd = 0;
+  private netDbg: Phaser.GameObjects.Text | null = null;
   override update(_t: number, dtMs: number): void {
     if (!this.runner || !this.match) return; // esperando la carga a demanda de los atlas
+    const w0 = performance.now();
     const real = Math.min(0.1, dtMs / 1000);
     const p = this.input.activePointer;
     if (settings.controlMode === 'mouse') this.crosshair.setPosition(p.worldX, p.worldY).setAlpha(this.hud.overUi || p.y > 636 ? 0.25 : 0.95);
@@ -282,6 +318,18 @@ export class FightScene extends Phaser.Scene {
     for (let i = 0; i < 2; i++) {
       const f = m.fighters[i];
       const st = viewState(f, m, alpha);
+      if (i === 1 && this.peerF) {
+        if (this.smooth === 'd') {   // D: la constante sigue al RTT medido, con cambios lentos (≤ 40 ms por segundo) para que no se note
+          const goal = autoT(this.orun!.net.rtt), step = 0.04 * real, cur = this.peerF.T;
+          const nt = cur < goal ? Math.min(goal, cur + step) : Math.max(goal, cur - step); this.peerF.setT(nt < 0.008 && goal === 0 ? 0 : nt);
+        }
+        // SÓLO PRESENTACIÓN: la posición con la que se DIBUJA al rival se suaviza; `f` (la simulación predictiva) no se toca
+        if (this.orun!.epoch !== this.peerEpoch) { this.peerEpoch = this.orun!.epoch; this.peerF.reset(st.x, st.y); }
+        const raw = { x: st.x, y: st.y };
+        const p = this.peerF.update(raw.x, raw.y, real, peerMode(f, m.state === 'ended', this.paused), f.cls.radius);
+        st.x = p.x; st.y = p.y;
+        this.off[1].x = p.x - raw.x; this.off[1].y = p.y - raw.y;
+      }
       this.views[i].update(st, dt, !settings.flashes);
       this.marks[i].update(st.x, st.y, dt, st.dead);
       if (!this.paused) this.ambientFx(i, st.vx, st.vy, f.dash?.kind ?? null, real);
@@ -289,7 +337,7 @@ export class FightScene extends Phaser.Scene {
     // las columnas se vuelven translúcidas si un luchador queda justo detrás
     for (const { c, img } of this.columnImgs) {
       let behind = false;
-      for (const f of m.fighters) if (f.y < c.y - 6 && f.y > c.y - 120 && Math.abs(f.x - c.x) < 48) behind = true;
+      for (let k = 0; k < 2; k++) { const f = m.fighters[k]!, fy = f.y + this.off[k]!.y, fx = f.x + this.off[k]!.x; if (fy < c.y - 6 && fy > c.y - 120 && Math.abs(fx - c.x) < 48) behind = true; }
       img.setAlpha(Phaser.Math.Linear(img.alpha, behind ? 0.4 : 1, 0.25));
     }
     this.drawTarget(alpha);
@@ -299,6 +347,8 @@ export class FightScene extends Phaser.Scene {
     this.hud.update(m, real);
     this.touch.update(m.fighters[0], this.paused);
 
+    if (this.orun && this.netTxt) this.drawNet(real);
+    if (this.orun) { const w1 = performance.now(); if (this.lastUpd) this.orun.net.metrics.onFrame(w0 - this.lastUpd, w1 - w0); this.lastUpd = w0; }
     if (m.state === 'ended' && !this.finished) {
       if (this.endTimer < 0) this.endTimer = 0;
       this.endTimer += real;
@@ -314,7 +364,7 @@ export class FightScene extends Phaser.Scene {
     if (m.state === 'ended') return;
     const t = this.time.now / 1000;
     const mx = me.px + (me.x - me.px) * alpha, my = me.py + (me.y - me.py) * alpha;
-    const fx = foe.px + (foe.x - foe.px) * alpha, fy = foe.py + (foe.y - foe.py) * alpha;
+    const fx = foe.px + (foe.x - foe.px) * alpha + this.off[1].x, fy = foe.py + (foe.y - foe.py) * alpha + this.off[1].y;
     if (settings.controlMode === 'keyboard') {
       // flecha de ataque: hacia el objetivo si está fijado, o hacia la última orientación
       const a = me.aim, r = 34;
@@ -374,7 +424,7 @@ export class FightScene extends Phaser.Scene {
   }
 
   private ambientFx(i: number, vx: number, vy: number, dash: string | null, dt: number): void {
-    const f = this.match.fighters[i];
+    const f = this.at(this.match.fighters[i], i)!;   // el polvo y las estelas salen de donde se DIBUJA al luchador
     if (f.dead) return;
     const sp = Math.hypot(vx, vy);
     this.dustT -= dt / 2;
@@ -396,11 +446,28 @@ export class FightScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ eventos de la simulación → efectos y sonido
 
+  /** Vista de un luchador con la posición con la que se dibuja (igual a la simulada si no hay filtro). Sólo para colocar efectos; no se escribe nunca. */
+  private at<T extends { x: number; y: number }>(f: T | undefined, i: number): T | undefined {
+    const o = this.off[i];
+    if (!f || !o || (o.x === 0 && o.y === 0)) return f;
+    return Object.create(f, { x: { value: f.x + o.x }, y: { value: f.y + o.y } }) as T;
+  }
+  /** Los eventos que ocurren SOBRE el rival (golpes recibidos, sus lanzamientos) se dibujan donde se ve al rival, no donde lo predice la simulación. */
+  private shiftEv(e: SimEvent): SimEvent {
+    const o = this.off[1];
+    if ((o.x === 0 && o.y === 0) || e.x === undefined || e.y === undefined) return e;
+    const onFoe = e.target === 1 && (e.type === 'hit' || e.type === 'flurryHit' || e.type === 'projHit' || e.type === 'damage');
+    const byFoe = e.who === 1 && (e.type === 'swing' || e.type === 'cast' || e.type === 'dash' || e.type === 'roll' || e.type === 'channel' || e.type === 'ambush' || e.type === 'shadow' || e.type === 'fury' || e.type === 'nova');
+    return onFoe || byFoe ? { ...e, x: e.x + o.x, y: e.y + o.y } : e;
+  }
+
   private consume(events: SimEvent[]): void {
     const m = this.match, V = this.vfx;
-    for (const e of events) {
-      const who = e.who !== undefined ? m.fighters[e.who] : undefined;
-      const tgt = e.target !== undefined ? m.fighters[e.target] : undefined;
+    for (let e of events) {
+      e = this.shiftEv(e);
+      if (this.peerF && e.who === 1 && (e.type === 'dash' || e.type === 'roll' || e.type === 'blink')) this.peerF.notifyDisplacement();   // las habilidades del rival llegan con el estado del servidor: sin retraso extra mientras se mueve
+      const who = e.who !== undefined ? this.at(m.fighters[e.who], e.who) : undefined;
+      const tgt = e.target !== undefined ? this.at(m.fighters[e.target], e.target) : undefined;
       switch (e.type) {
         case 'countdown': this.announce(String(e.n), 0.9); audio.play('tick'); break;
         case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as Fid, rival: this.data0.rival as Fid, diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce(t('fight.go'), 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
@@ -593,7 +660,7 @@ export class FightScene extends Phaser.Scene {
 
   private onHit(e: SimEvent): void {
     const V = this.vfx, amount = e.amount ?? 0;
-    const tgt = this.match.fighters[e.target!];
+    const tgt = this.at(this.match.fighters[e.target!], e.target!)!;
     const view = this.views[e.target!];
     const x = e.x!, y = e.y! - 30;
     view.flash();
@@ -633,8 +700,34 @@ export class FightScene extends Phaser.Scene {
     void e;
   }
 
+  /** Indicador discreto de latencia y avisos reales de conexión (rival desconectado, reconectando). */
+  private drawNet(dt: number): void {
+    const o = this.orun!;
+    this.netT -= dt; if (this.netT > 0) return; this.netT = 0.4;
+    const st = o.net.state, rtt = o.net.rtt;
+    if (o.peerGone && Date.now() - o.peerGone.since > o.net.graceMs + 3000) o.peerGone = null;   // el servidor ya habría cerrado la partida: un aviso más viejo que la gracia es obsoleto
+    let msg = '', col = '#cfe6c0';
+    if (st !== 'open') { msg = t('online.reconnecting'); col = '#ffb070'; }
+    else if (o.peerGone) { msg = t('online.peerLost', { n: Math.max(0, Math.round(o.net.graceMs / 1000 - (Date.now() - o.peerGone.since) / 1000)) }); col = '#ffb070'; }
+    else if (o.pred.frozen) { msg = t('online.paused'); col = '#ffe9a0'; }
+    else if (rtt !== null) { col = rtt < 80 ? '#bfe8a8' : rtt < 160 ? '#ffe9a0' : '#ff9a80'; msg = `● ${rtt} ms${this.smooth !== 'a' ? ` · ${this.smooth.toUpperCase()}` : ''}`; }
+    if (NETDEBUG && this.netDbg) this.netDbg.setText(`suavizado rival: ${SMOOTH_LABEL[this.smooth]}${SMOOTH_URL !== this.smooth ? ' (FORZADO: clasificatoria)' : ''}${this.peerF ? ` · T ${(this.peerF.T * 1000).toFixed(0)} ms · reinicios ${this.peerF.resets}` : ''}\n` + o.net.metrics.lines(document.querySelector<HTMLMetaElement>('meta[name=arena-build]')?.content ?? 'sin marca', rtt));
+    this.netTxt!.setText(msg).setColor(col).setAlpha(rtt !== null && rtt < 160 && st === 'open' && !o.peerGone ? 0.55 : 1);
+  }
+
+  private finishOnline(): void {
+    const o = this.orun!;
+    // el resultado oficial llega del servidor justo tras el último estado: se espera un instante si todavía no está
+    if (!o.end && this.endTimer < 8) return;
+    this.finished = true;
+    this.input.setDefaultCursor('default');
+    audio.music(null);
+    this.scene.start('onlineResult', { online: this.data0.online, end: o.end, side: o.side, data: this.data0, looks: this.data0.looks });
+  }
+
   private finish(): void {
     if (this.finished) return;
+    if (this.orun) { this.finishOnline(); return; }
     this.finished = true;
     const m = this.match;
     if (m.mode === 'training') return;

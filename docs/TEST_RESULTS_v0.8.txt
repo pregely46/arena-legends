@@ -1,0 +1,56 @@
+ARENA LEGENDS v0.8 — resultados de pruebas (corrida final, 2026-12-16)
+Entorno: contenedor Linux de 4 CPU sin GPU (WebGL por SwiftShader), Chrome del sistema vía Playwright, WebKit de Playwright (Linux, sin audio), Node v22, PostgreSQL 16 local.
+LÍMITES HONESTOS: NO se probó contra Render ni Supabase reales (hosts no alcanzables desde aquí), ni en celulares físicos, ni entre humanos reales. "Dos clientes" = dos contextos de navegador independientes (perfil, almacenamiento y conexión propios) en la misma máquina.
+
+Estáticas / unitarias
+  npm run typecheck ............................ limpio
+  npm test ..................................... 267 / 267   (v0.7: 241; nuevas: snapshot, online, auth, security)
+  bash tests/db/run.sh ......................... 73 correctas · 0 fallas   (3 migraciones reales + políticas RLS/permisos en PostgreSQL 16 local)
+  npx tsx tests/db/accounts.e2e.ts ............. 51 / 51       (servidor real + SupabaseBackend + doble del protocolo HTTP de Supabase que ejecuta las migraciones reales)
+
+Navegador, modo online (dos clientes independientes contra el servidor real ejecutado en local)
+  online.py (Chromium) ......................... 38 / 38   (sala privada con código, unirse, elegir luchador, listo, combate con control independiente,
+                                                           mismo resultado en ambos, desconexión y reconexión, recarga de pestaña, abandono, revancha, cola casual,
+                                                           build sin servidor configurado dice «no configurado»)
+  accounts.py (Chromium) ....................... 32 / 32   (registro por la interfaz, perfil, regalo de bienvenida, tienda, clasificatoria Elo +20/−20, ranking, historial,
+                                                           amistad solicitud→aceptación, cierre de sesión, base caída sin entrar como invitado en silencio)
+  webkit_online.py (WebKit, iPhone 14 horizontal) 12 / 12   (toques reales, enlace de invitación ?room=CÓDIGO, combate, resultado igual en ambos; Linux WebKit: sin audio)
+
+Regresión de v0.7 (misma línea base; reejecutadas con la compilación de v0.8)
+  keyboard 31/31 · extremes 24/24 · skin 11/11 · ranked 23/23 · touch 61/61 · teams 46/46 · meta 36/36 · audio 20/20 · shop 46/46
+  sprites 52/52 · roster 46/46 (sobre la compilación --dev) · webkit_ios 7/7 · webkit_shop 9/9
+  Nota: keyboard y touch se corrigieron por el nuevo menú (el foco inicial sigue en JUGAR; touch busca el botón por texto exacto). extremes, skin, ranked, teams, meta, audio y shop
+  corrieron antes de los últimos retoques de la escena online (sólo online.ts y el diseño de la tienda online); keyboard, touch, online, accounts y webkit_online corrieron después.
+
+Errores que las pruebas encontraron y se corrigieron en esta entrega
+  · carrera de texturas del retrato en partidas espejo («Texture key already in use») · los clics en un diálogo HTML llegaban al botón de Phaser que quedaba debajo
+  · con el teclado de código abierto por un enlace de invitación, ENTER también activaba el botón enfocado (crear sala) · la pantalla online sin servidor mostraba estado vacío y botones activos
+  · botón de categoría de la tienda online solapado con el selector de luchador
+
+Carga y latencia (docs/LOAD_TEST_v0.8.txt; servidor como proceso aparte)
+  2 / 4 / 10 / 20 jugadores: CPU del servidor 2,1 / 3,1 / 4,3 / 5,2 % de un núcleo, memoria 53–64 MB, tick medio 99–324 µs, 0 errores, ≈27 KB/s de entrada y 1,7 KB/s de salida por jugador.
+  Latencia emulada 50/100/150/250 ms (ida y vuelta) con jitter: error medio de posición 11,9 / 18,1 / 26,7 / 41,7 px. Máquina de pruebas ≠ Render (0,1 CPU): no extrapolar sin medir allí.
+
+Seguridad (tests/security.test.ts, tests/auth.test.ts, tests/db/policies.sql)
+  Secretos ausentes de dist/index.html y del repositorio (sólo valores falsos en .env.example y en los dobles de prueba) · RLS activa en todas las tablas · sin insert/update/delete para anon/authenticated ·
+  funciones de escritura ejecutables sólo por service_role · precios y recompensas decididos en el servidor · límites de tamaño/frecuencia · límite de intentos de código de sala.
+
+Tamaño: dist/index.html 34.633.647 B (v0.7) → 34.752.380 B (v0.8), +0,3 %. Servidor empaquetado: server/dist/index.cjs 268,7 KB.
+
+NO verificado (ver KNOWN_ISSUES.md): Render y Supabase reales · iPhone/Android físicos · FPS en celulares modestos · partidas reales entre personas en redes móviles · audio · traducciones con nativos.
+
+v0.8.1 (robustez de la conexión, tras la primera prueba real): tsc limpio · npm test 273/273 (nuevas: tests/robustez.test.ts, 6) · online 38/38 · accounts 32/32 · webkit_online 12/12 · build sin sb_secret_/service_role.
+  Carga con CPU limitada (cota superior de Render Free): ver docs/LOAD_TEST_v0.8.txt (≈1,7–3 % de un núcleo por partida, 60 ticks/s sostenidos incluso al 5 % de CPU, 0 errores).
+
+v0.8.2 (bucle de cierres 1008 tras un corte de red): tsc limpio · npm test 276/276 (nuevas en tests/robustez.test.ts: recorte de buzón, ráfaga de 480 tramas, 15 s sin red + reanudación; las 3 fallan con el código anterior —cierre 1008— y pasan con el nuevo) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · build sin sb_secret_/service_role. Render real y celulares físicos: no verificables desde el entorno.
+
+v0.8.3 (bad_message por stick táctil fraccionario): tsc limpio · npm test 280/280 (4 nuevas en tests/robustez.test.ts; con el código anterior fallan, la del iPhone con cierre 1008) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · teams 46/46 · build sin sb_secret_/service_role. Sin iPhone ni Render reales.
+
+v0.8.4 (fluidez online): tsc limpio · npm test 288/288 (nuevas: tests/fluidez.test.ts 6, tests/snapshot.test.ts +2) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · teams 46/46 · build sin sb_secret_/service_role. Mediciones antes/después en docs/FLUIDEZ_V08_4.md (laboratorio, sin iPhone ni GPU).
+
+v0.8.5 (fluidez online, 2.ª vuelta): tsc limpio · npm test 293/293 (nuevas en tests/fluidez.test.ts: relé pin, «lo más nuevo gana», mismo movimiento de 8 direcciones, ventana adaptativa, coalescencia/escalonado del servidor) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · teams 46/46 · build sin sb_secret_/service_role (0 coincidencias). Mediciones antes/después en docs/FLUIDEZ_V08_5.md (laboratorio, sin iPhone ni GPU ni Render real); perfil de cliente = proxy Chromium con CPU ×4/×6 (tests/browser/profile.py).
+
+v0.8.6 (datos reales de la beta v0.8.5): tsc limpio · npm test 296/296 (nuevas en tests/fluidez.test.ts: métricas desde el primer estado y saltos secos aparte, histéresis del stick, rival con stick temblón; la prueba del reloj ahora verifica ≈ 20 estados/s por jugador y 0 omitidos) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · teams 46/46 · build sin sb_secret_/service_role (0). Mediciones en docs/FLUIDEZ_V08_6.md (banco con RTT 350 ms y jitter 80 ms; laboratorio, sin iPhone ni Render real).
+v0.8.7 (suavizado experimental del rival, banco corregido): tsc limpio · npm test 307/307 (nuevas: tests/viewfilter.test.ts, 11) · suavizado 16/16 (nuevo, tests/browser/suavizado.py) · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · teams 46/46 · extremes 24/24 · skin 11/11 · build sin sb_secret_/service_role (0). Banco corregido: 0 estados duplicados. Combate real y comparativa A/B/C en docs/FLUIDEZ_V08_7.md (laboratorio, sin iPhone ni Render real; no es percepción humana).
+v0.8.8 (decisión estructural; estrategia D y guarda de ranked): ver la línea de regresión final más abajo. Banco: docs/FLUIDEZ_V08_8.md (laboratorio, sin humanos ni servidor desplegado).
+v0.8.8 regresión final: tsc limpio · npm test 310/310 · suavizado 19/19 · online 38/38 · accounts 32/32 · webkit_online 12/12 · keyboard 31/31 · touch 61/61 · teams 46/46 · extremes 24/24 · skin 11/11 · ranked 23/23 · meta 36/36 · shop 46/46 · build sin sb_secret_/service_role (0).

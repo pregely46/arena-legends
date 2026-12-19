@@ -5,6 +5,7 @@ assets-src/audio-private/
 node_modules/
 dist/
 dist-web/
+dist-pwa/
 
 # Python (pipeline de sprites y pruebas de navegador)
 __pycache__/
@@ -44,3 +45,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Servidor online compilado (se genera con npm run build:server)
+server/dist/
+dist-pwa-beta/

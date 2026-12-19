@@ -1,0 +1,6 @@
+{
+  "_nota": "Plantilla SIN valores reales. Copiala como online.config.json y completá los valores PÚBLICOS (nunca una clave secreta o service_role: la compilación la rechaza).",
+  "serverUrl": "",
+  "supabaseUrl": "",
+  "supabasePublishableKey": ""
+}

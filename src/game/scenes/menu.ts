@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { online } from '../netSession';
 import { audio } from '../audio';
 import { ViewState } from '../fighterView';
 import { CharacterSkin, createSkin } from '../skin';
@@ -23,6 +24,7 @@ export const idleState = (x: number, y: number, face: number): ViewState => ({
   castSlot: null, castFx: null, castProgress: 0, zonePending: false, lastHitAgo: 99, dead: false, victory: false, ended: false, hpFrac: 1,
 });
 
+let inviteUsed = false, resumeTried = false;
 export class MenuScene extends Phaser.Scene {
   private view: { v: CharacterSkin | null; x: number; y: number; aim: number; cls: string; glow?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text } | null = null;
   private rotT = 0; private rot = 0; private tok = 0;
@@ -82,11 +84,14 @@ export class MenuScene extends Phaser.Scene {
     // ---- botones
     const go = (key: string, data?: object): void => { audio.unlock(); this.scene.start(key, data); };
     const big = (label: string, fn: () => void, y: number, primary: boolean): ReturnType<typeof button> => button(this, 720, y, label, fn, { w: 380, h: primary ? 58 : 52, size: primary ? 28 : 22, primary });
-    const play = big(t('menu.play'), () => go('select', { mode: 'casual' }), 190, true);
-    const ranked = big(t('menu.ranked'), () => go('select', { mode: 'ranked' }), 254, false);
-    const train = big(t('menu.training'), () => go('select', { mode: 'training' }), 312, false);
-    const small = (label: string, fn: () => void, x: number, y: number): ReturnType<typeof button> => button(this, x, y, label, fn, { w: 184, h: 46, size: 17 });
-    const sy = [392, 446, 500, 554];
+    const onl = big(t('menu.online'), () => go('online'), 178, true);
+    fit(text(this, 720, 214, t('menu.onlineSub'), 12, '#9fd3a0', { stroke: '#000', strokeThickness: 2 }).setOrigin(0.5), 380);
+    fit(text(this, 720, 240, t('menu.offlineTag'), 12, '#c8b890', { stroke: '#000', strokeThickness: 2 }).setOrigin(0.5), 380);
+    const play = big(t('menu.play'), () => go('select', { mode: 'casual' }), 276, false);
+    const ranked = big(t('menu.ranked'), () => go('select', { mode: 'ranked' }), 330, false);
+    const train = big(t('menu.training'), () => go('select', { mode: 'training' }), 384, false);
+    const small = (label: string, fn: () => void, x: number, y: number): ReturnType<typeof button> => button(this, x, y, label, fn, { w: 184, h: 38, size: 16 });
+    const sy = [440, 484, 528, 572];
     const chars = small(t('menu.characters'), () => go('characters'), 624, sy[0]);
     const prof = small(t('menu.profile'), () => go('profile'), 816, sy[0]);
     const chal = small(t('menu.challenges'), () => go('challenges'), 624, sy[1]);
@@ -101,7 +106,14 @@ export class MenuScene extends Phaser.Scene {
     if (open > 0) { this.add.circle(710, sy[1] - 18, 11, 0xc08a1c).setStrokeStyle(2, 0xffffff); text(this, 710, sy[1] - 18, String(open), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); }
     const shopB = small(t('menu.shop'), () => go('shop', { mode: 'store' }), 624, sy[3]);
     const wardB = small(t('menu.wardrobe'), () => go('shop', { mode: 'inventory' }), 816, sy[3]);
-    new GridNav(this, [[btnRow(play)], [btnRow(ranked)], [btnRow(train)], [btnRow(chars), btnRow(prof)], [btnRow(chal), btnRow(ach)], [btnRow(rank), btnRow(set)], [btnRow(shopB), btnRow(wardB)]], { start: [0, 0] });
+    new GridNav(this, [[btnRow(onl)], [btnRow(play)], [btnRow(ranked)], [btnRow(train)], [btnRow(chars), btnRow(prof)], [btnRow(chal), btnRow(ach)], [btnRow(rank), btnRow(set)], [btnRow(shopB), btnRow(wardB)]], { start: [1, 0] }); // foco inicial en JUGAR (offline, como en v0.7); ↑ llega a JUGAR ONLINE
+    // partida online en curso (la pestaña se recargó o Safari la suspendió): volver a ella
+    if (online.resumable && !resumeTried) { resumeTried = true; this.scene.start('online', { resume: true }); return; }
+    // enlace de invitación (?room=CÓDIGO): abre directamente «Unirse a una sala» una sola vez
+    try {
+      const inv = new URLSearchParams(location.search).get('room')?.toUpperCase();
+      if (inv && /^[A-Z0-9]{6}$/.test(inv) && !inviteUsed) { inviteUsed = true; this.scene.start('online', { code: inv }); return; }
+    } catch { /* sin URL */ }
     // saldo (monedas y gemas de arena): arriba a la derecha
     {
       const chip = (x: number, kind: 'coin' | 'gem', col: number, css: string, v: number): void => {
@@ -112,7 +124,7 @@ export class MenuScene extends Phaser.Scene {
       chip(1130, 'coin', 0xffc84a, '#ffe9a0', shop.coins); chip(1244, 'gem', 0xc080ff, '#e6ccff', shop.gems);
       const z = this.add.zone(1187, 36, 240, 36).setInteractive({ useHandCursor: true }); z.on('pointerup', () => go('shop', { mode: 'store' }));
     }
-    fit(text(this, 720, 606, t('menu.vsAi'), 13, '#c8b890').setOrigin(0.5), 380);
+    fit(text(this, 720, 612, t('menu.vsAi'), 13, '#c8b890').setOrigin(0.5), 380);
 
     fit(text(this, 640, 706, t('menu.hint'), 14, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1), 1000);
     const stale = takeStaleNotice();
@@ -130,7 +142,7 @@ export class MenuScene extends Phaser.Scene {
       const yes = button(this, 600, 640, t('tut.offerYes'), () => { done(); go('tutorial'); }, { w: 190, h: 30, size: 13, depth: 61 });
       const no = button(this, 840, 640, t('tut.offerNo'), () => { done(); g.destroy(); msg.destroy(); yes.destroy(); no.destroy(); }, { w: 190, h: 30, size: 13, depth: 61 });
     }
-    text(this, 20, 706, 'v0.7', 13, '#b8a888').setOrigin(0, 1);
+    text(this, 20, 706, 'v0.9.0', 13, '#b8a888').setOrigin(0, 1);
     fit(text(this, 1260, 706, t('footer.local'), 13, '#b8a888').setOrigin(1, 1), 330);
     for (const x of [420, 1010]) {
       this.add.image(x, 330, 'torch').setScale(1.4).setDepth(-70);
