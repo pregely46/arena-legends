@@ -51,7 +51,7 @@ try:
             pg.goto(url(profile, extra)); pg.logs = logs
             until(pg, SC + "==='menu'", 40000)
             return pg
-        A = newpage('suA', '&suav=b&netdebug=1'); B = newpage('suB', '&suav=c')
+        A = newpage('suA', '&suav=b&netdebug=1'); B = newpage('suB', '&suav=auto&netdebug=1')
         A.mouse.click(720, 178); B.mouse.click(720, 178)
         until(A, ON + ".link==='open'", 30000); until(B, ON + ".link==='open'", 30000)
         A.mouse.click(560, 296); until(A, SC + "==='room'"); code = A.evaluate(ON + ".room.code")
@@ -64,7 +64,15 @@ try:
 
         # ---------- selector: A = filtro 120 ms, B = filtro 200 ms
         check("?suav=b activa el filtro de 120 ms en A", A.evaluate(PF + ".T") == 0.12, str(A.evaluate(PF + ".T")))
-        check("?suav=c activa el filtro de 200 ms en B", B.evaluate(PF + ".T") == 0.2, str(B.evaluate(PF + ".T")))
+        # D (automática): con RTT bajo la constante es 0 (= sistema actual); con RTT alto sube sola, despacio, hasta 120 ms. El RTT de este banco lo infla el dibujado por software, así que se fija a mano.
+        rtt = lambda v: B.evaluate("clearInterval(window.__fk);" + ("window.__fk=setInterval(()=>{" + FIGHT + ".orun.net.rtt=" + str(v) + "},40)" if v is not None else FIGHT + ".orun.net.rtt=null"))
+        rtt(20)
+        check("?suav=auto crea la estrategia D en B y con RTT bajo la constante llega a 0", until(B, "!!" + PF + " && " + FIGHT + ".smooth==='d' && " + PF + ".T===0", 15000), str(B.evaluate(PF + ".T")))
+        check("el panel de B indica la estrategia D", until(B, "!!" + FIGHT + ".netDbg && /suavizado rival: D automático/.test(" + FIGHT + ".netDbg.text)", 8000))
+        rtt(260); B.wait_for_timeout(700); t1 = B.evaluate(PF + ".T")
+        check("D: con RTT 260 la constante sube de forma gradual (no de golpe)", 0 < t1 < 0.12, f"a 0,7 s: {t1*1000:.0f} ms")
+        check("D: y termina en 120 ms", until(B, "Math.abs(" + PF + ".T-0.12)<1e-6", 20000), str(B.evaluate(PF + ".T")))
+        rtt(None)
         C = newpage('suC'); C.mouse.click(720, 178); until(C, ON + ".link==='open'", 30000)
         check("sin parámetro la estrategia es A (sin filtro) y en el menú online no hay efecto visible", C.evaluate("(()=>{const m=/[?&]suav=([a-z])/i.exec(location.search);return m===null})()"))
         C.context.close()

@@ -67,7 +67,7 @@ function onlineConfig() {
 const BUILD = (() => {
   let h = 'sin-git';
   try { h = require('child_process').execSync('git rev-parse --short HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* sin git */ }
-  return 'v0.8.7+' + h;
+  return 'v0.8.8+' + h;
 })();
 
 esbuild.build({

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PeerViewFilter, SMOOTH_T, parseSmoothMode, DEFAULT_FILTER } from '../src/net/viewfilter';
+import { PeerViewFilter, SMOOTH_T, parseSmoothMode, DEFAULT_FILTER, effectiveSmooth, autoT, AUTO } from '../src/net/viewfilter';
 import { ARENA, useArena } from '../src/sim/config';
 import { insideFloor, overlapsColumn } from '../src/sim/geometry';
 
@@ -142,4 +142,34 @@ test('notifyDisplacement: tras un evento de desplazamiento del rival el filtro u
   const f = new PeerViewFilter(0.2); f.reset(100, 100); f.notifyDisplacement(0.1);
   for (let i = 0; i < 12; i++) f.update(100, 100, 1 / 60, 'normal', R);   // 0,2 s > 0,1 s: ya no está en modo corto
   assert.equal((f as unknown as { fastLeft: number }).fastLeft <= 0, true);
+});
+
+test('clasificatoria: la estrategia efectiva es SIEMPRE A, aunque la URL pida otra; en privadas/casuales se respeta', () => {
+  for (const q of ['?suav=b', '?suav=c', '?suav=auto', '?suav=d', '?x=1&suav=B']) {
+    assert.equal(effectiveSmooth(q, 'ranked'), 'a', q);
+    assert.notEqual(effectiveSmooth(q, 'private'), 'a', q);
+    assert.notEqual(effectiveSmooth(q, 'casual'), 'a', q);
+  }
+  assert.equal(effectiveSmooth('', 'private'), 'a');
+  assert.equal(parseSmoothMode('?suav=auto'), 'd'); assert.equal(parseSmoothMode('?suav=autom'), 'a'); assert.equal(parseSmoothMode('?suav=zz'), 'a');
+});
+
+test('estrategia D: autoT es 0 con red buena, crece de forma continua y monótona y satura en 120 ms', () => {
+  assert.equal(autoT(null), 0); assert.equal(autoT(0), 0); assert.equal(autoT(AUTO.rttOff), 0); assert.equal(autoT(60), 0);
+  let prev = 0; for (let r = 80; r <= 400; r += 5) { const t = autoT(r); assert.ok(t >= prev - 1e-12 && t <= AUTO.tFull + 1e-12, `${r}: ${t}`); assert.ok(t - prev < 0.0056, 'continuidad'); prev = t; }
+  assert.ok(Math.abs(autoT(AUTO.rttFull) - AUTO.tFull) < 1e-9); assert.ok(Math.abs(autoT(300) - AUTO.tFull) < 1e-9);
+});
+
+test('estrategia D: cambiar la constante en marcha no produce tirones ni pasa de la posición destino', () => {
+  const f = new PeerViewFilter(0); f.reset(300, 300);
+  let px = 300, py = 300, maxStep = 0;
+  for (let i = 0; i < 600; i++) {
+    const rtt = 40 + (i / 600) * 260;   // el RTT medido sube de 40 a 300 ms mientras el rival corre
+    f.setT(autoT(rtt));
+    const tx = 300 + 220 * (i / 60), ty = 300;   // 220 px/s
+    const p = f.update(tx, ty, 1 / 60, 'normal', R);
+    maxStep = Math.max(maxStep, Math.hypot(p.x - px, p.y - py)); px = p.x; py = p.y;
+    if (i < 590 && i % 60 === 0 && i > 0) assert.ok(p.x <= tx + 1e-6, 'nunca adelante del destino');
+  }
+  assert.ok(maxStep < 220 / 60 * 1.6, `paso máximo ${maxStep.toFixed(2)} px (a 220 px/s son ${(220 / 60).toFixed(2)} px/cuadro)`);
 });

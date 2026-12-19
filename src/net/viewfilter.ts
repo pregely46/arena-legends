@@ -16,16 +16,27 @@
  */
 import { resolveStatic } from '../sim/geometry';
 
-export type SmoothMode = 'a' | 'b' | 'c';
+export type SmoothMode = 'a' | 'b' | 'c' | 'd';
 /** Constante de tiempo (s) de cada estrategia: A = sistema actual (sin filtro), B = 120 ms, C = 200 ms. */
-export const SMOOTH_T: Record<SmoothMode, number> = { a: 0, b: 0.12, c: 0.2 };
-export const SMOOTH_LABEL: Record<SmoothMode, string> = { a: 'A actual', b: 'B filtro 120 ms', c: 'C filtro 200 ms' };
+export const SMOOTH_T: Record<SmoothMode, number> = { a: 0, b: 0.12, c: 0.2, d: 0 };   // d = automática: la constante la decide `autoT(RTT)` en cada cuadro
+export const SMOOTH_LABEL: Record<SmoothMode, string> = { a: 'A actual', b: 'B filtro 120 ms', c: 'C filtro 200 ms', d: 'D automático según RTT' };
+/** Estrategia D (v0.8.8, experimental): sin filtro con red buena y hasta 120 ms con RTT alto. Los bancos (docs/FLUIDEZ_V08_8.md) muestran que por debajo de ≈ 100 ms de RTT
+ *  el sistema actual ya es suave (≈ 5 % de cuadros con salto) y el filtro cuesta precisión sin aportar casi nada, y que desde ≈ 200 ms el filtro baja los saltos del 18–30 % al 2 %. */
+export const AUTO = { rttOff: 90, rttFull: 200, tFull: 0.12 };
+export function autoT(rtt: number | null): number {
+  if (rtt === null || !(rtt > AUTO.rttOff)) return 0;
+  return AUTO.tFull * Math.min(1, (rtt - AUTO.rttOff) / (AUTO.rttFull - AUTO.rttOff));
+}
 
 /** Lee la estrategia de la URL (`?suav=a|b|c`). Sin parámetro (o inválido) → A. No se persiste: cada enlace elige la suya. */
 export function parseSmoothMode(search: string): SmoothMode {
-  const m = /[?&]suav=([a-z])/i.exec(search);
+  const m = /[?&]suav=([a-z]+)/i.exec(search);
   const v = m ? m[1]!.toLowerCase() : 'a';
-  return v === 'b' || v === 'c' ? v : 'a';
+  return v === 'b' || v === 'c' ? v : v === 'd' || v === 'auto' ? 'd' : 'a';
+}
+/** Estrategia EFECTIVA de una partida: en clasificatorias SIEMPRE A, aunque la URL pida otra (una opción experimental no puede afectar a la competición por accidente). */
+export function effectiveSmooth(search: string, kind: 'private' | 'casual' | 'ranked' | string): SmoothMode {
+  return kind === 'ranked' ? 'a' : parseSmoothMode(search);
 }
 
 export interface FilterOpts {
@@ -53,9 +64,11 @@ export class PeerViewFilter {
   private lx = 0; private ly = 0;
   /** Cuántas veces se reinició (para pruebas y métricas). */
   resets = 0;
-  constructor(readonly T: number, readonly opts: FilterOpts = DEFAULT_FILTER) {}
+  constructor(public T: number, readonly opts: FilterOpts = DEFAULT_FILTER) {}
 
   get active(): boolean { return this.T > 0; }
+  /** Cambia la constante de forma continua (estrategia D): la velocidad y la posición del filtro se conservan, así que no hay tirón. */
+  setT(t: number): void { this.T = Math.max(0, t); }
 
   reset(x: number, y: number): void { this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.lx = x; this.ly = y; this.init = true; this.resets++; this.byp = false; }
   private byp = false;
