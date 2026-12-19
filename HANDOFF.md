@@ -2,9 +2,12 @@
 
 Documento de traspaso: permite retomar desde una conversación nueva sin contexto previo. Complementa `CLAUDE.md` (reglas permanentes). **Actualizalo al final de cada sesión.**
 
-Última actualización: 2026-12-18 · Versión del juego: **v0.8.7** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
+Última actualización: 2026-12-19 · Versión del juego: **v0.8.8** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
 
-## v0.8.7 — Filtro visual experimental del rival (lo más reciente)
+## v0.8.8 — Decisión estructural del multijugador (lo más reciente)
+Ver `docs/FLUIDEZ_V08_8.md` (conclusión **B**: la sincronización actual no tiene un defecto que justifique reconstruirla; el factor dominante es el RTT y falta medir un servidor más cercano). Se evaluaron con el banco (`tests/netcombat.ts`, estrategias nuevas `I`/`J` = interpolación de estados autoritativos 100/60 ms y contrafactual de compensación de latencia) y **ninguna mejora suavidad y precisión a la vez**. Implementado, apagado por defecto: `?suav=auto` (estrategia D: filtro 0 con RTT ≤ 90 ms hasta 120 ms con RTT ≥ 200 ms) y **guarda de clasificatorias** (`effectiveSmooth`: en ranked siempre A). `tools/latencia/latencia.html` v2 mide WebSocket real y detecta dibujado por software. **Pendiente del dueño:** abrir `…/beta/latencia.html` en PC y celular, copiar el resultado; si WebSocket a Render ≥ 150 ms y São Paulo ≤ 100 ms (HTTP), probar un VPS en São Paulo (necesita autorización; nada contratado). Siguiente trabajo técnico posible: separar estado simulado y estado de vista del `Predictor` (no justificado por los datos todavía).
+
+## v0.8.7 — Filtro visual experimental del rival
 Ver `docs/FLUIDEZ_V08_7.md`. **Apagado por defecto**: `?suav=a|b|c` en la URL de la beta elige A (actual), B (filtro 120 ms) o C (200 ms) del rival, solo online y solo dibujado (`src/net/viewfilter.ts`; el `Match` y el `Predictor` no se tocan). Banco corregido (`Bot.detach()`; las conclusiones de la auditoría no cambian) y banco de combate real `tests/netcombat.ts`. Resultado medido: baja los saltos del rival de 14–29 % a 2–7 % de los cuadros con RTT 250–300, a costa de +7–9 px de distancia a la verdad, igual precisión de golpes cuerpo a cuerpo a RTT 250, **peor** precisión a RTT 100 y peor contacto visual de proyectiles. Pendiente del dueño: prueba humana A/B/C en la beta (§8 del informe), medir el RTT a São Paulo (`docs/MEDIR_LATENCIA_SAO_PAULO.md`, página `beta/latencia.html`) y decidir. No habilitar para clasificatorias sin esa prueba. Siguiente experimento razonable (no hecho): filtro adaptativo al RTT y separar estado simulado / estado de vista en el `Predictor` (§5 del informe).
 
 ## Auditoría del multijugador (2026-12-18, sin cambios en el juego)

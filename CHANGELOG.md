@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.8.8 — Decisión estructural del multijugador, estrategia D automática y guarda de clasificatorias — ver `docs/FLUIDEZ_V08_8.md`
+- **Evaluación estructural con datos** (`tests/netcombat.ts`: estrategias `I`/`J` de interpolación, `D` automática, `STALL=pct,ms`, contrafactual de compensación de latencia): ninguna alternativa mejora suavidad y precisión a la vez; no se reconstruye la sincronización. Barrido de RTT 50–300 ms, asimetría, jitter, «pérdida» emulada, clases a distancia y columnas.
+- **Estrategia D (`?suav=auto`), apagada por defecto:** constante del filtro según el RTT medido (0 hasta 90 ms, hasta 120 ms desde 200 ms; cambios ≤ 40 ms/s).
+- **Guarda de clasificatorias:** `effectiveSmooth()` fuerza A en partidas `ranked` aunque la URL pida otra estrategia (prueba unitaria; el panel `?netdebug=1` lo indica).
+- **`tools/latencia/latencia.html` v2:** WebSocket real al servidor del juego (ping/pong del protocolo) además de HTTP, y detección de dibujado por software.
+- 3 pruebas unitarias (310) y 3 comprobaciones de navegador nuevas (`suavizado.py` 19). Sin cambios de servidor, protocolo, simulación, validaciones, límites ni claves. Versión mostrada v0.8.8.
+
 ## v0.8.7 — Filtro visual experimental del rival (A/B/C), banco corregido y combate real — ver `docs/FLUIDEZ_V08_7.md`
 - **Filtro de 2.º orden solo visual del rival (online), apagado por defecto:** `?suav=a|b|c` → A actual · B 120 ms · C 200 ms (`src/net/viewfilter.ts`, `PeerViewFilter`). Separado de `Match` y del `Predictor`; no toca controles, servidor, alcances, daño ni colisiones. Sombra, anillo, nombre, objetivo, polvo y efectos sobre el rival salen donde se lo ve; no atraviesa columnas ni paredes; se reinicia con teletransportes, reconexiones, muerte y fin de partida; en cargas/rodadas/saltos usa una constante corta (sin tirón). Offline: sin cambios.
 - **Banco corregido:** `Bot.detach()`; el `Predictor` procesaba cada estado dos veces en `tests/netaudit.ts` (Bot + OnlineRunner). Verificado 1 vez por estado; resultados equivalentes (≤ 1,1 pt). `Predictor.onSnapshot` NO descarta `k` igual a propósito (la pausa repite el tick).
