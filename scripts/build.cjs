@@ -6,6 +6,11 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const dev = process.argv.includes('--dev');
 const entry = process.argv.find(a => a.startsWith('--entry='))?.slice(8) ?? 'src/main.ts';
+// --pwa (v0.9): salida en dist-pwa/ (carpeta publicable): los sprites van como ARCHIVOS (cacheables por archivo), no en base64 dentro del HTML
+const pwa = process.argv.includes('--pwa');
+const crypto = require('crypto');
+const pwaAssets = []; // { url, core }  (sólo --pwa)
+const RESIDENT = ['warrior', 'mage']; // = RESIDENT de src/game/spritePacks.ts (se precargan en la instalación de la PWA)
 // paquetes de sprites (atlas WebP en base64 + manifiesto) generados por tools/sprites/bake_char.py
 function spritePacks() {
   const dir = path.join(root, 'assets/sprites'); const out = {};
@@ -14,7 +19,15 @@ function spritePacks() {
     const mp = path.join(dir, id, 'manifest.json'); if (!fs.existsSync(mp)) continue;
     const manifest = JSON.parse(fs.readFileSync(mp, 'utf8'));
     const pp = path.join(dir, id, 'portrait.webp');
-    const b64 = (f) => 'data:image/webp;base64,' + fs.readFileSync(f).toString('base64');
+    const b64 = (f) => {
+      if (!pwa) return 'data:image/webp;base64,' + fs.readFileSync(f).toString('base64');
+      // PWA: URL relativa con hash de contenido (?v=) para que el service worker sólo vuelva a bajar lo que cambió
+      const rel = path.relative(path.join(root, 'assets'), f).split(path.sep).join('/');
+      const h = crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex').slice(0, 8);
+      const url = `assets/${rel}?v=${h}`;
+      pwaAssets.push({ url, file: f, rel, core: !rel.includes('/layers/') && RESIDENT.includes(id) });
+      return url;
+    };
     out[id] = { manifest, portrait: fs.existsSync(pp) ? b64(pp) : undefined, atlases: manifest.atlases.map(f => b64(path.join(dir, id, f))) };
     // v0.7: capas de equipamiento (capa, arma, escudo…) horneadas aparte del cuerpo: assets/sprites/<clase>/layers/<capa>/
     const ld = path.join(dir, id, 'layers');
@@ -44,7 +57,7 @@ function audioPacks() {
   }
   return out;
 }
-const outName = process.argv.find(a => a.startsWith('--out='))?.slice(6) ?? 'dist/index.html';
+const outName = process.argv.find(a => a.startsWith('--out='))?.slice(6) ?? (pwa ? 'dist-pwa/index.html' : 'dist/index.html');
 
 /** Configuración pública del modo online (v0.8): sólo valores no secretos. La compilación se detiene si aparece una clave privada. */
 function onlineConfig() {
@@ -67,9 +80,37 @@ function onlineConfig() {
 const BUILD = (() => {
   let h = 'sin-git';
   try { h = require('child_process').execSync('git rev-parse --short HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* sin git */ }
-  return 'v0.8.8+' + h;
+  return 'v0.9.0+' + h;
 })();
 
+/** Resto de la carpeta publicable de la PWA: sprites como archivos, manifiesto, service worker, íconos y pantallas de inicio. */
+function writePwa(dir, splash) {
+  const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
+  for (const a of pwaAssets) copy(a.file, path.join(dir, a.url.split('?')[0]));
+  for (const f of fs.readdirSync(path.join(root, 'assets-pwa/icons'))) copy(path.join(root, 'assets-pwa/icons', f), path.join(dir, 'icons', f));
+  for (const d of splash) copy(path.join(root, 'assets-pwa/splash', d.file), path.join(dir, 'splash', d.file));
+  const manifest = {
+    id: './', name: 'ARENA LEGENDS', short_name: 'Arena Legends', description: 'Combate de arena 1 vs 1: seis luchadores, tres arenas, modo online y rankings.',
+    start_url: './', scope: './', lang: 'es', dir: 'ltr', categories: ['games'],
+    display: 'fullscreen', display_override: ['fullscreen', 'standalone', 'minimal-ui'], orientation: 'landscape',
+    background_color: '#0b0806', theme_color: '#0b0806',
+    icons: [
+      { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+  fs.writeFileSync(path.join(dir, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2) + '\n');
+  const shell = ['index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/favicon-32.png', 'icons/favicon-48.png'];
+  const sw = fs.readFileSync(path.join(__dirname, 'pwa/sw.template.js'), 'utf8')
+    .replace('__BUILD__', BUILD).replace('__SHELL__', JSON.stringify(shell))
+    .replace('__CORE__', JSON.stringify(pwaAssets.filter(a => a.core).map(a => a.url)))
+    .replace('__LATER__', JSON.stringify(pwaAssets.filter(a => !a.core).map(a => a.url)));
+  fs.writeFileSync(path.join(dir, 'sw.js'), sw);
+  const total = pwaAssets.reduce((n, a) => n + fs.statSync(a.file).size, 0);
+  console.log(`${path.relative(root, dir)}: ${pwaAssets.length} sprites (${(total / 1048576).toFixed(1)} MB) + manifiesto + sw.js + ${shell.length - 2} íconos + ${splash.length} pantallas de inicio`);
+}
+const SPRITES = spritePacks();
 esbuild.build({
   entryPoints: [path.resolve(root, entry)],
   bundle: true,
@@ -80,7 +121,7 @@ esbuild.build({
   sourcemap: false,
   legalComments: 'none',
   alias: { phaser: path.join(root, 'node_modules/phaser/dist/phaser.min.js') },
-  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(spritePacks()), __AUDIO_PACKS__: JSON.stringify(audioPacks()), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
+  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(SPRITES), __PWA__: pwa ? 'true' : 'false', __AUDIO_PACKS__: JSON.stringify(audioPacks()), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
   logLevel: 'warning',
 }).then(res => {
   const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
@@ -88,6 +129,21 @@ esbuild.build({
   const lic = (f) => fs.readFileSync(path.join(root, 'node_modules', f), 'utf8').replace(/--/g, '- -').trim();
   const notices = `ARENA LEGENDS v0.5.2 - avisos de licencias de terceros incluidos en este archivo\n\n=== Phaser 3.90.0 (https://phaser.io) ===\n${lic('phaser/LICENSE.md')}\n\n=== eventemitter3 5.0.4 (dependencia de Phaser) ===\n${lic('eventemitter3/LICENSE')}\n\nSprites de los seis luchadores (Guerrero, Mago, Asesino, Arquero, Barbaro y Picaro): generados por este proyecto a partir de modelos 3D y animaciones de Kay Lousberg (KayKit Adventurers 2.0 FREE y KayKit Character Animations 1.1; incluye Rogue, Rogue_Hooded, Ranger y Barbarian), licencia CC0 1.0 (dominio publico; https://kaylousberg.com). No se incluyen modelos 3D en este archivo, solo los sprites renderizados. El resto del arte se genera por codigo.\n\n=== Audio (v0.5.2) ===\nEfectos: Kenney 'Impact Sounds' y 'RPG Audio' (www.kenney.nl), CC0 1.0. Musica de menu: 'Fantasy Medieval Epic Music' por deuslower (Pixabay). Musica de combate: 'Medieval Adventure Cinematic Epic Trailer' por VasilyatSevich (Pixabay). Impacto de armadura: 'Armor Impact From Sword' por Dragon Studio (Pixabay). Los archivos de Pixabay se usan bajo la Pixabay Content License, recortados y recomprimidos, solo como parte de este juego. El resto del sonido es sintetizado.`;
   fs.writeFileSync(path.join(root, 'THIRD_PARTY_LICENSES.txt'), notices.replace(/- -/g, '--') + '\n');
+  // --- cabecera extra de la PWA: manifiesto, íconos, pantallas de inicio de iOS, área segura (muesca) y barra de estado translúcida
+  const splash = pwa ? JSON.parse(fs.readFileSync(path.join(root, 'assets-pwa/splash.json'), 'utf8')) : [];
+  const pwaHead = pwa ? `
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="application-name" content="Arena Legends">
+<meta name="color-scheme" content="dark">
+${splash.map(d => `<link rel="apple-touch-startup-image" media="(device-width: ${d.w}px) and (device-height: ${d.h}px) and (-webkit-device-pixel-ratio: ${d.dpr}) and (orientation: ${d.orientation})" href="splash/${d.file}">`).join('\n')}` : '';
+  const viewport = pwa ? 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover' : 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+  // PWA: el contenedor del juego respeta el área segura (muesca/isla/barra de gestos) sin padding, para no alterar el cálculo de Phaser
+  const gameCss = pwa ? '#game{position:fixed;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);display:flex;align-items:center;justify-content:center}'
+    : '#game{width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center}';
   const html = `<!DOCTYPE html>
 <!--
 ${notices}
@@ -96,16 +152,16 @@ ${notices}
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="${viewport}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Arena Legends">
 <meta name="theme-color" content="#0b0806">
-<meta name="arena-build" content="${BUILD}">
+<meta name="arena-build" content="${BUILD}">${pwaHead}
 <title>ARENA LEGENDS v0.6</title>
 <style>
 html,body{margin:0;height:100%;background:#0b0806;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-#game{width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center}
+${gameCss}
 canvas{display:block;image-rendering:auto;touch-action:none}
 #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#d9b45a;font:600 22px Georgia,serif;letter-spacing:4px;pointer-events:none}
 </style>
@@ -138,4 +194,5 @@ setTimeout(function(){if(document.getElementById('boot'))msg(L[2]);},30000);})()
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, html);
   console.log(`${outName}: ${(html.length / 1024).toFixed(0)} KB${dev ? ' (dev)' : ''}`);
+  if (pwa) writePwa(path.dirname(out), splash);
 }).catch(() => process.exit(1));
