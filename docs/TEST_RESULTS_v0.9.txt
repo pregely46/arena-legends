@@ -16,3 +16,14 @@ SIN conexión: recarga desde caché con 0 peticiones al servidor, combate local,
 ACTUALIZAR recarga, caché vieja borrada, sprites sin re-descarga; instalación (beforeinstallprompt) y «AHORA NO»; iPhone Safari → pista de Compartir; inglés;
 dist/index.html de un solo archivo sin service worker ni avisos.
 NO probado: instalación real en Android/iOS, pantalla de inicio real de iOS, Wake Lock/orientación en teléfono, FPS móviles, APK (sin SDK de Android).
+
+--- Publicación en la raíz (2026-12-19) ---
+pwa_pages.py ...... 25/25  (réplica de Pages: ámbitos/cachés separados raíz-beta, actualizar una no toca la otra, /v0.7/ no interceptado,
+                            PROGRESO de la v0.7 idéntico al abrir la v0.9.0 y tras actualizar, sin conexión, REVERSA con sw.js de desinstalación)
+                            [la primera corrida halló un fallo real: el sw.js de reversa borraba también las cachés de beta/; corregido]
+pwa.py ............ 42/42  (con los nombres de caché por ámbito)
+online_real.py .... 15/15 contra el servidor REAL de Render, sobre beta/ (v0.9.0+6384471, RTT 220 ms) y sobre la raíz publicada (v0.9.0+66dbbfc, RTT 201 ms):
+                    dos invitados, sala privada con código, Mago vs Mago, combate, movimiento autoritativo, latencia en el HUD. (Latencia medida desde el entorno de desarrollo, no desde Argentina.)
+pwa_live.py ....... 8/8   sobre https://pregely46.github.io/arena-legends/ : manifiesto, service worker activo, 58 sprites en caché, juego y combate SIN conexión.
+Recursos en vivo (200): manifiesto, sw.js, íconos 192/512/maskable/180, splash, sprites, /v0.7/ (hash idéntico al respaldo), /beta/, /beta/latencia.html. 0 claves privadas en la página publicada.
+NO probado en vivo: cuentas de Supabase/economía online (host no permitido en el entorno), instalación en celular real, FPS móviles.

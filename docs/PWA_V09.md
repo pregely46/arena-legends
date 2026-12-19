@@ -43,8 +43,13 @@ cd android && ./gradlew assembleDebug    # en una máquina con Android Studio/SD
 - `appId` sigue siendo `com.example.arenalegends` (marcador): cambiarlo requiere cambiar también `applicationId`/`namespace` y el paquete de `MainActivity` en `android/` — hacerlo con Android Studio antes de cualquier publicación.
 - **Google Play exige cuenta de desarrollador (pago). No se hizo ni se hará sin autorización explícita.** La PWA cubre «instalar gratis desde un enlace» sin tienda.
 
-## Publicar en la raíz (pendiente de decisión del dueño)
-Hoy sólo está en `beta/`. Para que `https://pregely46.github.io/arena-legends/` sea la PWA hay que copiar `dist-pwa/` a la raíz de la rama `claude/arena-legends-pages` (reemplaza la v0.7). Se recomienda probar primero en `beta/` en un celular real. No se hizo.
+## Publicación (autorizada por el dueño el 2026-12-19)
+- **Raíz (versión pública):** `https://pregely46.github.io/arena-legends/` = v0.9.0 (PWA). Se publica con `scripts/deploy-pages-root.sh` (solo con autorización expresa).
+- **Respaldo de la v0.7:** `https://pregely46.github.io/arena-legends/v0.7/` (copia exacta, mismo hash `6c66893…`) y la rama `claude/arena-legends-pages-backup-v0.7`. El script se niega a publicar si la raíz no es esa v0.7 y no hay respaldo.
+- **`beta/`:** sigue siendo el entorno para probar versiones futuras ANTES de pasarlas a la raíz (`scripts/deploy-pages-beta.sh`, instala con el nombre «ARENA LEGENDS β (prueba)» para distinguirla). Flujo: beta → prueba en celular → autorización → raíz.
+- **Misma dirección, mismo origen:** raíz, `beta/` y `v0.7/` comparten `https://pregely46.github.io` → el servidor de partidas (`ALLOWED_ORIGINS=https://pregely46.github.io`) **no necesitó ningún cambio** y el progreso local (`localStorage`) de quien ya jugaba la v0.7 se conserva (comprobado: perfil, progreso, ajustes y tienda idénticos tras abrir la v0.9.0).
+- **Service workers separados por ámbito:** raíz (`/arena-legends/`) y `beta/` (`/arena-legends/beta/`) tienen cada uno su `sw.js` y sus cachés (`arena:<ámbito>:…`); actualizar o borrar una no toca la otra; el respaldo `v0.7/` no pasa por el service worker de la raíz.
+- **Reversa (si algo sale mal):** `scripts/rollback-pages-root.sh` deja la raíz en la v0.7 y publica un `sw.js` de reversa que, en los celulares que ya instalaron la v0.9, borra su caché, se da de baja y recarga (probado en `pwa_pages.py`). Dejar ese `sw.js` varias semanas. Alternativa manual: rama de respaldo.
 
 ## Límites y riesgos (honestos)
 - **No hay celular real, GPU ni iPhone en este entorno.** Verificado en Chromium (escritorio y emulación de iPhone): manifiesto, íconos, SW, caché, sin conexión, actualización, avisos. **No verificado:** la instalación real en Android/iOS, el aspecto de la pantalla de inicio de iOS, el Wake Lock y el bloqueo de orientación en un teléfono, ni el rendimiento (FPS) en móviles.
