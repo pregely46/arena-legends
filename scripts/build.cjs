@@ -9,6 +9,8 @@ const entry = process.argv.find(a => a.startsWith('--entry='))?.slice(8) ?? 'src
 // --pwa (v0.9): salida en dist-pwa/ (carpeta publicable): los sprites van como ARCHIVOS (cacheables por archivo), no en base64 dentro del HTML
 const pwa = process.argv.includes('--pwa');
 const crypto = require('crypto');
+// --channel=beta: la copia de prueba se instala con otro nombre («ARENA LEGENDS β») para no confundirla con la pública (misma marca, mismo código)
+const beta = process.argv.includes('--channel=beta');
 const pwaAssets = []; // { url, core }  (sólo --pwa)
 const RESIDENT = ['warrior', 'mage']; // = RESIDENT de src/game/spritePacks.ts (se precargan en la instalación de la PWA)
 // paquetes de sprites (atlas WebP en base64 + manifiesto) generados por tools/sprites/bake_char.py
@@ -90,7 +92,7 @@ function writePwa(dir, splash) {
   for (const f of fs.readdirSync(path.join(root, 'assets-pwa/icons'))) copy(path.join(root, 'assets-pwa/icons', f), path.join(dir, 'icons', f));
   for (const d of splash) copy(path.join(root, 'assets-pwa/splash', d.file), path.join(dir, 'splash', d.file));
   const manifest = {
-    id: './', name: 'ARENA LEGENDS', short_name: 'Arena Legends', description: 'Combate de arena 1 vs 1: seis luchadores, tres arenas, modo online y rankings.',
+    id: './', name: beta ? 'ARENA LEGENDS β (prueba)' : 'ARENA LEGENDS', short_name: beta ? 'Arena β' : 'Arena Legends', description: 'Combate de arena 1 vs 1: seis luchadores, tres arenas, modo online y rankings.',
     start_url: './', scope: './', lang: 'es', dir: 'ltr', categories: ['games'],
     display: 'fullscreen', display_override: ['fullscreen', 'standalone', 'minimal-ui'], orientation: 'landscape',
     background_color: '#0b0806', theme_color: '#0b0806',
@@ -137,7 +139,7 @@ esbuild.build({
 <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="application-name" content="Arena Legends">
+<meta name="application-name" content="${beta ? 'Arena β' : 'Arena Legends'}">
 <meta name="color-scheme" content="dark">
 ${splash.map(d => `<link rel="apple-touch-startup-image" media="(device-width: ${d.w}px) and (device-height: ${d.h}px) and (-webkit-device-pixel-ratio: ${d.dpr}) and (orientation: ${d.orientation})" href="splash/${d.file}">`).join('\n')}` : '';
   const viewport = pwa ? 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover' : 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
@@ -155,7 +157,7 @@ ${notices}
 <meta name="viewport" content="${viewport}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Arena Legends">
+<meta name="apple-mobile-web-app-title" content="${beta ? 'Arena β' : 'Arena Legends'}">
 <meta name="theme-color" content="#0b0806">
 <meta name="arena-build" content="${BUILD}">${pwaHead}
 <title>ARENA LEGENDS v0.6</title>

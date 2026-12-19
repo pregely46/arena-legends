@@ -1,15 +1,18 @@
 /* ARENA LEGENDS · service worker (v0.9). Plantilla: scripts/build.cjs --pwa reemplaza los marcadores __X__.
  * Estrategia:
- *  - Caché de la aplicación (`arena-app-<build>`): index.html, manifiesto, íconos. Se renueva en cada versión.
- *  - Caché de sprites (`arena-assets`): cada archivo lleva ?v=<hash> en la URL, así una versión nueva del código NO vuelve a bajar los 17 MB
+ *  - Caché de la aplicación (`arena:<ámbito>:app:<build>`): index.html, manifiesto, íconos. Se renueva en cada versión.
+ *  - Caché de sprites (`arena:<ámbito>:assets`): cada archivo lleva ?v=<hash> en la URL, así una versión nueva del código NO vuelve a bajar los 17 MB
  *    y sólo se descargan los sprites que realmente cambiaron. Al activarse se borran los que ya no se usan.
  *  - Navegación e imágenes: caché primero (arranque instantáneo y sin conexión). Todo lo que no es del propio sitio
  *    (WebSocket del servidor de partidas, Supabase, etc.) NO pasa por aquí.
  *  - Una versión nueva se instala en segundo plano y queda «en espera»: la página avisa y el jugador elige cuándo aplicarla (SKIP_WAITING). */
 'use strict';
 const BUILD = '__BUILD__';
-const APP_CACHE = 'arena-app-' + BUILD;
-const ASSET_CACHE = 'arena-assets';
+// Las cachés llevan el ÁMBITO (scope) en el nombre: la copia de la raíz y la de beta/ viven en el mismo origen y no deben borrarse ni podarse entre sí.
+const SCOPE_PATH = new URL(self.registration.scope).pathname;           // p. ej. /arena-legends/ o /arena-legends/beta/
+const PREFIX = 'arena:' + SCOPE_PATH + ':';
+const APP_CACHE = PREFIX + 'app:' + BUILD;
+const ASSET_CACHE = PREFIX + 'assets';
 const SHELL = __SHELL__;          // se descarga en la instalación
 const CORE = __CORE__;            // sprites de los luchadores residentes (guerrero y mago): también en la instalación
 const LATER = __LATER__;          // el resto de los sprites: bajo demanda o con el mensaje WARM (segundo plano)
@@ -25,7 +28,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('arena-app-') && k !== APP_CACHE) await caches.delete(k);
+    for (const k of await caches.keys()) if ((k.startsWith(PREFIX + 'app:') && k !== APP_CACHE) || k === 'arena-assets' || k.startsWith('arena-app-')) await caches.delete(k);   // + nombres de la primera beta (sin ámbito)
     const keep = new Set([...CORE, ...LATER].map((u) => new URL(u, self.registration.scope).href));
     const as = await caches.open(ASSET_CACHE);
     for (const req of await as.keys()) if (!keep.has(req.url)) await as.delete(req);

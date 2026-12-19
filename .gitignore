@@ -48,3 +48,4 @@ Thumbs.db
 
 # Servidor online compilado (se genera con npm run build:server)
 server/dist/
+dist-pwa-beta/

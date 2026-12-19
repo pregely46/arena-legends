@@ -6,7 +6,7 @@
 set -euo pipefail
 BRANCH="${1:-claude/arena-legends-pages}"
 cd "$(git rev-parse --show-toplevel)"
-node scripts/build.cjs --pwa   # PWA (v0.9): dist-pwa/ = index.html + sprites + manifiesto + service worker + íconos
+node scripts/build.cjs --pwa --channel=beta   # PWA (v0.9): dist-pwa/ = index.html + sprites + manifiesto + service worker + íconos
 WT="$(mktemp -d)"
 trap 'git worktree remove --force "$WT" 2>/dev/null || true' EXIT
 git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1 || { echo "ERROR: la rama $BRANCH no existe en origin; esta variante sólo agrega beta/ a una rama existente" >&2; exit 1; }

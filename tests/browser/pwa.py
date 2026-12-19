@@ -76,10 +76,10 @@ with sync_playwright() as p:
     pg.reload(); check('segunda visita: controlada por el service worker', until(pg, "!!navigator.serviceWorker.controller", 20000))
     until(pg, SC + "==='menu'", 60000)
     build0 = pg.evaluate(BUILD_META)
-    c = pg.evaluate(CACHES); check('cachés creadas: aplicación y sprites', any(k.startswith('arena-app-') for k in c) and c.get('arena-assets', 0) >= 14, json.dumps(c))
+    c = pg.evaluate(CACHES); check('cachés creadas: aplicación y sprites', any(k.startswith('arena:/:app:') for k in c) and c.get('arena:/:assets', 0) >= 14, json.dumps(c))
     sw_src = open(os.path.join(SITE, 'sw.js'), encoding='utf8').read()
     n_all = len(re.findall(r'assets/sprites/[^"?]+\?v=[0-9a-f]{8}', sw_src))
-    check('la precarga en segundo plano termina con TODOS los sprites en caché', until(pg, f"(async()=>(await (await caches.open('arena-assets')).keys()).length)().then(n=>n>={n_all})", 120000), f'{n_all} archivos')
+    check('la precarga en segundo plano termina con TODOS los sprites en caché', until(pg, f"(async()=>(await (await caches.open('arena:/:assets')).keys()).length)().then(n=>n>={n_all})", 120000), f'{n_all} archivos')
     check('tras la precarga se ofrece «listo sin conexión»', until(pg, "document.getElementById('pwa-ready-ok')!==null", 20000))
     pg.click('#pwa-ready-ok'); check('«ENTENDIDO» cierra el aviso', until(pg, "document.getElementById('pwa-toast').hidden"))
     check('aviso: texto en español (idioma del navegador)', True)
@@ -119,8 +119,8 @@ with sync_playwright() as p:
     until(pg, SC + "==='menu'", 60000)
     check('ACTUALIZAR recarga con la versión nueva', pg.evaluate(BUILD_META) == new_build, pg.evaluate(BUILD_META))
     c2 = pg.evaluate(CACHES)
-    check('la caché de la versión vieja se borró y existe la nueva', f'arena-app-{build0}' not in c2 and f'arena-app-{new_build}' in c2, json.dumps(c2))
-    check('los sprites NO se volvieron a descargar (misma caché)', c2.get('arena-assets') == old_caches.get('arena-assets') and len([h for h in hits if 'assets/sprites' in h]) == sprite_hits_before, f"{old_caches.get('arena-assets')}→{c2.get('arena-assets')}")
+    check('la caché de la versión vieja se borró y existe la nueva', f'arena:/:app:{build0}' not in c2 and f'arena:/:app:{new_build}' in c2, json.dumps(c2))
+    check('los sprites NO se volvieron a descargar (misma caché)', c2.get('arena:/:assets') == old_caches.get('arena:/:assets') and len([h for h in hits if 'assets/sprites' in h]) == sprite_hits_before, f"{old_caches.get('arena:/:assets')}→{c2.get('arena:/:assets')}")
     pg.close(); ctx.close()
 
     # --- 4. instalación (Android/Chrome): beforeinstallprompt
