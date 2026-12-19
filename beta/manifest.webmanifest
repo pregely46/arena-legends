@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "ARENA LEGENDS",
-  "short_name": "Arena Legends",
+  "name": "ARENA LEGENDS β (prueba)",
+  "short_name": "Arena β",
   "description": "Combate de arena 1 vs 1: seis luchadores, tres arenas, modo online y rankings.",
   "start_url": "./",
   "scope": "./",
