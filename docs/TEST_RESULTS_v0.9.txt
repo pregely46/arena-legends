@@ -1,0 +1,18 @@
+ARENA LEGENDS v0.9.0 — resultados de pruebas (2026-12-19, Chromium/WebKit emulados por software; sin celular real, sin GPU)
+
+tsc --noEmit ............................ limpio
+npm test (unitarias) .................... 319/319   (+9: tests/pwa.test.ts)
+build (un solo archivo) ................. dist/index.html 33954 KB  | build:pwa → dist-pwa/index.html 10372 KB + 58 sprites (17,3 MB)
+secretos (sb_secret_/service_role) ...... 0 en dist/index.html, dist-pwa/index.html y dist-pwa/sw.js
+
+Navegador (sobre dist/ salvo pwa → dist-pwa/ por http://127.0.0.1):
+  pwa 42/42 · keyboard 31/31 · extremes 24/24 · skin 11/11 · ranked 23/23 · touch 61/61 · teams 46/46 · meta 36/36 · audio 20/20 · shop 46/46
+  suavizado 19/19 · online 38/38 · webkit_online 12/12 · webkit_ios 7/7 (con URL por http) · webkit_shop 9/9
+No re-ejecutadas en esta entrega (el servidor, el protocolo, la simulación y los sprites no cambiaron): tests/db (73), accounts.e2e (51), accounts.py (32), sprites.py (52), roster.py (46).
+Notas: webkit_ios informa «Failed to start the audio device» (entorno sin audio; ya ocurría antes).
+
+Qué cubre pwa.py: manifiesto/íconos/HTML; SW activo y controlando; caché de aplicación + 58 sprites; precarga completa; aviso «listo sin conexión»;
+SIN conexión: recarga desde caché con 0 peticiones al servidor, combate local, luchador no residente (Pícaro); versión nueva → aviso, no durante combate,
+ACTUALIZAR recarga, caché vieja borrada, sprites sin re-descarga; instalación (beforeinstallprompt) y «AHORA NO»; iPhone Safari → pista de Compartir; inglés;
+dist/index.html de un solo archivo sin service worker ni avisos.
+NO probado: instalación real en Android/iOS, pantalla de inicio real de iOS, Wake Lock/orientación en teléfono, FPS móviles, APK (sin SDK de Android).
