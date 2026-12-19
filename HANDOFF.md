@@ -2,9 +2,12 @@
 
 Documento de traspaso: permite retomar desde una conversación nueva sin contexto previo. Complementa `CLAUDE.md` (reglas permanentes). **Actualizalo al final de cada sesión.**
 
-Última actualización: 2026-12-19 · Versión del juego: **v0.8.8** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
+Última actualización: 2026-12-19 · Versión del juego: **v0.9.0** (rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7, **sin fusionar**) · v0.7 en `claude/arena-legends-v0.7-shop` (PR #4).
 
-## v0.8.8 — Decisión estructural del multijugador (lo más reciente)
+## v0.9.0 — PWA instalable y base Capacitor (lo más reciente)
+Ver `docs/PWA_V09.md` (diseño, uso, límites). `npm run build:pwa` → `dist-pwa/` (index + sprites como archivos + manifiesto + `sw.js` + íconos/splash); `npm run build` sigue dando el HTML único. Publicada **sólo en `beta/`** (enlace `https://pregely46.github.io/arena-legends/beta/`); la raíz sigue en v0.7. Código: `src/game/pwaCore.ts` (pura, probada) y `src/game/pwa.ts` (DOM), `scripts/pwa/sw.template.js`, `tools/pwa/make_assets.py` (regenera íconos/splash; **sobrescribe** los mipmaps/splash de `android/`), `scripts/android-prepare.cjs` (usa `dist-pwa`). Prueba: `python3 -I tests/browser/pwa.py` (42). Pendiente del dueño: probar la instalación en un Android y un iPhone reales; decidir si la PWA pasa a la raíz; agregar `https://localhost` a `ALLOWED_ORIGINS` si algún día se compila la app nativa; cuenta de Google Play sólo con autorización (pago). Pendiente de la línea anterior: medir latencia desde Argentina y decidir el servidor en São Paulo (`docs/MIGRACION_SAO_PAULO.md`).
+
+## v0.8.8 — Decisión estructural del multijugador
 Ver `docs/FLUIDEZ_V08_8.md` (conclusión **B**: la sincronización actual no tiene un defecto que justifique reconstruirla; el factor dominante es el RTT y falta medir un servidor más cercano). Se evaluaron con el banco (`tests/netcombat.ts`, estrategias nuevas `I`/`J` = interpolación de estados autoritativos 100/60 ms y contrafactual de compensación de latencia) y **ninguna mejora suavidad y precisión a la vez**. Implementado, apagado por defecto: `?suav=auto` (estrategia D: filtro 0 con RTT ≤ 90 ms hasta 120 ms con RTT ≥ 200 ms) y **guarda de clasificatorias** (`effectiveSmooth`: en ranked siempre A). `tools/latencia/latencia.html` v2 mide WebSocket real y detecta dibujado por software. **Pendiente del dueño:** abrir `…/beta/latencia.html` en PC y celular, copiar el resultado; si WebSocket a Render ≥ 150 ms y São Paulo ≤ 100 ms (HTTP), probar un VPS en São Paulo (necesita autorización; nada contratado). Siguiente trabajo técnico posible: separar estado simulado y estado de vista del `Predictor` (no justificado por los datos todavía).
 
 ## v0.8.7 — Filtro visual experimental del rival

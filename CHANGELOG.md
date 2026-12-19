@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## v0.9.0 — PWA instalable (Android/iPhone), uso sin conexión y base para Capacitor — ver `docs/PWA_V09.md`
+- **Compilación `npm run build:pwa` → `dist-pwa/`:** `index.html` (≈10 MB: código + audio) + `assets/sprites/**` como **archivos** con `?v=<hash>` + `manifest.webmanifest` + `sw.js` + `icons/` + `splash/`. El HTML de un solo archivo (`npm run build`) **no cambia de comportamiento** (`__PWA__ = false`: sin service worker ni avisos).
+- **Ícono propio** (`assets-pwa/icon.svg`, generador `tools/pwa/make_assets.py`): íconos 192/512, *maskable*, iOS 180, favicons, 34 pantallas de inicio de iOS (JPEG, 1,7 MB), íconos y pantallas de inicio de Android (Capacitor).
+- **Pantalla completa:** `display: fullscreen`, horizontal, `viewport-fit=cover`, área segura (`env(safe-area-inset-*)`), barra de estado translúcida en iOS, Wake Lock durante el combate, bloqueo horizontal al estar instalada.
+- **Service worker:** caché de aplicación por versión + caché de sprites por archivo (una actualización de código no vuelve a bajar los sprites); juego completo sin conexión (el online sigue necesitando internet); precarga en segundo plano (no con ahorro de datos/2G); no intercepta otros orígenes (WebSocket, Supabase).
+- **Actualizaciones:** versión nueva en espera → aviso «ACTUALIZAR / AHORA NO» (nunca durante un combate); se aplica sola al abrir la app si ya estaba descargada; comprobación cada 30 min / al volver / al reconectar.
+- **Instalación:** botón «INSTALAR» (Chrome/Android/PC, `beforeinstallprompt`) y pista «Compartir → Añadir a pantalla de inicio» (Safari de iPhone); «AHORA NO» silencia 7 días. Textos en 6 idiomas (`src/i18n/ui/pwa.ts`).
+- **Capacitor:** `scripts/android-prepare.cjs` reutiliza `dist-pwa` (sin `sw.js` ni splash de iOS) → `dist-web/` (27,8 MB); `cap sync android` ejecutado sin errores; íconos/splash/fondo adaptable de Android con la marca; APK **sin compilar** (no hay SDK).
+- `scripts/deploy-pages-beta.sh` publica `dist-pwa/` entero en `beta/` (la raíz no se toca).
+- Pruebas: +9 unitarias (319), nueva `tests/browser/pwa.py` (42 comprobaciones: manifiesto, SW, sin conexión, combate sin conexión, actualización, instalación, iPhone, idiomas, HTML de un solo archivo sin SW). Sin cambios de servidor, protocolo, simulación, validaciones, límites ni claves. Versión mostrada v0.9.0.
+
 ## v0.8.8 — Decisión estructural del multijugador, estrategia D automática y guarda de clasificatorias — ver `docs/FLUIDEZ_V08_8.md`
 - **Evaluación estructural con datos** (`tests/netcombat.ts`: estrategias `I`/`J` de interpolación, `D` automática, `STALL=pct,ms`, contrafactual de compensación de latencia): ninguna alternativa mejora suavidad y precisión a la vez; no se reconstruye la sincronización. Barrido de RTT 50–300 ms, asimetría, jitter, «pérdida» emulada, clases a distancia y columnas.
 - **Estrategia D (`?suav=auto`), apagada por defecto:** constante del filtro según el RTT medido (0 hasta 90 ms, hasta 120 ms desde 200 ms; cambios ≤ 40 ms/s).

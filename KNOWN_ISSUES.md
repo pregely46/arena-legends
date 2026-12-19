@@ -1,4 +1,12 @@
-# KNOWN_ISSUES — ARENA LEGENDS v0.8
+# KNOWN_ISSUES — ARENA LEGENDS v0.9
+
+## PWA / instalación móvil (v0.9)
+- ⚠ **No probada en un teléfono real ni con GPU.** Verificado en Chromium (escritorio y emulación de iPhone): manifiesto, íconos, service worker, caché, juego sin conexión, actualización, avisos. Sin verificar: instalación real en Android/iOS, aspecto de las pantallas de inicio de iOS (se muestran sólo con la PWA instalada y exigen coincidir exactamente con el tamaño del aparato; un modelo no listado queda sin pantalla de inicio propia), Wake Lock, bloqueo de orientación y FPS móviles.
+- **iOS:** instalar sólo desde Safari (Compartir → Añadir a pantalla de inicio); Safari puede borrar datos de sitios sin usar ≈7 días si NO están instalados; el bloqueo de orientación se ignora (iOS gira con el aparato).
+- **Primera visita ≈27 MB** (10 MB de HTML+audio, 4 MB de luchadores residentes, 13 MB en segundo plano): mejor con Wi‑Fi. Cada actualización de código baja ≈10 MB (el audio de Pixabay sólo puede viajar dentro del HTML).
+- **La PWA está sólo en `beta/`**; la raíz sigue en v0.7 hasta que el dueño autorice cambiarla. Las dos comparten origen (`localStorage` común).
+- **App nativa (Capacitor):** APK sin compilar (no hay SDK de Android aquí). Para el modo online en la app nativa el dueño debe agregar `https://localhost` a `ALLOWED_ORIGINS` en Render (el control de origen no se debilitó). `appId` sigue siendo `com.example.arenalegends`. Google Play requiere cuenta de pago: no se hizo.
+- Con el usuario en pleno combate no se muestra ningún aviso; una actualización queda esperando hasta volver al menú (o hasta reabrir la app).
 
 ## Modo online (v0.8)
 - **Límite físico del online (v0.8.8, medido):** con RTT ≥ 150 ms (el real del dueño a Ohio: 272–340 ms) el sistema actual muestra saltos del rival en 10–30 % de los cuadros (banco con conductor automático) y ≈ 9–11 % de golpes mal vistos; ninguna estrategia de código evaluada (filtros B/C/D, interpolación, compensación estimada) lo corrige sin perder precisión. Solución probable: servidor cercano (São Paulo), pendiente de medición real y de autorización del dueño. El RTT que usa D incluye el retraso del hilo principal del navegador: un equipo muy lento lo sobreestima.
