@@ -44,6 +44,14 @@ function spritePacks() {
   }
   return out;
 }
+// v0.10: renders de presentación (lobby/selección/tienda): assets/heroes/<clase>.webp + heroes.json (≈80 KB en total), embebidos en base64 en ambos builds.
+function heroes() {
+  const dir = path.join(root, 'assets/heroes'), jf = path.join(dir, 'heroes.json'), out = {};
+  if (!fs.existsSync(jf)) return out;
+  const meta = JSON.parse(fs.readFileSync(jf, 'utf8'));
+  for (const id of Object.keys(meta)) out[id] = { uri: 'data:image/webp;base64,' + fs.readFileSync(path.join(dir, id + '.webp')).toString('base64'), w: meta[id].w, h: meta[id].h, ax: meta[id].ax, ay: meta[id].ay };
+  return out;
+}
 // audio (v0.5.2): efectos WAV (Kenney CC0 en assets/audio/sfx + impacto de armadura en assets-src/audio-private) y música MP3 (Pixabay, sólo en audio-private,
 // que NO se versiona). Todo viaja DENTRO del HTML en base64; si falta audio-private el juego compila igual y usa la música sintetizada.
 function audioPacks() {
@@ -123,7 +131,7 @@ esbuild.build({
   sourcemap: false,
   legalComments: 'none',
   alias: { phaser: path.join(root, 'node_modules/phaser/dist/phaser.min.js') },
-  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(SPRITES), __PWA__: pwa ? 'true' : 'false', __AUDIO_PACKS__: JSON.stringify(audioPacks()), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
+  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(SPRITES), __PWA__: pwa ? 'true' : 'false', __AUDIO_PACKS__: JSON.stringify(audioPacks()), __HEROES__: JSON.stringify(heroes()), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
   logLevel: 'warning',
 }).then(res => {
   const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

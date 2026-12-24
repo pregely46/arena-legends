@@ -3,20 +3,19 @@ import { online } from '../netSession';
 import { audio } from '../audio';
 import { ViewState } from '../fighterView';
 import { CharacterSkin, createSkin } from '../skin';
-import { GridNav, btnRow } from '../nav';
-import { profile, progress, shop, takeStaleNotice } from '../settings';
-import { CLASS_COL, button, fit, menuBackdrop, panel, text, title } from '../ui';
+import { GridNav, Row, btnRow } from '../nav';
+import { profile, progress, settings, shop, storageKey, takeStaleNotice } from '../settings';
+import { TOK, button, fit, menuBackdrop, text, title } from '../ui';
 import { FIGHTER_IDS } from '../../sim/config';
-import { t, tk } from '../../i18n';
+import { t } from '../../i18n';
 import { className, rankLabel } from '../../i18n/game';
-import { challengeText, cosName } from '../../i18n/meta';
 import { rankInfo } from '../../meta/ranks';
 import { levelInfo } from '../../meta/xp';
-import { challengeTarget } from '../../meta/challenges';
 import { unseenCount } from '../../meta/progress';
 import { saveProgressNow } from '../settings';
-import { avatar, bar, glyph, rankBadge } from '../widgets';
-import { ensurePacks } from '../spritePacks';
+import { avatar, glyph, rankBadge } from '../widgets';
+import { glyphKey } from '../glyphs';
+import { ensureHero, heroData, heroImage, heroMatchesEquipped } from '../heroes';
 import { applyViewport } from '../layout';
 
 export const idleState = (x: number, y: number, face: number): ViewState => ({
@@ -25,88 +24,133 @@ export const idleState = (x: number, y: number, face: number): ViewState => ({
 });
 
 let inviteUsed = false, resumeTried = false;
+/** Modos del selector de JUGAR. Los tres primeros son contra la IA y funcionan sin conexión; «online» abre el flujo online real. */
+export type LobbyMode = 'casual' | 'ranked' | 'training' | 'online';
+const LOBBY_MODES: LobbyMode[] = ['casual', 'ranked', 'training', 'online'];
+const MODE_KEY = (): string => storageKey('arenaLegends.lobbyMode');
+export function loadLobbyMode(): LobbyMode {
+  try { const v = localStorage.getItem(MODE_KEY()) as LobbyMode | null; if (v && LOBBY_MODES.includes(v)) return v; } catch { /* sin almacenamiento */ }
+  return 'casual'; // primer arranque: modo seguro y disponible sin conexión
+}
+const saveLobbyMode = (m: LobbyMode): void => { try { localStorage.setItem(MODE_KEY(), m); } catch { /* ignorar */ } };
+
+/** Fila navegable propia del lobby (icono + etiqueta con resaltado de foco). */
+function navItem(scene: Phaser.Scene, x: number, y: number, w: number, icon: string, label: string, onClick: () => void, badge = 0): Row & { box: Phaser.GameObjects.Container } {
+  const c = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  const ic = glyph(scene, 34, 0, icon, 30, TOK.amber);
+  const tx = fit(text(scene, 68, 0, label, 23, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 4 }).setOrigin(0, 0.5), w - 100);
+  c.add([g, ic, tx]);
+  const draw = (on: boolean): void => {
+    g.clear();
+    if (on) { g.fillGradientStyle(0x3a2a14, 0x3a2a14, 0x1a1208, 0x1a1208, 0.92, 0.0, 0.92, 0.0); g.fillRect(0, -26, w, 52); g.fillStyle(TOK.amber, 1); g.fillRect(0, -26, 4, 52); }
+    ic.setTint(on ? TOK.amberL : TOK.amber); tx.setColor(on ? '#ffffff' : TOK.cream);
+  };
+  draw(false);
+  if (badge > 0) { const b = scene.add.circle(w - 24, 0, 11, 0xd04a30).setStrokeStyle(2, 0xffffff); const bt = text(scene, w - 24, 0, String(Math.min(9, badge)), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); c.add([b, bt]); }
+  const zone = scene.add.zone(w / 2, 0, w, 52).setInteractive({ useHandCursor: true }); c.add(zone);
+  zone.on('pointerup', () => { audio.unlock(); audio.play('click'); onClick(); });
+  return { box: c, focus: (v: boolean) => draw(v), enter: () => { audio.play('click'); onClick(); }, hover: zone };
+}
+
 export class MenuScene extends Phaser.Scene {
-  private view: { v: CharacterSkin | null; x: number; y: number; aim: number; cls: string; glow?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text } | null = null;
-  private rotT = 0; private rot = 0; private tok = 0;
+  private view: { v: CharacterSkin | null; x: number; y: number; aim: number; cls: string } | null = null;
+  private modal: { close: () => void } | null = null;
   constructor() { super('menu'); }
 
   create(): void {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this);
-    this.view = null; this.rotT = 0; this.rot = 0;
-    // luchador de exhibición a la derecha: rota entre los seis (los atlas no residentes se cargan a demanda)
-    {
-      const cls = 'warrior' as const, x = 1110;
-      const v = createSkin(this, cls, 0); v.setPreviewScale(1.5);
-      const glow = this.add.image(x, 470, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(CLASS_COL[cls].main).setAlpha(0.35).setScale(3.2).setDepth(-60);
-      const label = text(this, x, 566, className(cls).toUpperCase(), 20, CLASS_COL[cls].css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5);
-      this.view = { v, x, y: 510, aim: Math.PI - 0.7, cls, glow, label };
-    }
-    // logotipo (el nombre del juego no se traduce)
-    this.add.image(640, 66, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(7.2, 1.5).setAlpha(0.28).setDepth(-1);
-    title(this, 640, 66, 'ARENA LEGENDS', 70);
-    fit(text(this, 640, 114, t('menu.tagline'), 15, '#e9d6a6', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }).setOrigin(0.5), 760);
-
-    // ---- tarjeta del jugador: avatar, nombre, título, nivel y XP
-    const lv = levelInfo(progress.xp), ri = rankInfo(profile.points);
-    panel(this, 190, 312, 340, 300, 0.84);
-    avatar(this, 76, 196, 84, progress.equipped.avatar, progress.equipped.frame);
-    fit(text(this, 130, 176, progress.name || t('profile.defaultName'), 22, '#fff6df', { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }), 190);
-    fit(text(this, 130, 204, cosName(progress.equipped.title), 14, '#e9c870', { fontStyle: 'italic' }), 190);
-    fit(text(this, 130, 226, t('lvl.short', { n: lv.level }), 14, '#c8e0ff', { fontStyle: 'bold' }), 190);
-    const xb = bar(this, 40, 254, 300, 12, 0x4aa8ff, lv.frac);
-    void xb;
-    text(this, 190, 281, lv.maxed ? t('lvl.max') : `${lv.into} / ${lv.need} XP`, 12, '#b8c8d8').setOrigin(0.5);
-    // ---- rango y avance
-    this.add.line(0, 0, 40, 302, 340, 302, 0xd9b45a, 0.35).setOrigin(0, 0);
-    rankBadge(this, 82, 366, 84, profile.points);
-    fit(text(this, 138, 332, rankLabel(ri.rank.id, ri.division).toUpperCase(), 22, ri.rank.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 4 }), 200);
-    text(this, 138, 358, t('common.pts', { n: profile.points }), 16, '#fff6df', { fontStyle: 'bold' });
-    bar(this, 138, 384, 200, 10, ri.rank.color, ri.frac);
-    const nx = ri.next;
-    fit(text(this, 138, 404, nx ? t('menu.nextRank', { rank: rankLabel(RANK_ID(nx.index), nx.division), n: nx.min - profile.points }) : t('menu.maxRank'), 12, '#c8b890').setOrigin(0, 0.5), 205);
-
-    // ---- desafíos de hoy (acceso rápido)
-    panel(this, 190, 566, 340, 190, 0.84);
-    const items = progress.daily.items, allDone = items.every(i => i.done);
-    fit(text(this, 190, 488, allDone ? '✓ ' + t('menu.allDone') : t('menu.challengesToday'), 13, allDone ? '#a8e8a0' : '#d9b45a', { fontStyle: 'bold' }).setOrigin(0.5), 320);
-    items.forEach((it, i) => {
-      const y = 516 + i * 46, tg = challengeTarget(it.id);
-      fit(text(this, 40, y, challengeText(it), 13, it.done ? '#a8e8a0' : '#f4ead6', { fontStyle: it.done ? 'bold' : 'normal' }), 290);
-      bar(this, 40, y + 20, 250, 8, it.done ? 0x5ad65c : 0xd9b45a, it.value / tg);
-      text(this, 340, y + 24, it.done ? '✓' : `${it.value}/${tg}`, 12, it.done ? '#a8e8a0' : '#c8b890').setOrigin(1, 0.5);
-    });
-    const hit = this.add.zone(190, 566, 340, 190).setInteractive({ useHandCursor: true });
-    hit.on('pointerup', () => go('challenges'));
-
-    // ---- botones
+    this.modal = null;
+    menuBackdrop(this, 0.25);
     const go = (key: string, data?: object): void => { audio.unlock(); this.scene.start(key, data); };
-    const big = (label: string, fn: () => void, y: number, primary: boolean): ReturnType<typeof button> => button(this, 720, y, label, fn, { w: 380, h: primary ? 58 : 52, size: primary ? 28 : 22, primary });
-    const onl = big(t('menu.online'), () => go('online'), 178, true);
-    fit(text(this, 720, 214, t('menu.onlineSub'), 12, '#9fd3a0', { stroke: '#000', strokeThickness: 2 }).setOrigin(0.5), 380);
-    fit(text(this, 720, 240, t('menu.offlineTag'), 12, '#c8b890', { stroke: '#000', strokeThickness: 2 }).setOrigin(0.5), 380);
-    const play = big(t('menu.play'), () => go('select', { mode: 'casual' }), 276, false);
-    const ranked = big(t('menu.ranked'), () => go('select', { mode: 'ranked' }), 330, false);
-    const train = big(t('menu.training'), () => go('select', { mode: 'training' }), 384, false);
-    const small = (label: string, fn: () => void, x: number, y: number): ReturnType<typeof button> => button(this, x, y, label, fn, { w: 184, h: 38, size: 16 });
-    const sy = [440, 484, 528, 572];
-    const chars = small(t('menu.characters'), () => go('characters'), 624, sy[0]);
-    const prof = small(t('menu.profile'), () => go('profile'), 816, sy[0]);
-    const chal = small(t('menu.challenges'), () => go('challenges'), 624, sy[1]);
-    const ach = small(t('menu.achievements'), () => go('achievements'), 816, sy[1]);
-    const rank = small(t('menu.ranking'), () => go('ranking'), 624, sy[2]);
-    const set = small(t('menu.settings'), () => go('settings'), 816, sy[2]);
-    const nu = unseenCount(progress);
-    if (nu > 0) { const b = this.add.circle(902, sy[0] - 18, 11, 0xd04a30).setStrokeStyle(2, 0xffffff); text(this, 902, sy[0] - 18, String(Math.min(9, nu)), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); void b; }
-    const nsh = shop.owned.filter(id => !shop.seen.includes(id)).length;
-    if (nsh > 0) { this.add.circle(902, sy[3] - 18, 11, 0xd04a30).setStrokeStyle(2, 0xffffff); text(this, 902, sy[3] - 18, String(Math.min(9, nsh)), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); }
-    const open = progress.daily.items.filter(i => !i.done).length;
-    if (open > 0) { this.add.circle(710, sy[1] - 18, 11, 0xc08a1c).setStrokeStyle(2, 0xffffff); text(this, 710, sy[1] - 18, String(open), 13, '#fff', { fontStyle: 'bold' }).setOrigin(0.5); }
-    const shopB = small(t('menu.shop'), () => go('shop', { mode: 'store' }), 624, sy[3]);
-    const wardB = small(t('menu.wardrobe'), () => go('shop', { mode: 'inventory' }), 816, sy[3]);
-    new GridNav(this, [[btnRow(onl)], [btnRow(play)], [btnRow(ranked)], [btnRow(train)], [btnRow(chars), btnRow(prof)], [btnRow(chal), btnRow(ach)], [btnRow(rank), btnRow(set)], [btnRow(shopB), btnRow(wardB)]], { start: [1, 0] }); // foco inicial en JUGAR (offline, como en v0.7); ↑ llega a JUGAR ONLINE
+    const cls = (FIGHTER_IDS as readonly string[]).includes(settings.playerClass) ? settings.playerClass : 'warrior';
+
+    // ---- luchador protagonista: grande, ligeramente a la izquierda del centro, con sombra de contacto y luz cálida
+    {
+      const x = 570, y = 556;
+      const sh = this.add.ellipse(x, y + 4, 250, 46, 0x000000, 0.45).setDepth(-5);
+      void sh;
+      this.add.image(x, 400, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setAlpha(0.22).setScale(5.2).setDepth(-6);
+      const useHero = !!heroData(cls) && heroMatchesEquipped(cls as never);
+      if (useHero) {
+        // render de presentación en alta resolución (con su equipo original); aparece en cuanto decodifica (unos ms)
+        this.view = null;
+        void ensureHero(this, cls).then(ok => { if (!ok || !this.sys.isActive()) return; const im = heroImage(this, cls, x, y, 350); if (im) { im.setAlpha(0); this.tweens.add({ targets: im, alpha: 1, duration: 220 }); this.tweens.add({ targets: im, scaleY: im.scaleY * 1.012, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); } });
+      } else {
+        const v = createSkin(this, cls as never, 0); v.setPreviewScale(2.35);
+        this.view = { v, x, y, aim: Math.PI / 2 + 0.55, cls };
+      }
+      const nm = text(this, x, 618, className(cls as never).toUpperCase(), 28, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 5 }).setOrigin(0.5);
+      void nm;
+      this.add.rectangle(x - 150, 618, 80, 2, TOK.amber, 0.8); this.add.rectangle(x + 150, 618, 80, 2, TOK.amber, 0.8);
+    }
+    const change = button(this, 570, 664, t('lobby.change'), () => go('characters', { ret: 'menu' }), { w: 250, h: 38, size: 16 });
+
+    // ---- marca (el nombre del juego no se traduce) y tarjeta de perfil compacta
+    title(this, 190, 40, 'ARENA LEGENDS', 34);
+    const lv = levelInfo(progress.xp), ri = rankInfo(profile.points);
+    const profG = this.add.graphics(); profG.fillGradientStyle(0x0a0608, 0x0a0608, 0x0a0608, 0x0a0608, 0.55, 0, 0.55, 0); profG.fillRoundedRect(20, 74, 360, 84, 12);
+    avatar(this, 66, 116, 58, progress.equipped.avatar, progress.equipped.frame);
+    fit(text(this, 104, 96, progress.name || t('profile.defaultName'), 22, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 4 }), 150);
+    fit(text(this, 104, 124, t('lvl.short', { n: lv.level }), 15, '#9fd0ff', { fontStyle: 'bold' }), 100);
+    this.add.rectangle(212, 130, 1, 36, 0xffffff, 0.2);
+    rankBadge(this, 244, 118, 46, profile.points);
+    fit(text(this, 274, 106, rankLabel(ri.rank.id, ri.division).toUpperCase(), 17, ri.rank.css, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 4 }), 100);
+    fit(text(this, 274, 128, `${t('common.pts', { n: profile.points })} · ${t('lobby.rankLocal')}`, 11, TOK.muted), 106);
+    const profileRow: Row = { focus: v => { profG.clear(); profG.fillGradientStyle(0x0a0608, 0x0a0608, 0x0a0608, 0x0a0608, 0.55, 0, 0.55, 0); profG.fillRoundedRect(20, 74, 360, 84, 12); if (v) { profG.lineStyle(3, 0xffffff, 1); profG.strokeRoundedRect(18, 72, 364, 88, 14); } }, enter: () => go('profile') };
+    const pz = this.add.zone(200, 116, 360, 84).setInteractive({ useHandCursor: true }); pz.on('pointerup', () => go('profile')); profileRow.hover = pz;
+
+    // ---- navegación principal (todas las pantallas anteriores siguen accesibles; ver docs/REDISENO_AUDIOVISUAL_V010.md §mapa)
+    const nu = unseenCount(progress), nsh = shop.owned.filter(id => !shop.seen.includes(id)).length;
+    const NX = 24, NW = 300;
+    const nFight = navItem(this, NX, 230, NW, 'shield', t('lobby.nav.fighters'), () => go('characters', { ret: 'menu' }));
+    const nColl = navItem(this, NX, 296, NW, 'medal', t('lobby.nav.collection'), () => go('shop', { mode: 'inventory' }), nsh);
+    const nComp = navItem(this, NX, 362, NW, 'sword', t('lobby.nav.compete'), () => go('ranking'));
+    const nMis = navItem(this, NX, 428, NW, 'scroll', t('lobby.nav.missions'), () => go('challenges'), nu);
+    const nShop = navItem(this, NX, 494, NW, 'coin', t('lobby.nav.shop'), () => go('shop', { mode: 'store' }));
+
+    // ---- saldo y configuración (arriba a la derecha)
+    {
+      const g = this.add.graphics(); g.fillStyle(0x0a0608, 0.62); g.fillRoundedRect(884, 18, 322, 44, 22);
+      glyph(this, 912, 40, 'coin', 24, 0xffc84a); fit(text(this, 936, 40, String(shop.coins), 20, '#ffe9a0', { fontStyle: 'bold' }).setOrigin(0, 0.5), 80);
+      glyph(this, 1038, 40, 'gem', 22, 0xc080ff); fit(text(this, 1060, 40, String(shop.gems), 20, '#e6ccff', { fontStyle: 'bold' }).setOrigin(0, 0.5), 60);
+      const z = this.add.zone(1000, 40, 220, 44).setInteractive({ useHandCursor: true }); z.on('pointerup', () => go('shop', { mode: 'store' }));
+    }
+    const gearG = this.add.graphics();
+    const gearI = glyph(this, 1236, 40, 'gear', 30, 0xe9e0d0);
+    const gearRow: Row = { focus: v => { gearG.clear(); if (v) { gearG.lineStyle(3, 0xffffff, 1); gearG.strokeCircle(1236, 40, 24); } gearI.setTint(v ? 0xffffff : 0xe9e0d0); }, enter: () => go('settings') };
+    const gz = this.add.zone(1236, 40, 52, 52).setInteractive({ useHandCursor: true }); gz.on('pointerup', () => go('settings')); gearRow.hover = gz;
+
+    // ---- selector de modo + JUGAR (abajo a la derecha): una sola acción dominante
+    let mode = loadLobbyMode();
+    const modeBox = this.add.container(1000, 548);
+    const mg = this.add.graphics();
+    const modeIcon = glyph(this, -204, 0, 'sword', 26, TOK.amber);
+    const modeTxt = text(this, -176, -8, '', 22, TOK.cream, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+    const modeSub = text(this, -176, 16, '', 12, TOK.muted).setOrigin(0, 0.5);
+    const chev = text(this, 214, 0, '▾', 22, TOK.cream).setOrigin(0.5);
+    modeBox.add([mg, modeIcon, modeTxt, modeSub, chev]);
+    const drawMode = (focused = false): void => {
+      mg.clear(); mg.fillStyle(0x0a0608, 0.8); mg.fillRoundedRect(-240, -32, 480, 64, 10); mg.lineStyle(focused ? 3 : 1.5, focused ? 0xffffff : TOK.line, 1); mg.strokeRoundedRect(-240, -32, 480, 64, 10);
+      fit(modeTxt.setText(t(`lobby.mode.${mode}` as never)), 380);
+      fit(modeSub.setText(t(`lobby.modeSub.${mode}` as never)), 380);
+      modeIcon.setTexture(glyphKey(this, mode === 'online' ? 'eye' : mode === 'training' ? 'shield' : mode === 'ranked' ? 'crown' : 'sword'));
+    };
+    drawMode();
+    const mz = this.add.zone(0, 0, 480, 64).setInteractive({ useHandCursor: true }); modeBox.add(mz);
+    const playAct = (): void => {
+      saveLobbyMode(mode);
+      if (mode === 'online') go('online'); else go('select', { mode });
+    };
+    const play = button(this, 1000, 634, t('menu.play'), playAct, { w: 480, h: 80, size: 44, primary: true });
+    const openModes = (): void => { if (!this.modal) this.openModeModal(mode, m => { mode = m; saveLobbyMode(m); drawMode(); }); };
+    mz.on('pointerup', () => { audio.play('click'); openModes(); });
+    const modeRow: Row = { focus: v => drawMode(v), enter: openModes, left: () => { mode = LOBBY_MODES[(LOBBY_MODES.indexOf(mode) + 3) % 4]; saveLobbyMode(mode); drawMode(true); }, right: () => { mode = LOBBY_MODES[(LOBBY_MODES.indexOf(mode) + 1) % 4]; saveLobbyMode(mode); drawMode(true); }, hover: mz };
+    new GridNav(this, [[profileRow, gearRow], [nFight, change], [nColl, modeRow], [nComp, btnRow(play)], [nMis], [nShop]] as Row[][], { start: [3, 1] });
+    void nsh;
+
     // partida online en curso (la pestaña se recargó o Safari la suspendió): volver a ella
     if (online.resumable && !resumeTried) { resumeTried = true; this.scene.start('online', { resume: true }); return; }
     // enlace de invitación (?room=CÓDIGO): abre directamente «Unirse a una sala» una sola vez
@@ -114,65 +158,64 @@ export class MenuScene extends Phaser.Scene {
       const inv = new URLSearchParams(location.search).get('room')?.toUpperCase();
       if (inv && /^[A-Z0-9]{6}$/.test(inv) && !inviteUsed) { inviteUsed = true; this.scene.start('online', { code: inv }); return; }
     } catch { /* sin URL */ }
-    // saldo (monedas y gemas de arena): arriba a la derecha
-    {
-      const chip = (x: number, kind: 'coin' | 'gem', col: number, css: string, v: number): void => {
-        const g = this.add.graphics(); g.fillStyle(0x000000, 0.5); g.fillRoundedRect(x - 60, 20, 124, 36, 14); g.fillStyle(0x1c120a, 0.95); g.fillRoundedRect(x - 62, 18, 124, 36, 14); g.lineStyle(2, col, 1); g.strokeRoundedRect(x - 62, 18, 124, 36, 14);
-        glyph(this, x - 42, 36, kind, 22, col);
-        fit(text(this, x + 8, 36, String(v), 18, css, { fontStyle: 'bold' }).setOrigin(0.5), 74);
-      };
-      chip(1130, 'coin', 0xffc84a, '#ffe9a0', shop.coins); chip(1244, 'gem', 0xc080ff, '#e6ccff', shop.gems);
-      const z = this.add.zone(1187, 36, 240, 36).setInteractive({ useHandCursor: true }); z.on('pointerup', () => go('shop', { mode: 'store' }));
-    }
-    fit(text(this, 720, 612, t('menu.vsAi'), 13, '#c8b890').setOrigin(0.5), 380);
 
-    fit(text(this, 640, 706, t('menu.hint'), 14, '#d8c9a2', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1), 1000);
     const stale = takeStaleNotice();
     if (stale) {
-      const ban = this.add.rectangle(720, 640, 560, 38, 0x3a0d0a, 0.92).setStrokeStyle(2, 0xff8a7a).setDepth(50);
-      const bt = fit(text(this, 720, 640, t('menu.staleRanked', { n: stale.delta }), 14, '#ffd0c8', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(51), 540);
+      const ban = this.add.rectangle(640, 160, 560, 38, 0x3a0d0a, 0.92).setStrokeStyle(2, 0xff8a7a).setDepth(50);
+      const bt = fit(text(this, 640, 160, t('menu.staleRanked', { n: stale.delta }), 14, '#ffd0c8', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(51), 540);
       this.tweens.add({ targets: [ban, bt], alpha: 0, delay: 7000, duration: 800 });
     }
     // primera vez: oferta breve de tutorial (se puede rechazar y volver a verlo desde Configuración)
     if (!progress.tutorialDone && profile.played === 0) {
       const g = this.add.graphics().setDepth(60);
-      g.fillStyle(0x1c120a, 0.96); g.fillRoundedRect(420, 586, 600, 76, 12); g.lineStyle(2, 0xd9b45a, 1); g.strokeRoundedRect(420, 586, 600, 76, 12);
-      const msg = fit(text(this, 720, 604, t('tut.offer'), 15, '#ffe9a0', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(61), 560);
+      g.fillStyle(0x1d2028, 0.97); g.fillRoundedRect(390, 120, 500, 76, 12); g.lineStyle(1.5, TOK.amber, 1); g.strokeRoundedRect(390, 120, 500, 76, 12);
+      const msg = fit(text(this, 640, 140, t('tut.offer'), 15, '#ffe9a0', { fontStyle: 'bold' }).setOrigin(0.5).setDepth(61), 460);
       const done = (): void => { progress.tutorialDone = true; saveProgressNow(); };
-      const yes = button(this, 600, 640, t('tut.offerYes'), () => { done(); go('tutorial'); }, { w: 190, h: 30, size: 13, depth: 61 });
-      const no = button(this, 840, 640, t('tut.offerNo'), () => { done(); g.destroy(); msg.destroy(); yes.destroy(); no.destroy(); }, { w: 190, h: 30, size: 13, depth: 61 });
+      const yes = button(this, 520, 176, t('tut.offerYes'), () => { done(); go('tutorial'); }, { w: 190, h: 30, size: 13, depth: 61 });
+      const no = button(this, 760, 176, t('tut.offerNo'), () => { done(); g.destroy(); msg.destroy(); yes.destroy(); no.destroy(); }, { w: 190, h: 30, size: 13, depth: 61 });
     }
-    text(this, 20, 706, 'v0.9.0', 13, '#b8a888').setOrigin(0, 1);
-    fit(text(this, 1260, 706, t('footer.local'), 13, '#b8a888').setOrigin(1, 1), 330);
-    for (const x of [420, 1010]) {
-      this.add.image(x, 330, 'torch').setScale(1.4).setDepth(-70);
-      const g = this.add.image(x, 305, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a2a).setScale(3.4).setAlpha(0.3).setDepth(-69);
-      this.tweens.add({ targets: g, alpha: { from: 0.2, to: 0.38 }, scale: { from: 3.2, to: 3.6 }, duration: 260, yoyo: true, repeat: -1 });
+    fit(text(this, 24, 702, `${t('lobby.beta')} · v0.10.0-beta · ${t('lobby.guest')}`, 12, '#b8a888').setOrigin(0, 1), 420);
+    for (const x of [230, 1050]) {
+      const g = this.add.image(x, 470, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a2a).setScale(3).setAlpha(0.22).setDepth(-69);
+      if (!settings.reduceEffects) this.tweens.add({ targets: g, alpha: { from: 0.15, to: 0.3 }, scale: { from: 2.8, to: 3.2 }, duration: 300, yoyo: true, repeat: -1 });
     }
   }
+
+  /** Lista de modos (modal): flechas, ENTER elige, ESC cierra; no deja pasar teclas ni clics al lobby. */
+  private openModeModal(cur: LobbyMode, pick: (m: LobbyMode) => void): void {
+    const D = 60000, objs: Phaser.GameObjects.GameObject[] = [];
+    const bg = this.add.rectangle(640, 360, 2600, 720, 0x000000, 0.65).setDepth(D).setInteractive();
+    const g = this.add.graphics().setDepth(D + 1); g.fillStyle(0x1d2028, 0.98); g.fillRoundedRect(340, 130, 600, 450, 14); g.lineStyle(1.5, TOK.amber, 1); g.strokeRoundedRect(340, 130, 600, 450, 14);
+    const tt = text(this, 640, 162, t('lobby.modeTitle'), 24, TOK.amberLCss, { fontStyle: 'bold' }).setOrigin(0.5).setDepth(D + 2);
+    objs.push(bg, g, tt);
+    let idx = LOBBY_MODES.indexOf(cur);
+    const rowsUi = LOBBY_MODES.map((m, i) => {
+      const y = 232 + i * 82, rg = this.add.graphics().setDepth(D + 2);
+      const a = text(this, 380, y - 12, t(`lobby.mode.${m}` as never), 20, TOK.cream, { fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(D + 3); fit(a, 540);
+      const b = text(this, 380, y + 14, t(`lobby.modeSub.${m}` as never), 12, TOK.muted).setOrigin(0, 0.5).setDepth(D + 3); fit(b, 540);
+      const z = this.add.zone(640, y, 560, 70).setInteractive({ useHandCursor: true }).setDepth(D + 4);
+      z.on('pointerover', () => { idx = i; paint(); }); z.on('pointerup', () => choose(i));
+      objs.push(rg, a, b, z);
+      return rg;
+    });
+    const hint = text(this, 640, 556, '↑ ↓  ·  ENTER  ·  ESC', 12, TOK.muted).setOrigin(0.5).setDepth(D + 2); objs.push(hint);
+    const paint = (): void => rowsUi.forEach((rg, i) => { const y = 232 + i * 82; rg.clear(); rg.fillStyle(i === idx ? 0x3a2a14 : 0x24252b, 1); rg.fillRoundedRect(366, y - 34, 548, 68, 8); rg.lineStyle(i === idx ? 3 : 1, i === idx ? 0xffffff : TOK.line, 1); rg.strokeRoundedRect(366, y - 34, 548, 68, 8); if (LOBBY_MODES[i] === cur) { rg.fillStyle(TOK.amber, 1); rg.fillRect(366, y - 34, 5, 68); } });
+    paint();
+    const close = (): void => { window.removeEventListener('keydown', key, true); for (const o of objs) o.destroy(); this.modal = null; };
+    const choose = (i: number): void => { audio.play('click'); pick(LOBBY_MODES[i]); close(); };
+    function key(e: KeyboardEvent): void {
+      e.stopPropagation(); e.preventDefault();
+      if (e.code === 'ArrowUp') idx = (idx + 3) % 4; else if (e.code === 'ArrowDown') idx = (idx + 1) % 4;
+      else if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (!e.repeat) choose(idx); return; } else if (e.code === 'Escape') { close(); return; }
+      paint();
+    }
+    window.addEventListener('keydown', key, true);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, close);
+    this.modal = { close };
+  }
+
   override update(_t: number, dtMs: number): void {
     const dt = Math.min(0.05, dtMs / 1000), o = this.view;
     if (o) o.v?.update(idleState(o.x, o.y, o.aim), dt, false);
-    this.rotT += dt;
-    if (this.rotT > 6.5) { this.rotT = 0; this.rot++; this.rotate(); }
-  }
-
-  /** Cambia el luchador de exhibición por el siguiente de la lista (carga su atlas si hace falta). */
-  private rotate(): void {
-    const o = this.view; if (!o) return;
-    const next = FIGHTER_IDS[(FIGHTER_IDS.indexOf(o.cls as never) + 1) % FIGHTER_IDS.length];
-    const my = ++this.tok;
-    void ensurePacks(this, [next]).catch(() => false).then(() => {
-      if (!this.sys.isActive() || my !== this.tok) return;
-      o.v?.destroy();
-      const v = createSkin(this, next, 0); v.setPreviewScale(1.5);
-      o.v = v; o.cls = next;
-      o.glow?.setTint(CLASS_COL[next].main); o.label?.setText(className(next).toUpperCase()).setColor(CLASS_COL[next].css);
-      const fl = this.add.image(o.x, 470, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(CLASS_COL[next].light).setScale(1).setAlpha(0.9).setDepth(60);
-      this.tweens.add({ targets: fl, scale: 5, alpha: 0, duration: 500, onComplete: () => fl.destroy() });
-    });
   }
 }
-const RANK_IDS = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'legend'];
-const RANK_ID = (i: number): string => RANK_IDS[i] ?? 'legend';
-void tk;
