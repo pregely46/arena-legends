@@ -45,7 +45,7 @@ with sync_playwright() as p:
     s0 = S(pg)
     check("regalo inicial: 500 monedas y 0 gemas, nada en el inventario", s0['coins'] == 500 and s0['gems'] == 0 and s0['owned'] == [], f"{s0['coins']}/{s0['gems']}")
     check("la tienda y el guardarropa están en el menú (se llega con el ratón)", True)
-    mouse.click(624, 554)
+    mouse.click(170, 494)   # v0.10: «Tienda» en la navegación lateral del lobby
     check("«Tienda» del menú abre la tienda", until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))
     pg.wait_for_timeout(800)
     check("el saldo mostrado coincide con el estado", pg.evaluate(SHOP + ".coinTx.text") == '500' and pg.evaluate(SHOP + ".gemTx.text") == '0')
@@ -101,7 +101,7 @@ with sync_playwright() as p:
     check("el regalo inicial no se entrega otra vez", s4['coins'] < 3000 and s4['starterDone'])
 
     # ---------- guardarropa: equipar un arma distinta y volver a la original
-    check("el guardarropa abre desde el menú", (mouse.click(816, 554), until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))[1])
+    check("el guardarropa abre desde el menú (Colección)", (mouse.click(170, 296), until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))[1])
     check("el guardarropa empieza filtrando lo que tienes", pg.evaluate(SHOP + ".mode") == 'inventory' and pg.evaluate(SHOP + ".filter") == 'owned')
     select(pg, 'wp_warrior_axe'); pg.wait_for_timeout(300)
     pg.evaluate(SHOP + ".primary()"); pg.wait_for_timeout(500)
@@ -163,7 +163,8 @@ with sync_playwright() as p:
 
     # ---------- teclado
     open_menu(pg, "?profile=sh_kb&debug=1")
-    for _ in range(6): kb.press("ArrowDown"); pg.wait_for_timeout(120)
+    kb.press("ArrowLeft"); pg.wait_for_timeout(120)       # v0.10: el foco inicial está en JUGAR; ← pasa a la navegación lateral
+    for _ in range(2): kb.press("ArrowDown"); pg.wait_for_timeout(120)   # Competición → Misiones → Tienda
     kb.press("Enter")
     check("teclado: del menú a la tienda con las flechas y ENTER", until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))
     pg.wait_for_timeout(600)

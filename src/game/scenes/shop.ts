@@ -19,8 +19,8 @@ import { ensureLayers, ensurePacks, packFor } from '../spritePacks';
 import { CharacterSkin, createSkin } from '../skin';
 import { AtlasSkin } from '../atlasSkin';
 import { progress, saveProgressNow, saveShopNow, settings, shop, shopSvc } from '../settings';
-import { CLASS_COL, GOLD, button, fit, menuBackdrop, panel, text, title, Button } from '../ui';
-import { avatar, dialog, glyph, scrollArea, Scroll, toast } from '../widgets';
+import { CLASS_COL, GOLD, button, fit, menuBackdrop, panel, text, Button } from '../ui';
+import { avatar, dialog, glyph, header, scrollArea, Scroll, toast } from '../widgets';
 import { idleState } from './menu';
 import { ViewState } from '../fighterView';
 
@@ -76,9 +76,8 @@ export class ShopScene extends Phaser.Scene {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.74);
-    fit(title(this, 640, 44, this.mode === 'store' ? t('shop.title') : t('wd.title'), 42), 560);
-    button(this, 100, 40, '◀ ' + t('common.back'), () => this.scene.start('menu'), { w: 170, h: 38, size: 14 });
+    menuBackdrop(this, 0.5, 'armory');
+    header(this, this.mode === 'store' ? t('shop.title') : t('wd.title'), () => this.scene.start('menu'));
     this.currencyChips();
     // categorías (columna izquierda)
     const cats = this.mode === 'store' ? CATS_STORE : CATS_INV;
@@ -86,6 +85,9 @@ export class ShopScene extends Phaser.Scene {
       const b = button(this, 100, 112 + i * 56, categoryName(c), () => this.setCat(c), { w: 176, h: 48, size: 15 });
       b.setData('cat', c); this.tabs.push(b);
     });
+    // accesos secundarios bajo las categorías: cómo se ganan las monedas y cambio tienda ↔ colección
+    button(this, 100, 112 + cats.length * 56 + 6, t('shop.how'), () => dialog(this, { title: t('shop.how'), msg: `${t('shop.earn')}\n\n${t('shop.earnGems')}`, yes: t('common.back'), info: true, onYes: () => undefined }), { w: 176, h: 38, size: 13 });
+    button(this, 100, 112 + cats.length * 56 + 52, t(this.mode === 'store' ? 'shop.toColl' : 'shop.toStore'), () => this.scene.start('shop', { mode: this.mode === 'store' ? 'inventory' : 'store', cls: this.cls }), { w: 176, h: 38, size: 13 });
     // clase (fichas con retrato) y filtro
     panel(this, GX + GW / 2, 100, GW + 10, 64, 0.7);
     FIGHTER_IDS.forEach((id, i) => {

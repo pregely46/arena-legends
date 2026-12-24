@@ -41,6 +41,7 @@ function navItem(scene: Phaser.Scene, x: number, y: number, w: number, icon: str
   const ic = glyph(scene, 34, 0, icon, 30, TOK.amber);
   const tx = fit(text(scene, 68, 0, label, 23, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 4 }).setOrigin(0, 0.5), w - 100);
   c.add([g, ic, tx]);
+  (c as unknown as { label: unknown }).label = tx;   // las pruebas táctiles localizan el botón por su rótulo
   const draw = (on: boolean): void => {
     g.clear();
     if (on) { g.fillGradientStyle(0x3a2a14, 0x3a2a14, 0x1a1208, 0x1a1208, 0.92, 0.0, 0.92, 0.0); g.fillRect(0, -26, w, 52); g.fillStyle(TOK.amber, 1); g.fillRect(0, -26, 4, 52); }
@@ -148,7 +149,7 @@ export class MenuScene extends Phaser.Scene {
     const openModes = (): void => { if (!this.modal) this.openModeModal(mode, m => { mode = m; saveLobbyMode(m); drawMode(); }); };
     mz.on('pointerup', () => { audio.play('click'); openModes(); });
     const modeRow: Row = { focus: v => drawMode(v), enter: openModes, left: () => { mode = LOBBY_MODES[(LOBBY_MODES.indexOf(mode) + 3) % 4]; saveLobbyMode(mode); drawMode(true); }, right: () => { mode = LOBBY_MODES[(LOBBY_MODES.indexOf(mode) + 1) % 4]; saveLobbyMode(mode); drawMode(true); }, hover: mz };
-    new GridNav(this, [[profileRow, gearRow], [nFight, change], [nColl, modeRow], [nComp, btnRow(play)], [nMis], [nShop]] as Row[][], { start: [3, 1] });
+    new GridNav(this, [[profileRow, gearRow], [nFight, btnRow(change)], [nColl, modeRow], [nComp, btnRow(play)], [nMis, btnRow(play)], [nShop, btnRow(play)]] as Row[][], { start: [3, 1] });
     void nsh;
 
     // partida online en curso (la pestaña se recargó o Safari la suspendió): volver a ella

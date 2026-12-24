@@ -30,6 +30,7 @@ export class ProfileScene extends Phaser.Scene {
       const b = button(this, 540 + i * 200, 100, t(`pf.tab.${k}` as 'pf.tab.summary'), () => this.scene.restart({ tab: k }), { w: 190, h: 36, size: 14, primary: k === this.tab });
       b.setSelected(k === this.tab);
     });
+    button(this, 1090, 100, t('acc.title'), () => this.scene.start('account'), { w: 250, h: 36, size: 14 });
     if (this.tab === 'summary') this.summary(); else this.custom();
   }
 

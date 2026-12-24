@@ -34,7 +34,7 @@ with sync_playwright() as p:
     pg.goto(URL, timeout=120000)
     check('arranque en WebKit', until(pg, "!document.getElementById('boot')") and until(pg, SC + "==='menu'"))
     check('saldo inicial 500', S(pg)['coins'] == 500)
-    check('tocar TIENDA (toque real) abre la tienda', tap(pg, 'menu', "o.label&&o.label.text==='TIENDA'") and until(pg, SC + "==='shop'", 20000))
+    check('tocar TIENDA (toque real) abre la tienda', tap(pg, 'menu', "o.label&&o.label.text==='Tienda'") and until(pg, SC + "==='shop'", 20000))
     until(pg, "window.__game.scene.getScene('shop').cards.length>0 && window.__game.scene.getScene('shop').cardTex.size>=3", 40000); pg.wait_for_timeout(500)
     pg.screenshot(path=os.path.join(os.environ.get('SHOTS', '/tmp'), 'wk_shop.png'))
     check('tocar la categoría Armas', tap(pg, 'shop', "o.label&&o.label.text==='Armas'")); pg.wait_for_timeout(600)
