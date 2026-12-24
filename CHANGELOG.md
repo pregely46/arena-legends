@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v0.10.0 (beta) — Rediseño audiovisual — ver `docs/REDISENO_AUDIOVISUAL_V010.md`
+- **Sistema de diseño** (`TOK`, botón primario ámbar/secundario oscuro, panel, `header`, `wallet`) y fondo «coliseo al atardecer» generado por código (`src/game/hallArt.ts`; 3 texturas: patio, armería, desenfocado). Sin recursos externos.
+- **Lobby nuevo** (`menu.ts`): render grande del luchador, tarjeta de perfil/rango, navegación lateral (Luchadores, Colección, Competición, Misiones, Tienda), saldo, engranaje, selector de modo (Rápida/Clasificatoria/Entrenamiento/Online; se recuerda) y un único botón JUGAR. Se quitó la rotación de personajes y la tarjeta de desafíos del menú.
+- **Luchadores, Misiones, Competición, Configuración, Perfil, Tienda/Colección** con el nuevo marco; Misiones con pestañas HOY / DE LA SEMANA y acceso a Logros; Competición con la escalera de rangos real y etiqueta «Contra IA · local»; Tienda con «Cómo ganar monedas» y «Mi colección ↔ Tienda». Ninguna regla, precio, catálogo ni economía cambió.
+- **Renders de luchador en alta resolución** (`assets/heroes/*.webp`, `tools/sprites/extract_heroes.py`, +≈0,1 MB). No se regeneraron los atlas.
+- **Audio:** cuenta regresiva con tambores graves y gong (sin pitidos agudos), hechizos del Mago (arcano, fuego, hielo, parpadeo, nova, escudo, aturdimiento) y sonidos de interfaz/compra/resultado sin tonos de juguete; 21 muestras derivadas de Kenney CC0 + ruido filtrado (`tools/audio/derive_v010.py`, +≈1,1 MB). Ver `docs/AUDIO_V010.md`. **No fue escuchado.**
+- Pruebas adaptadas al lobby (los botones cambiaron de lugar, no los criterios): `keyboard.py`, `touch.py` (+7 comprobaciones: perfil, engranaje, Logros), `shop.py`, `webkit_shop.py`. +1 unitaria (320).
+- Versión visible `v0.10.0-beta+<commit>`; HTML único +3,7 %, PWA +4,2 %. Sin cambios en simulación, servidor, protocolo, SQL, predicción ni validaciones.
+
 ## v0.9.0 — PWA instalable (Android/iPhone), uso sin conexión y base para Capacitor — ver `docs/PWA_V09.md`
 - **Compilación `npm run build:pwa` → `dist-pwa/`:** `index.html` (≈10 MB: código + audio) + `assets/sprites/**` como **archivos** con `?v=<hash>` + `manifest.webmanifest` + `sw.js` + `icons/` + `splash/`. El HTML de un solo archivo (`npm run build`) **no cambia de comportamiento** (`__PWA__ = false`: sin service worker ni avisos).
 - **Ícono propio** (`assets-pwa/icon.svg`, generador `tools/pwa/make_assets.py`): íconos 192/512, *maskable*, iOS 180, favicons, 34 pantallas de inicio de iOS (JPEG, 1,7 MB), íconos y pantallas de inicio de Android (Capacitor).

@@ -1,4 +1,13 @@
-# KNOWN_ISSUES — ARENA LEGENDS v0.9
+# KNOWN_ISSUES — ARENA LEGENDS v0.10 (beta)
+
+## Rediseño audiovisual (v0.10)
+- ⚠ **El audio nuevo no fue escuchado por ninguna persona** (entorno sin altavoces); sólo se verificó que se decodifica, que el plan de capas es consistente y que ya no hay tonos agudos en el respaldo sintetizado. Puede necesitar ajustes de volumen o carácter.
+- ⚠ **Sin pruebas en teléfono real, iPhone real ni GPU.** Los fotogramas medidos son con renderizado por software, sólo útiles para comparar versiones.
+- El fondo de coliseo es una ilustración **procedural** (más plana que los mockups de referencia). El combate (arenas, HUD, VFX) no recibió cambios de arte en v0.10.0-beta.
+- Tienda: se conservó la columna de 9 categorías (no las 4 pestañas del mockup); Configuración y Perfil conservan su composición anterior con el nuevo marco; el precombate no tiene emblema «VS».
+- Perfil/ajustes no usan los renders grandes; el lobby y «Luchadores» usan el render sin capas salvo que haya una apariencia equipada (entonces el sprite animado en vivo).
+
+## Heredado de la v0.9
 
 ## PWA / instalación móvil (v0.9)
 - ⚠ **No probada en un teléfono real ni con GPU.** Verificado en Chromium (escritorio y emulación de iPhone): manifiesto, íconos, service worker, caché, juego sin conexión, actualización, avisos. Sin verificar: instalación real en Android/iOS, aspecto de las pantallas de inicio de iOS (se muestran sólo con la PWA instalada y exigen coincidir exactamente con el tamaño del aparato; un modelo no listado queda sin pantalla de inicio propia), Wake Lock, bloqueo de orientación y FPS móviles.

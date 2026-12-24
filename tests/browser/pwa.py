@@ -61,7 +61,7 @@ im = Image.open(io.BytesIO(get('icons/apple-touch-icon-180.png')[1])).convert('R
 html = get('index.html')[1].decode('utf8')
 check('HTML: manifest, apple-touch-icon, viewport-fit=cover, barra translúcida', all(x in html for x in ['rel="manifest"', 'rel="apple-touch-icon"', 'viewport-fit=cover', 'black-translucent', 'safe-area-inset-top']))
 check('HTML: pantallas de inicio de iOS declaradas (34) y existentes', html.count('apple-touch-startup-image') == 34 and all(get(m)[0] == 200 for m in re.findall(r'href="(splash/[^"]+)"', html)[:6]))
-check('el HTML de la PWA NO lleva los sprites en base64 (sólo audio y código)', 'data:image/webp;base64' not in html and len(html) < 14_000_000, f'{len(html)//1024} KB')
+check('el HTML de la PWA NO lleva los sprites en base64 (sólo audio, código y los 6 renders de luchador del lobby)', html.count('data:image/webp;base64') <= 6 and len(html) < 14_000_000, f'{len(html)//1024} KB')
 check('sin claves privadas en dist-pwa', not re.search(r'sb_secret_|service_role', html) and 'sb_secret_' not in open(os.path.join(SITE, 'sw.js')).read())
 
 with sync_playwright() as p:
@@ -152,6 +152,9 @@ with sync_playwright() as p:
     # --- 6. inglés: textos traducidos
     ctx = br.new_context(locale='en-US', viewport={'width': 1280, 'height': 720}); pg = ctx.new_page()
     pg.goto(BASE + '?profile=pwa4&debug=1'); until(pg, SC + "==='menu'", 60000)
+    pg.evaluate("""()=>{const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=async()=>{};e.userChoice=Promise.resolve({outcome:'dismissed'});window.dispatchEvent(e)}""")
+    until(pg, "window.__pwa.state().registered", 10000); pg.wait_for_timeout(500)
+    if pg.evaluate("!!document.getElementById('pwa-ready-ok')"): pg.click('#pwa-ready-ok')   # primero puede estar «listo sin conexión» (igual que en el paso 4)
     pg.evaluate("""()=>{const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=async()=>{};e.userChoice=Promise.resolve({outcome:'dismissed'});window.dispatchEvent(e)}""")
     until(pg, "!!document.getElementById('pwa-install')", 5000)
     check('aviso en inglés con navegador en inglés', 'Install ARENA LEGENDS' in pg.evaluate("document.getElementById('pwa-toast').textContent"))

@@ -108,8 +108,9 @@ with sync_playwright() as p:
     pg.goto(URL + "?profile=t&scene=fight&p=warrior&r=mage&d=normal&debug=1"); until(pg, FIGHT+".match.state==='fighting'", 40000)
     base = pg.evaluate("({tex:window.__game.textures.getTextureKeys().length,kids:"+FIGHT+".children.list.length})")
     for i in range(12):
-        pg.evaluate(FIGHT+".scene.restart({player:'warrior',rival:'mage',difficulty:'normal',mode:'duel'})")
-        until(pg, FIGHT+".match&&"+FIGHT+".match.state!=='ended'&&"+SC+"==='fight'", 15000); pg.wait_for_timeout(150)
+        pg.evaluate("window.__m0="+FIGHT+".match;"+FIGHT+".scene.restart({player:'warrior',rival:'mage',difficulty:'normal',mode:'duel'})")
+        # espera a que exista la partida NUEVA (el reinicio es asíncrono): así se mide el estado estable, no uno a medias
+        until(pg, FIGHT+".match&&"+FIGHT+".match!==window.__m0&&"+FIGHT+".match.state!=='ended'&&"+SC+"==='fight'", 30000); pg.wait_for_timeout(150)
     after = pg.evaluate("({tex:window.__game.textures.getTextureKeys().length,kids:"+FIGHT+".children.list.length})")
     check("12 reinicios: sin fuga de texturas ni objetos", after['tex'] <= base['tex'] + 2 and after['kids'] <= base['kids'] + 5, f"{base} -> {after}")
     # --- cambio de resolución

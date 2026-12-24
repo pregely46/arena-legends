@@ -43,5 +43,13 @@ Atlas WebP de los seis luchadores (cuerpo + capas de apariencias/armas/equipamie
 - Un checkout público del repo compila igual **sin** esas cuatro pistas (la música de combate pasa a ser la sintetizada y el impacto de armadura se sustituye por muestras Kenney).
 - Procedimiento reproducible: `tools/audio/prepare_audio.py` (ffmpeg). Detalle y mapeo sonido→muestra: `docs/AUDIO.md`.
 
+## v0.10 — derivados (sin recursos nuevos de terceros)
+| Recurso | Procedencia | Licencia | Dónde |
+|---|---|---|---|
+| Muestras `drum_*`, `gong_0`, `whoosh_*`, `fire_*`, `frost_*`, `arcane_*`, `tap_*`, `seal_0`, `coin_0`, `fanfare_0`, `lament_0`, `chime_0` | **derivadas** por `tools/audio/derive_v010.py` (numpy + ffmpeg, semilla fija) de las muestras Kenney CC0 ya incluidas + ruido filtrado propio | CC0 (origen) / propio | `assets/audio/sfx/` |
+| Renders de luchador `assets/heroes/*.webp` | modelos KayKit (CC0, ya registrados) renderizados por el pipeline propio (`tools/sprites/extract_heroes.py`) | CC0 / propio | `assets/heroes/` |
+| Fondo «coliseo» y brasas | dibujo propio por código (`src/game/hallArt.ts`) | propio | sólo en el código |
+No se descargó nada nuevo en v0.10. Las imágenes de referencia del paquete de rediseño **no** forman parte del juego ni del repositorio.
+
 ## Sin otros recursos
 Tipografías: las del sistema. Efectos y música sintetizados con Web Audio: propios (respaldo y capa base). Arenas (Coliseo, Ruinas del Reino, Santuario de Hielo), obstáculos, banderas, antorchas, iconos de las 30 habilidades, flechas, trampas, humo, insignias de rango y partículas: dibujados por código.
