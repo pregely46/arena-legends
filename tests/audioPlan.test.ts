@@ -85,11 +85,20 @@ test('compatibilidad con Safari: decodeAudioData con callbacks y reanudación de
   assert.ok(!/AudioWorklet/.test(audioSrc));
 });
 
-test('los WAV de efectos son mono 16 bits y cortos (≤ 1 s)', () => {
+/** v0.10: golpes ceremoniales (gong de inicio, victoria, derrota, ascenso) pueden durar hasta 1,8 s; el resto sigue ≤ 1 s. */
+const CEREMONIAL = /^(gong|fanfare|lament|chime)_/;
+test('los WAV de efectos son mono 16 bits y cortos (≤ 1 s; ceremoniales ≤ 1,8 s)', () => {
   for (const f of sfxFiles) {
     const b = readFileSync(join(root, 'assets/audio/sfx', f + '.wav'));
     assert.equal(b.toString('ascii', 0, 4), 'RIFF'); assert.equal(b.readUInt16LE(22), 1, `${f} no es mono`); assert.equal(b.readUInt16LE(34), 16);
     const dur = (b.length - 44) / (b.readUInt32LE(24) * 2);
-    assert.ok(dur <= 1.05 && dur > 0.05, `${f} dura ${dur}`);
+    assert.ok(dur <= (CEREMONIAL.test(f) ? 1.8 : 1.05) && dur > 0.05, `${f} dura ${dur}`);
   }
+});
+
+test('v0.10: la cuenta regresiva, el inicio y los hechizos del Mago usan muestras (sin síntesis audible de juguete)', () => {
+  for (const n of ['tick', 'tickLast', 'go', 'win', 'lose', 'click']) assert.equal(LAYERS[n].synth, 0, `${n} debe ser sólo muestras`);
+  assert.deepEqual(LAYERS.tick.g, ['drum']);
+  assert.deepEqual(LAYERS.go.g, ['gong']);
+  for (const n of ['arcane', 'fireCharge', 'fireLaunch', 'nova', 'blink', 'shield', 'stun']) assert.ok(LAYERS[n] && LAYERS[n].synth <= 0.2, `${n}: poca síntesis`);
 });

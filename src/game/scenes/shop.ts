@@ -406,7 +406,7 @@ export class ShopScene extends Phaser.Scene {
       toast(this, r.error === 'storage' ? t('shop.errStorage') : r.error === 'owned' ? t('shop.errOwned') : r.error === 'funds' ? t('shop.need', { n: r.missing ?? 0, cur: '' }) : t('shop.errGeneric'), 'lock', 0xe88a7a, 100);
       this.refreshCurrency(); return;
     }
-    saveProgressNow(); this.refreshCurrency(); audio.play('unlock');
+    saveProgressNow(); this.refreshCurrency(); audio.play('buy');
     // animación de adquisición: destello y estallido en el panel de detalle
     const fl = this.add.image(PX, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(RARITY_COL[it.rarity]).setScale(1).setAlpha(1).setDepth(70);
     this.tweens.add({ targets: fl, scale: 9, alpha: 0, duration: 700, onComplete: () => fl.destroy() });

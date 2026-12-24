@@ -469,7 +469,7 @@ export class FightScene extends Phaser.Scene {
       const who = e.who !== undefined ? this.at(m.fighters[e.who], e.who) : undefined;
       const tgt = e.target !== undefined ? this.at(m.fighters[e.target], e.target) : undefined;
       switch (e.type) {
-        case 'countdown': this.announce(String(e.n), 0.9); audio.play('tick'); break;
+        case 'countdown': this.announce(String(e.n), 0.9); audio.play(e.n === 1 ? 'tickLast' : 'tick'); break;
         case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as Fid, rival: this.data0.rival as Fid, diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce(t('fight.go'), 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
         case 'cast': {
           const snd: Record<string, string> = { fire: 'fireCharge', fury: 'furyCharge', arrowPierce: 'bowDraw', arrowSnare: 'bowDraw', rain: 'bowDraw', devastate: 'axeCharge', frenzy: 'frenzyCharge', roar: 'roarCharge', dance: 'shadowCharge', ambush: 'ambushCharge', stab: 'stabCharge', trap: 'trapSet' };
