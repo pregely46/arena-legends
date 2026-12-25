@@ -7,7 +7,7 @@
  *    (WebSocket del servidor de partidas, Supabase, etc.) NO pasa por aquí.
  *  - Una versión nueva se instala en segundo plano y queda «en espera»: la página avisa y el jugador elige cuándo aplicarla (SKIP_WAITING). */
 'use strict';
-const BUILD = 'v0.9.0+66dbbfc';
+const BUILD = 'v0.10.0-beta+9306c0e';
 // Las cachés llevan el ÁMBITO (scope) en el nombre: la copia de la raíz y la de beta/ viven en el mismo origen y no deben borrarse ni podarse entre sí.
 const SCOPE_PATH = new URL(self.registration.scope).pathname;           // p. ej. /arena-legends/ o /arena-legends/beta/
 const PREFIX = 'arena:' + SCOPE_PATH + ':';
