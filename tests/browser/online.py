@@ -32,6 +32,10 @@ def url(profile, extra=''): return f"file://{os.path.abspath(PATH)}?profile={pro
 FIGHT = "window.__game.scene.getScene('fight')"
 ON = "window.__ONLINE"
 
+def go_online(pg):
+    """v0.10: el menú es un lobby: selector de modo (caja inferior derecha) → «Online» → JUGAR."""
+    pg.mouse.click(1000, 548); pg.wait_for_timeout(400); pg.mouse.click(640, 478); pg.wait_for_timeout(400); pg.mouse.click(1000, 634)
+
 env = dict(os.environ, PORT=str(PORT), NODE_ENV='development', LOG_LEVEL='silent', GUEST_COSMETICS='any', ARENA_NO_AUTOSTART='')
 srv = subprocess.Popen(['node', os.path.join(ROOT, 'server', 'dist', 'index.cjs')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
@@ -59,7 +63,7 @@ try:
         # ---------- build sin servidor configurado (como el de GitHub Pages hoy): se dice con claridad y nada figura activo
         N = br.new_context(viewport={"width": 1280, "height": 720}, locale="es-AR").new_page()
         N.goto(f"file://{os.path.abspath(PATH)}?profile=onN&debug=1&server=none"); until(N, SC + "==='menu'", 40000)
-        N.mouse.click(720, 178)
+        go_online(N)
         check("sin servidor configurado: la pantalla online lo dice y no ofrece nada como activo",
               until(N, "window.__game.scene.getScene('online').status.text.length>0", 8000)
               and 'no configurado' in N.evaluate("window.__game.scene.getScene('online').status.text").lower()
@@ -67,7 +71,7 @@ try:
         shot(N, 'v08_online_sin_servidor.png'); N.context.close()
 
         # ---------- menú online y conexión real
-        A.mouse.click(720, 178); B.mouse.click(720, 178)
+        go_online(A); go_online(B)
         check("«Jugar online» abre la pantalla online en ambos", until(A, SC + "==='online'") and until(B, SC + "==='online'"))
         A.wait_for_timeout(700); shot(A, 'v08_01_online.png')
         check("ambos se conectan al servidor real (estado 'open', sesión de invitado)", until(A, ON + ".link==='open'", 30000) and until(B, ON + ".link==='open'", 30000) and A.evaluate(ON + ".me.guest") is True)
@@ -150,7 +154,7 @@ try:
         until(A, SC + "==='onlineResult'", 30000); until(B, SC + "==='onlineResult'", 30000)
         A.mouse.click(640, 656); B.mouse.click(640, 656)
         check("ambos vuelven al menú principal", until(A, SC + "==='menu'") and until(B, SC + "==='menu'"))
-        A.mouse.click(720, 178); B.mouse.click(720, 178)
+        go_online(A); go_online(B)
         until(A, ON + ".link==='open'", 30000); until(B, ON + ".link==='open'", 30000)
         A.mouse.click(560, 412); A.wait_for_timeout(1200)
         check("A busca partida casual: queda en la cola real (sin bots)", A.evaluate("!!" + ON + ".queue") and h is not None)

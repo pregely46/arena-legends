@@ -111,9 +111,13 @@ with sync_playwright() as p:
         pg.evaluate("window.__m0="+FIGHT+".match;"+FIGHT+".scene.restart({player:'warrior',rival:'mage',difficulty:'normal',mode:'duel'})")
         # espera a que exista la partida NUEVA (el reinicio es asíncrono): así se mide el estado estable, no uno a medias
         until(pg, FIGHT+".match&&"+FIGHT+".match!==window.__m0&&"+FIGHT+".match.state!=='ended'&&"+SC+"==='fight'", 30000); pg.wait_for_timeout(150)
+    # si durante el bucle (lento sin GPU) la partida terminó sola por KO, se abrió «results» a propósito: no es parte de lo que se mide
+    pg.evaluate("window.__game.scene.getScene('results').scene.isActive()&&window.__game.scene.stop('results')"); pg.wait_for_timeout(300)
     after = pg.evaluate("({tex:window.__game.textures.getTextureKeys().length,kids:"+FIGHT+".children.list.length})")
     check("12 reinicios: sin fuga de texturas ni objetos", after['tex'] <= base['tex'] + 2 and after['kids'] <= base['kids'] + 5, f"{base} -> {after}")
-    # --- cambio de resolución
+    # --- cambio de resolución (partida fresca: en este entorno lento el bucle anterior puede haber dejado terminar una por KO)
+    pg.evaluate("window.__m0="+FIGHT+".match;"+FIGHT+".scene.restart({player:'warrior',rival:'mage',difficulty:'normal',mode:'duel'})")
+    until(pg, FIGHT+".match&&"+FIGHT+".match!==window.__m0&&"+FIGHT+".match.state==='fighting'&&"+SC+"==='fight'", 60000)
     for w, h in [(1920,1080),(800,450),(1024,768),(1280,720)]:
         pg.set_viewport_size({"width":w,"height":h}); pg.wait_for_timeout(300)
         cv = pg.evaluate("(()=>{const c=document.querySelector('canvas');const r=c.getBoundingClientRect();return {w:r.width,h:r.height,l:r.left,t:r.top}})()")

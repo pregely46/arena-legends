@@ -20,7 +20,8 @@ def until(pg, js, t=60000):
 # posición en pantalla (px CSS) del objeto de una escena que cumpla `pred` (texto del botón o contenedor de tarjeta)
 LOC = """([scene, pred])=>{const s=window.__game.scene.getScene(scene);const all=[];const walk=o=>{all.push(o);(o.list||[]).forEach(walk)};s.children.list.forEach(walk);
 const o=all.find(new Function('o','return '+pred));if(!o)return null;const m=o.getWorldTransformMatrix();const c=document.querySelector('canvas').getBoundingClientRect();const g=window.__game.scale.gameSize;const cam=s.cameras.main;
-return [c.left+(m.tx-cam.scrollX)*c.width/g.width, c.top+(m.ty-cam.scrollY)*c.height/g.height]}"""
+const b=o.getBounds?o.getBounds():null;const wx=b?b.centerX:m.tx, wy=b?b.centerY:m.ty;   // v0.10: el centro del objeto (los ítems del lobby tienen el origen en el borde izquierdo)
+return [c.left+(wx-cam.scrollX)*c.width/g.width, c.top+(wy-cam.scrollY)*c.height/g.height]}"""
 def tap(pg, scene, pred):
     xy = pg.evaluate(LOC, [scene, pred]); 
     if not xy: return False

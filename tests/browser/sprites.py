@@ -140,8 +140,12 @@ with sync_playwright() as p:
     # --- estabilidad: reiniciar el combate varias veces no acumula texturas ni skins
     n0 = pg.evaluate("window.__game.textures.list ? Object.keys(window.__game.textures.list).length : -1")
     for i in range(5):
-        pg.evaluate("window.__game.scene.getScene('fight').scene.restart({player:'mage',rival:'warrior',difficulty:'easy',mode:'duel'})"); pg.wait_for_timeout(600)
-        pg.evaluate("window.__game.scene.getScene('fight').scene.restart({player:'warrior',rival:'mage',difficulty:'easy',mode:'duel'})"); pg.wait_for_timeout(600)
+        for pl, rv in (('mage', 'warrior'), ('warrior', 'mage')):
+            pg.evaluate("window.__m0=window.__game.scene.getScene('fight').match;window.__game.scene.getScene('fight').scene.restart({player:'%s',rival:'%s',difficulty:'easy',mode:'duel'})" % (pl, rv))
+            # el reinicio es asíncrono: se mide con la partida NUEVA ya creada (estado estable), no a mitad de la transición
+            until(pg, "(()=>{const f=window.__game.scene.getScene('fight');return !!(f.match&&f.match!==window.__m0)})()", 30000); pg.wait_for_timeout(600)
+    # si durante el bucle (lento sin GPU) la partida terminó sola por KO, se abrió «results» a propósito: no es parte de lo que se mide
+    pg.evaluate("window.__game.scene.getScene('results').scene.isActive()&&window.__game.scene.stop('results')"); pg.wait_for_timeout(300)
     n1 = pg.evaluate("Object.keys(window.__game.textures.list).length")
     check("reiniciar 10 veces no acumula texturas", n1 <= n0 + 2, f"{n0}→{n1}")
     check("sin errores de consola", not logs, str(logs[:3]))

@@ -31,6 +31,10 @@ def url(profile, extra=''): return f"file://{os.path.abspath(PATH)}?profile={pro
 FIGHT = "window.__game.scene.getScene('fight')"
 ON = "window.__ONLINE"
 
+def go_online(pg):
+    """v0.10: el menú es un lobby: selector de modo (caja inferior derecha) → «Online» → JUGAR."""
+    pg.mouse.click(1000, 548); pg.wait_for_timeout(400); pg.mouse.click(640, 478); pg.wait_for_timeout(400); pg.mouse.click(1000, 634)
+
 
 env = dict(os.environ, PORT=str(PORT), NODE_ENV='development', LOG_LEVEL='silent', GUEST_COSMETICS='any', ARENA_NO_AUTOSTART='')
 srv = subprocess.Popen(['node', os.path.join(ROOT, 'server', 'dist', 'index.cjs')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -52,7 +56,7 @@ try:
             until(pg, SC + "==='menu'", 40000)
             return pg
         A = newpage('suA', '&suav=b&netdebug=1'); B = newpage('suB', '&suav=auto&netdebug=1')
-        A.mouse.click(720, 178); B.mouse.click(720, 178)
+        go_online(A); go_online(B)
         until(A, ON + ".link==='open'", 30000); until(B, ON + ".link==='open'", 30000)
         A.mouse.click(560, 296); until(A, SC + "==='room'"); code = A.evaluate(ON + ".room.code")
         B.mouse.click(560, 354); B.wait_for_timeout(400); B.keyboard.type(code); B.keyboard.press('Enter')
@@ -73,7 +77,7 @@ try:
         check("D: con RTT 260 la constante sube de forma gradual (no de golpe)", 0 < t1 < 0.12, f"a 0,7 s: {t1*1000:.0f} ms")
         check("D: y termina en 120 ms", until(B, "Math.abs(" + PF + ".T-0.12)<1e-6", 20000), str(B.evaluate(PF + ".T")))
         rtt(None)
-        C = newpage('suC'); C.mouse.click(720, 178); until(C, ON + ".link==='open'", 30000)
+        C = newpage('suC'); go_online(C); until(C, ON + ".link==='open'", 30000)
         check("sin parámetro la estrategia es A (sin filtro) y en el menú online no hay efecto visible", C.evaluate("(()=>{const m=/[?&]suav=([a-z])/i.exec(location.search);return m===null})()"))
         C.context.close()
         check("el panel ?netdebug=1 indica la estrategia activa", until(A, "!!" + FIGHT + ".netDbg && /suavizado rival: B filtro 120 ms/.test(" + FIGHT + ".netDbg.text)", 8000), A.evaluate(FIGHT + ".netDbg.text").split("\n")[0])

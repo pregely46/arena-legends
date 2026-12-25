@@ -26,6 +26,10 @@ def until(pg, js, timeout=30000, step=100):
 SC = "(()=>{const s=window.__game.scene.getScenes(true);return s.length?s[0].scene.key:null})()"
 ARGS = ["--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist","--enable-webgl","--no-sandbox","--autoplay-policy=no-user-gesture-required"]
 ON = "window.__ONLINE"
+
+def go_online(pg):
+    """v0.10: el menú es un lobby: selector de modo (caja inferior derecha) → «Online» → JUGAR."""
+    pg.mouse.click(1000, 548); pg.wait_for_timeout(400); pg.mouse.click(640, 478); pg.wait_for_timeout(400); pg.mouse.click(1000, 634)
 FIGHT = "window.__game.scene.getScene('fight')"
 
 # servir dist por HTTP (localhost): así localStorage y fetch se comportan como en producción
@@ -58,7 +62,7 @@ try:
         check("dos clientes abren el menú", A.evaluate(SC) == 'menu' and B.evaluate(SC) == 'menu')
 
         def to_online(pg):
-            pg.mouse.click(720, 178); until(pg, SC + "==='online'")
+            go_online(pg); until(pg, SC + "==='online'")
         def register(pg, email, pw):
             until(pg, SC + "==='account'")
             pg.mouse.click(640, 418)                                   # CREAR CUENTA
@@ -136,7 +140,7 @@ try:
         check("clasificatoria: no hay revancha directa (vuelve al emparejamiento)", 'REVANCHA' not in txt.upper() or A.evaluate("window.__game.scene.getScene('onlineResult').children.list.filter(o=>o.type==='Container' && o.label && /REVANCHA/.test(o.label.text) && o.visible).length") == 0)
 
         # ---------- ranking, historial, amistad desde la interfaz
-        A.mouse.click(640, 656); until(A, SC + "==='menu'"); A.mouse.click(720, 178); until(A, SC + "==='online'"); until(A, ON + ".link==='open'", 20000)
+        A.mouse.click(640, 656); until(A, SC + "==='menu'"); go_online(A); until(A, SC + "==='online'"); until(A, ON + ".link==='open'", 20000)
         A.mouse.click(560, 528); until(A, SC + "==='account'"); until(A, ON + ".account!==null", 20000); until(A, "window.__game.scene.getScene('account').content.length>3", 15000); A.wait_for_timeout(500)
         A.mouse.click(640 - 200, 124); A.wait_for_timeout(1200)
         rk = A.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Text').map(o=>o.text).join(' | ')")
@@ -152,7 +156,7 @@ try:
         A.click('.al-dlg .box button:has-text("Beto Sombra")'); A.wait_for_timeout(800)
         check("amistad: solicitud enviada desde la búsqueda", 'enviada' in A.inner_text('.al-dlg .msg').lower(), A.inner_text('.al-dlg .msg'))
         A.click('.al-dlg button.no')
-        B.mouse.click(640, 656); until(B, SC + "==='menu'"); B.mouse.click(720, 178); until(B, SC + "==='online'"); until(B, ON + ".link==='open'", 20000)
+        B.mouse.click(640, 656); until(B, SC + "==='menu'"); go_online(B); until(B, SC + "==='online'"); until(B, ON + ".link==='open'", 20000)
         B.mouse.click(560, 528); until(B, SC + "==='account'"); until(B, ON + ".account!==null", 20000); until(B, "window.__game.scene.getScene('account').content.length>3", 15000); B.wait_for_timeout(500)
         B.mouse.click(640, 124); B.wait_for_timeout(1500)
         fr = B.evaluate("window.__game.scene.getScene('account').content.filter(o=>o.type==='Text').map(o=>o.text).join(' | ')")
@@ -170,7 +174,7 @@ try:
         ctl('/down/on')
         A.reload(); until(A, SC + "==='menu'", 40000)
         B.mouse.click(640, 682); until(B, SC + "==='online'")
-        B.evaluate(ON + ".disconnect()"); B.reload(); until(B, SC + "==='menu'", 40000); B.mouse.click(720, 178); until(B, SC + "==='online'")
+        B.evaluate(ON + ".disconnect()"); B.reload(); until(B, SC + "==='menu'", 40000); go_online(B); until(B, SC + "==='online'")
         until(B, ON + ".link!=='waking' && " + ON + ".link!=='connecting'", 30000)
         st = B.evaluate("[" + ON + ".link, " + ON + ".error]")
         check("base de datos caída: con sesión guardada NO se entra como invitado en silencio", st[0] != 'open' or B.evaluate(ON + ".isAccount") is True, str(st))

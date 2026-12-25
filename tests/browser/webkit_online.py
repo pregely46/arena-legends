@@ -48,7 +48,7 @@ try:
             pg.touchscreen.tap(r[0] + x * r[2], r[1] + y * r[3])
         A = newpage('wkA')
         check('WebKit iPhone: el menú arranca', A.evaluate(SC) == 'menu')
-        tap(A, 720, 178)
+        tap(A, 1000, 548); A.wait_for_timeout(400); tap(A, 640, 478); A.wait_for_timeout(400); tap(A, 1000, 634)   # v0.10: modo Online del lobby → JUGAR
         check('tocar JUGAR ONLINE abre la pantalla online', until(A, SC + "==='online'"))
         check('conecta con el servidor real desde WebKit', until(A, ON + ".link==='open'", 30000))
         tap(A, 560, 296)
