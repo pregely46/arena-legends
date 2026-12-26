@@ -1,6 +1,9 @@
 /** Traducciones de clases y habilidades (parte 1): [en, pt-BR, fr, it, de]. Los números coinciden con el texto de referencia en español (se prueba). */
 export type Tr = readonly [string, string, string, string, string];
 export const SIM_TR1: Record<string, Tr> = {
+  'cls.dummy.name': ['Dummy', 'Boneco', 'Mannequin', 'Bersaglio', 'Puppe'],
+  'cls.dummy.tag': ['Practice target', 'Alvo de treino', 'Cible d’entraînement', 'Bersaglio di prova', 'Übungsziel'],
+  'cls.dummy.role': ['Training dummy', 'Boneco de treino', 'Mannequin d’entraînement', 'Manichino da allenamento', 'Trainingspuppe'],
   'cls.warrior.name': ['Warrior', 'Guerreiro', 'Guerrier', 'Guerriero', 'Krieger'],
   'cls.warrior.tag': ['Steel and pressure', 'Aço e pressão', 'Acier et pression', 'Acciaio e pressione', 'Stahl und Druck'],
   'cls.warrior.role': ['Offensive tank', 'Tanque ofensivo', 'Tank offensif', 'Tank offensivo', 'Offensiver Tank'],
