@@ -1,6 +1,7 @@
 # KNOWN_ISSUES — ARENA LEGENDS v0.10 (beta)
 
 ## Rediseño audiovisual (v0.10)
+- ⏸ **Arte congelado** por decisión del dueño (2026-12-26): la calidad gráfica sigue por debajo de las referencias hasta integrar los recursos externos (ver `docs/INVENTARIO_RECURSOS_GRAFICOS.md`). La beta publicada todavía muestra `CLS.DUMMY.NAME` en entrenamiento (ya corregido en la rama; falta republicar `beta/` con autorización).
 - ⚠ **El audio nuevo no fue escuchado por ninguna persona** (entorno sin altavoces); sólo se verificó que se decodifica, que el plan de capas es consistente y que ya no hay tonos agudos en el respaldo sintetizado. Puede necesitar ajustes de volumen o carácter.
 - ⚠ **Sin pruebas en teléfono real, iPhone real ni GPU.** Los fotogramas medidos son con renderizado por software, sólo útiles para comparar versiones.
 - El fondo de coliseo es una ilustración **procedural** (más plana que los mockups de referencia). El combate (arenas, HUD, VFX) no recibió cambios de arte en v0.10.0-beta.

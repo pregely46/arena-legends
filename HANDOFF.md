@@ -4,6 +4,12 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-25 · Versión del juego: **v0.10.0-beta** (rediseño audiovisual; rama `claude/arena-legends-v0.8-online`, commits SIN subir hasta el cierre de la tarea y **sin fusionar**) · la raíz de Pages sigue en v0.9.0 (no se toca sin autorización expresa).
 
+## ⏸ Arte congelado: esperando recursos gráficos externos (2026-12-26) — lo MÁS reciente
+- Tras probar la beta v0.10.0, el dueño decidió **cambiar de metodología**: ChatGPT genera los recursos gráficos profesionales y Claude Code los integra. **No se toca más el apartado gráfico** (fondos, arenas, HUD, VFX, tienda visual) hasta recibirlos; todo lo hecho hasta ahora se conserva como respaldo/red de seguridad.
+- **Inventario para ChatGPT:** `docs/INVENTARIO_RECURSOS_GRAFICOS.md` (medidas exactas, formato, alfa, perspectiva, anclas, nombres, fases, integración y lista de aceptación; ids reales salen del código). Fases: 1 menús (fondos 1720×720, insignias, íconos, retratos, héroes, ítems) · 2 arenas/decorados/UI · 3 atlas de combate (riesgo alto).
+- Corregido el texto crudo **`CLS.DUMMY.NAME`**: faltaban `cls.dummy.name/tag/role` (el `className('dummy')` del modo entrenamiento mostraba la clave); agregados en los 6 idiomas + prueba (`tests/i18n.test.ts`, 321 unitarias).
+- **Próximo paso al recibir los recursos:** validar medidas por script, integrar por fases (sección 11 del inventario), conservar el arte procedural como respaldo si falta un archivo, correr la batería y pedir autorización antes de volver a publicar `beta/`.
+
 ## v0.10.0-beta — Rediseño audiovisual (lo más reciente)
 Contrato: `PROMPT_MAESTRO_ARENA_LEGENDS.txt` (paquete `ARENA_LEGENDS_PACK_REDISENO_V010.zip`, fuera del repo). **Estado y matriz de requisitos: `docs/REDISENO_AUDIOVISUAL_V010.md`** (mapa de pantallas incluido); arte: `docs/ART_DIRECTION_V010.md`; audio: `docs/AUDIO_V010.md`; pruebas: `docs/TEST_RESULTS_V010.md`; capturas reales: `docs/screenshots_v0.10/`.
 - Hecho: sistema de diseño + fondo de coliseo procedural, lobby nuevo, Luchadores, Misiones, Competición, Configuración/Perfil (marco), Tienda/Colección (marco + accesos), audio de cuenta regresiva/hechizos/UI. Ninguna regla de simulación, servidor, protocolo, SQL ni economía cambió.

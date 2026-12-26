@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v0.10.0 (beta) — correcciones posteriores (2026-12-26)
+- Corregido el texto crudo `CLS.DUMMY.NAME` en el modo entrenamiento (faltaban `cls.dummy.*` en los 6 idiomas); prueba nueva en `tests/i18n.test.ts`.
+- Nuevo `docs/INVENTARIO_RECURSOS_GRAFICOS.md`: inventario de recursos gráficos para producir con ChatGPT. Arte congelado hasta recibirlos.
+
 ## v0.10.0 (beta) — Rediseño audiovisual — ver `docs/REDISENO_AUDIOVISUAL_V010.md`
 - **Sistema de diseño** (`TOK`, botón primario ámbar/secundario oscuro, panel, `header`, `wallet`) y fondo «coliseo al atardecer» generado por código (`src/game/hallArt.ts`; 3 texturas: patio, armería, desenfocado). Sin recursos externos.
 - **Lobby nuevo** (`menu.ts`): render grande del luchador, tarjeta de perfil/rango, navegación lateral (Luchadores, Colección, Competición, Misiones, Tienda), saldo, engranaje, selector de modo (Rápida/Clasificatoria/Entrenamiento/Online; se recuerda) y un único botón JUGAR. Se quitó la rotación de personajes y la tarjeta de desafíos del menú.
