@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { audio } from './audio';
 import { settings } from './settings';
+import { BG_H, BG_W, ensureBackground, hasBackground } from './backgrounds';
 
 export const FONT_UI = 'Trebuchet MS, Verdana, sans-serif';
 export const FONT_TITLE = 'Georgia, "Times New Roman", serif';
@@ -123,9 +124,14 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
  * Fondo común de los menús: coliseo al atardecer prerenderizado (`hallArt.ts`). `dim` (0–1) oscurece para dar legibilidad;
  * `variant`: 'hall' (patio), 'armory' (armería) o 'dim' (borroso, para ajustes). Chispas de brasa: pocos sprites, sólo con efectos activados.
  */
-export function menuBackdrop(scene: Phaser.Scene, dim = 0.5, variant: 'hall' | 'armory' | 'dim' = 'hall'): void {
+export function menuBackdrop(scene: Phaser.Scene, dim = 0.5, variant: 'hall' | 'armory' | 'dim' = 'hall', art?: string): void {
   const key = variant === 'armory' ? 'hall_armory' : variant === 'dim' ? 'hall_dim' : 'hall';
-  scene.add.image(640, 360, scene.textures.exists(key) ? key : 'arena').setDepth(-100);
+  const base = scene.add.image(640, 360, scene.textures.exists(key) ? key : 'arena').setDepth(-100);
+  // arte externo (1720×720, sin estirar: la franja central de 1280 px queda al centro y las bandas se ven en pantallas alargadas); el procedural es el respaldo
+  if (art && hasBackground(art)) {
+    const put = (): void => { if (!scene.sys.isActive()) return; scene.add.image(640, 360, art).setDepth(-99).setDisplaySize(BG_W, BG_H); base.setVisible(false); };
+    if (scene.textures.exists(art)) put(); else void ensureBackground(scene, art).then(ok => { if (ok) put(); });
+  }
   if (dim > 0) scene.add.rectangle(640, 360, 2400, 720, 0x0a0608, Math.min(0.85, dim * 0.62)).setDepth(-90);
   // franja de legibilidad a la izquierda (menús con lista) y base más oscura
   const g = scene.add.graphics().setDepth(-89);

@@ -48,6 +48,7 @@ Atlas WebP de los seis luchadores (cuerpo + capas de apariencias/armas/equipamie
 |---|---|---|---|
 | Muestras `drum_*`, `gong_0`, `whoosh_*`, `fire_*`, `frost_*`, `arcane_*`, `tap_*`, `seal_0`, `coin_0`, `fanfare_0`, `lament_0`, `chime_0` | **derivadas** por `tools/audio/derive_v010.py` (numpy + ffmpeg, semilla fija) de las muestras Kenney CC0 ya incluidas + ruido filtrado propio | CC0 (origen) / propio | `assets/audio/sfx/` |
 | Renders de luchador `assets/heroes/*.webp` | modelos KayKit (CC0, ya registrados) renderizados por el pipeline propio (`tools/sprites/extract_heroes.py`) | CC0 / propio | `assets/heroes/` |
+| Fondo de lobby `assets/ui/bg/bg_lobby.webp` (1720×720, WebP q85 recomprimido del PNG fuente) | arte original generado con ChatGPT ImageGen el 2026-12-26 a partir de la dirección artística original aprobada por el dueño (piloto de la metodología de arte externo; sin recursos de juegos ajenos) | uso según los términos aplicables de la herramienta; no se garantiza exclusividad; el PNG fuente NO se versiona | `assets/ui/bg/` |
 | Fondo «coliseo» y brasas | dibujo propio por código (`src/game/hallArt.ts`) | propio | sólo en el código |
 No se descargó nada nuevo en v0.10. Las imágenes de referencia del paquete de rediseño **no** forman parte del juego ni del repositorio.
 

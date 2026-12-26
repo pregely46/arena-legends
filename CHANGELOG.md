@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## v0.10.0 (beta) — piloto de arte externo (2026-12-26)
+- Fondo del lobby de arte original (`assets/ui/bg/bg_lobby.webp`, 1720×720, 153 KB) con carga bajo demanda y respaldo procedural; héroe apoyado en el suelo del arte.
+
 ## v0.10.0 (beta) — correcciones posteriores (2026-12-26)
 - Corregido el texto crudo `CLS.DUMMY.NAME` en el modo entrenamiento (faltaban `cls.dummy.*` en los 6 idiomas); prueba nueva en `tests/i18n.test.ts`.
 - Nuevo `docs/INVENTARIO_RECURSOS_GRAFICOS.md`: inventario de recursos gráficos para producir con ChatGPT. Arte congelado hasta recibirlos.

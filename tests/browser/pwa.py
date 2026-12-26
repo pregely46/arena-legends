@@ -61,7 +61,7 @@ im = Image.open(io.BytesIO(get('icons/apple-touch-icon-180.png')[1])).convert('R
 html = get('index.html')[1].decode('utf8')
 check('HTML: manifest, apple-touch-icon, viewport-fit=cover, barra translúcida', all(x in html for x in ['rel="manifest"', 'rel="apple-touch-icon"', 'viewport-fit=cover', 'black-translucent', 'safe-area-inset-top']))
 check('HTML: pantallas de inicio de iOS declaradas (34) y existentes', html.count('apple-touch-startup-image') == 34 and all(get(m)[0] == 200 for m in re.findall(r'href="(splash/[^"]+)"', html)[:6]))
-check('el HTML de la PWA NO lleva los sprites en base64 (sólo audio, código y los 6 renders de luchador del lobby)', html.count('data:image/webp;base64') <= 6 and len(html) < 14_000_000, f'{len(html)//1024} KB')
+check('el HTML de la PWA NO lleva los sprites en base64 (sólo audio, código y los 6 renders de luchador y el fondo del lobby)', html.count("data:image/webp;base64") <= 7 and len(html) < 14_000_000, f'{len(html)//1024} KB')
 check('sin claves privadas en dist-pwa', not re.search(r'sb_secret_|service_role', html) and 'sb_secret_' not in open(os.path.join(SITE, 'sw.js')).read())
 
 with sync_playwright() as p:

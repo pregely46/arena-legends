@@ -64,13 +64,13 @@ export class MenuScene extends Phaser.Scene {
     applyViewport(this);
     this.input.setDefaultCursor('default');
     this.modal = null;
-    menuBackdrop(this, 0.25);
+    menuBackdrop(this, 0.25, 'hall', 'bg_lobby');
     const go = (key: string, data?: object): void => { audio.unlock(); this.scene.start(key, data); };
     const cls = (FIGHTER_IDS as readonly string[]).includes(settings.playerClass) ? settings.playerClass : 'warrior';
 
     // ---- luchador protagonista: grande, ligeramente a la izquierda del centro, con sombra de contacto y luz cálida
     {
-      const x = 570, y = 556;
+      const x = 570, y = 582;   // los pies apoyan sobre el suelo del fondo de arte (la unión muro-suelo está en y≈565)
       const sh = this.add.ellipse(x, y + 4, 250, 46, 0x000000, 0.45).setDepth(-5);
       void sh;
       this.add.image(x, 400, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setAlpha(0.22).setScale(5.2).setDepth(-6);
@@ -83,9 +83,9 @@ export class MenuScene extends Phaser.Scene {
         const v = createSkin(this, cls as never, 0); v.setPreviewScale(2.35);
         this.view = { v, x, y, aim: Math.PI / 2 + 0.55, cls };
       }
-      const nm = text(this, x, 618, className(cls as never).toUpperCase(), 28, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 5 }).setOrigin(0.5);
+      const nm = text(this, x, 624, className(cls as never).toUpperCase(), 28, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 5 }).setOrigin(0.5);
       void nm;
-      this.add.rectangle(x - 150, 618, 80, 2, TOK.amber, 0.8); this.add.rectangle(x + 150, 618, 80, 2, TOK.amber, 0.8);
+      this.add.rectangle(x - 150, 624, 80, 2, TOK.amber, 0.8); this.add.rectangle(x + 150, 624, 80, 2, TOK.amber, 0.8);
     }
     const change = button(this, 570, 664, t('lobby.change'), () => go('characters', { ret: 'menu' }), { w: 250, h: 38, size: 16 });
 

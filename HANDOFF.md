@@ -4,6 +4,13 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-25 · Versión del juego: **v0.10.0-beta** (rediseño audiovisual; rama `claude/arena-legends-v0.8-online`, commits SIN subir hasta el cierre de la tarea y **sin fusionar**) · la raíz de Pages sigue en v0.9.0 (no se toca sin autorización expresa).
 
+## 🎨 Piloto de arte externo: fondo del lobby (2026-12-26) — lo MÁS reciente
+- Llegó `ARENA_LEGENDS_PILOTO_LOBBY.zip` (ChatGPT): un solo archivo, `bg_lobby.png` 1720×720. Integrado: WebP q85 (153 KB) en `assets/ui/bg/bg_lobby.webp`, embebido por `scripts/build.cjs` (`__BACKGROUNDS__`), cargado por `src/game/backgrounds.ts` y usado por `menuBackdrop(..., 'hall', 'bg_lobby')` en el lobby. **Respaldo:** si falta el archivo o falla la decodificación se ve el fondo procedural de siempre. Sin estirar: franja central 1280 + bandas de 220 px (se ven en pantallas alargadas).
+- Ajuste mínimo en `menu.ts`: pies del héroe a y=582 (antes 556) para apoyarlos en el suelo del arte; el rótulo del luchador bajó a y=624. Nada de controles/estadísticas.
+- `tests/backgrounds.test.ts` valida 1720×720, peso ≤300 KB y que no haya PNG fuente en el repo. `tests/browser/pwa.py` ahora permite ≤7 WebP embebidos (6 héroes + 1 fondo).
+- Capturas: `docs/screenshots_v0.10/piloto_lobby_16x9.png` y `piloto_lobby_ultrapanoramico.png`. **No publicado**: pendiente la autorización de Mauro para `beta/`.
+- El arte congelado sigue valiendo para todo lo demás hasta recibir las fases del inventario.
+
 ## ⏸ Arte congelado: esperando recursos gráficos externos (2026-12-26) — lo MÁS reciente
 - Tras probar la beta v0.10.0, el dueño decidió **cambiar de metodología**: ChatGPT genera los recursos gráficos profesionales y Claude Code los integra. **No se toca más el apartado gráfico** (fondos, arenas, HUD, VFX, tienda visual) hasta recibirlos; todo lo hecho hasta ahora se conserva como respaldo/red de seguridad.
 - **Inventario para ChatGPT:** `docs/INVENTARIO_RECURSOS_GRAFICOS.md` (medidas exactas, formato, alfa, perspectiva, anclas, nombres, fases, integración y lista de aceptación; ids reales salen del código). Fases: 1 menús (fondos 1720×720, insignias, íconos, retratos, héroes, ítems) · 2 arenas/decorados/UI · 3 atlas de combate (riesgo alto).
