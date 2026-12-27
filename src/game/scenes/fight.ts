@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ArenaId, ClassId, Difficulty, SlotId, useArena } from '../../sim/config';
 import { buildScenery } from '../arenaScene';
+import { arenaNeedsLoad, dummyNeedsLoad, fxNeedsLoad } from '../combatArt';
 import { startWithPacks } from '../loader';
 import { bundledIds, packFor } from '../spritePacks';
 import { AiController } from '../../sim/ai';
@@ -28,13 +29,34 @@ import { segmentBlocked } from '../../sim/geometry';
 import { Vfx } from '../vfx';
 import { applyViewport, view } from '../layout';
 import { TouchControls } from '../touch';
+import { OnlineRunner } from '../onlineRunner';
+import type { NetClient } from '../../net/client';
+import { PILOT_BUILD, PilotFx, isPilot } from '../pilot';
+import type { Variant } from '../pilotCore';
+import type { Predictor } from '../../net/predict';
+import type { MatchStartInfo } from '../../net/protocol';
+import { PeerViewFilter, SMOOTH_LABEL, peerMode, SMOOTH_T, SmoothMode, parseSmoothMode, effectiveSmooth, autoT } from '../../net/viewfilter';
 
-export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string; /** aspectos [jugador, rival] elegidos al cargar (v0.7) */ looks?: (ResolvedLook | null)[] }
+export interface FightData { arena?: ArenaId; player: ClassId; rival: ClassId; difficulty: Difficulty; mode: MatchMode; ranked?: boolean; matchId?: string; /** aspectos [jugador, rival] elegidos al cargar (v0.7) */ looks?: (ResolvedLook | null)[]; /** v0.8: partida en línea (servidor autoritativo) */ online?: OnlineData }
+export interface OnlineData { net: NetClient; pred: Predictor; info: MatchStartInfo; names: [string, string] }
 
 /** Atajos extra del modo ratón (además de las teclas configuradas). */
+/** Estrategia de suavizado visual del rival (v0.8.7, experimental): `?suav=a|b|c` → A actual (sin filtro) · B filtro 120 ms · C filtro 200 ms. Sin parámetro: A. */
+const SMOOTH_URL: SmoothMode = typeof location !== 'undefined' ? parseSmoothMode(location.search) : 'a';   // lo que PIDE la URL; la estrategia efectiva de cada partida es `this.smooth` (en clasificatorias siempre A)
+const NETDEBUG = typeof location !== 'undefined' && /[?&]netdebug/.test(location.search);   // línea de diagnóstico de red en pantalla (celulares sin consola)
 const LEGACY_SLOTS: Record<string, SlotId> = { Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4', Numpad1: 'a1', Numpad2: 'a2', Numpad3: 'a3', Numpad4: 'a4' };
 /** Color del tajo según la clase (ligero / pesado). */
 const SLASH_COL: Record<string, number> = { warrior: 0xdce8ff, assassin: 0xd9c4ff, barbarian: 0xffc890, rogue: 0xc8ff9a };
+/** Piloto: forma del tajo del Guerrero por variante (A corte horizontal largo y fino · B revés corto e invertido · C diagonal ancho y cálido). */
+const PILOT_SLASH: Record<Variant, { len: number; sy: number; rot: number; col: number; dur: number }> = {
+  0: { len: 1.18, sy: 0.75, rot: 0, col: 0xeaf4ff, dur: 0.22 },
+  1: { len: 0.78, sy: -0.8, rot: 0.32, col: 0xffffff, dur: 0.16 },
+  2: { len: 1.22, sy: 1.3, rot: -0.55, col: 0xffd9a0, dur: 0.3 },
+};
+/** Piloto: fogonazo de la suelta del Cazador por variante (C añade astillas de madera). */
+const PILOT_MUZZLE: Record<Variant, { size: number; col: number; chips: boolean }> = {
+  0: { size: 42, col: 0xfff0c0, chips: false }, 1: { size: 30, col: 0xe8f6ff, chips: false }, 2: { size: 48, col: 0xffd9a0, chips: true },
+};
 const SLASH_STRONG: Record<string, number> = { warrior: 0xff9a3a, assassin: 0xb06aff, barbarian: 0xff5a1a, rogue: 0x6aff3a };
 const SLOT_ACTIONS: Partial<Record<Action, SlotId>> = { a1: 'a1', a2: 'a2', a3: 'a3', a4: 'a4', ult: 'ult', dodge: 'dodge' };
 
@@ -44,6 +66,8 @@ export class FightScene extends Phaser.Scene {
   runner!: MatchRunner;
   views: CharacterSkin[] = [];
   vfx!: Vfx;
+  /** Piloto de música, animación y sonido (sólo en la compilación --pilot y con el modo Piloto elegido; presentación pura). */
+  pilotFx: PilotFx | null = null;
   private hud!: Hud;
   touch!: TouchControls;
   private held = new Set<string>();
@@ -64,15 +88,20 @@ export class FightScene extends Phaser.Scene {
   private tipTxt!: Phaser.GameObjects.Text;
   private moved = 0; private lockToggled = false; private tipIdx = -1; private tipT = 0;
   private finished = false;
+  private orun: OnlineRunner | null = null;
+  /** Filtro visual del rival (sólo online y sólo con ?suav=b|c) y desplazamiento (dibujado − predicho) que se aplica a lo que acompaña al rival. */
+  private peerF: PeerViewFilter | null = null; private peerEpoch = 0; private smooth: SmoothMode = 'a';
+  private off = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+  private netTxt: Phaser.GameObjects.Text | null = null; private netT = 0;
   private cleanup: (() => void)[] = [];
   private columnImgs: { c: { x: number; y: number }; img: Phaser.GameObjects.Image }[] = [];
 
   constructor() { super('fight'); }
 
   init(d: FightData): void {
-    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, looks: d.looks, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
+    this.data0 = { arena: d.arena ?? 'coliseum', player: d.player ?? 'warrior', rival: d.rival ?? 'mage', difficulty: d.difficulty ?? 'normal', mode: d.mode ?? 'duel', ranked: !!d.ranked, looks: d.looks, online: d.online, matchId: d.matchId ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` };
     (this as { runner?: MatchRunner }).runner = undefined; (this as { match?: Match }).match = undefined;
-    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
+    this.paused = false; this.rankedLive = false; this.confirming = false; this.endTimer = -1; this.finished = false; this.orun = null; this.peerF = null; this.peerEpoch = 0; this.smooth = 'a'; this.off = [{ x: 0, y: 0 }, { x: 0, y: 0 }]; this.netTxt = null; this.mouseHeld = false; this.views = []; this.pauseUi = []; this.cleanup = []; this.moved = 0; this.lockToggled = false; this.tipIdx = -1; this.tipT = 0; this.stepT = [0, 0]; this.stepSeen = [0, 0];
   }
 
   create(): void {
@@ -81,7 +110,7 @@ export class FightScene extends Phaser.Scene {
     const training = d.mode === 'training';
     // cualquier camino que llegue aquí sin los atlas cargados (p. ej. un reinicio tras descargarlos) pasa antes por la carga a demanda
     if (!d.looks) d.looks = chooseLooks(d.player as never, training ? 'dummy' : d.rival as never);
-    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id)) || !looksReady(d.looks)) {
+    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id)) || !looksReady(d.looks) || arenaNeedsLoad(this, d.arena ?? 'coliseum') || fxNeedsLoad(this) || (training && dummyNeedsLoad(this))) {
       startWithPacks(this, 'fight', this.data0, [d.player, d.rival]);
       return;
     }
@@ -98,17 +127,34 @@ export class FightScene extends Phaser.Scene {
     this.vfx.setEmberTint(scenery.ambient);
 
     // ---- partida ----
-    this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
-    const seed = Math.floor(Math.random() * 1e9);
-    this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
+    if (d.online) {
+      // partida en línea: la simulación autoritativa vive en el servidor; aquí hay una réplica con predicción (ver net/predict.ts)
+      this.orun = new OnlineRunner(d.online.pred, d.online.net);
+      this.smooth = typeof location !== 'undefined' ? effectiveSmooth(location.search, d.online.pred.info.kind) : 'a';   // clasificatoria: SIEMPRE A, aunque la URL pida otra
+      if (this.smooth === 'd') this.peerF = new PeerViewFilter(0);
+      else if (SMOOTH_T[this.smooth] > 0) this.peerF = new PeerViewFilter(SMOOTH_T[this.smooth]);
+      this.match = this.orun.view;
+      this.runner = this.orun as unknown as MatchRunner;
+      this.cleanup.push(() => this.orun?.destroy());
+    } else {
+      this.match = new Match({ a: d.player, b: d.rival, mode: d.mode, arena: arenaId });
+      const seed = Math.floor(Math.random() * 1e9);
+      this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
+    }
     this.views = [createSkin(this, d.player, 0, d.looks[0] ?? null), createSkin(this, training ? 'dummy' : d.rival, 1, d.looks[1] ?? null)];
+    if (PILOT_BUILD && isPilot() && !d.online && !training) {
+      const ps = Number(new URLSearchParams(location.search).get('pseed'));
+      this.pilotFx = new PilotFx([d.player, d.rival], this.views, ps > 0 ? ps : Math.floor(Math.random() * 1e9) + 1, () => this.match.time);
+    }
     // identificación de equipos: jugador azul / rival rojo, también en espejo (ver teams.ts)
     this.marks = [0, 1].map(i => {
       const tm = teamOf(i), cls = i === 0 ? d.player : training ? 'dummy' : d.rival;
       const toneHue = i === 0 ? COS_BY_ID[progress.equipped.tone]?.art.hue : undefined;
       if (!(training && i === 1)) this.views[i].setTeam?.(toneHue ?? tm.hue);
-      const ring = i === 0 ? (progress.equipped.ring.replace('rg_', '') as 'plain') : 'plain';
-      return new TeamMarks(this, { team: tm, label: i === 0 ? t('hud.you') : training ? t('team.dummy') : t('hud.ai'), ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
+      const rivalRing = d.online ? (d.online.info.players[1 - d.online.info.side].loadout.ring ?? 'rg_plain') : 'rg_plain';
+      const ring = (i === 0 ? progress.equipped.ring : rivalRing).replace('rg_', '') as 'plain';
+      const label = i === 0 ? t('hud.you') : d.online ? d.online.names[1] : training ? t('team.dummy') : t('hud.ai');
+      return new TeamMarks(this, { team: tm, label, ring, big: settings.teamBig }, HEAD_Y[cls] ?? 104);
     });
     this.hud = new Hud(this, d.player, training ? 'dummy' : d.rival, training, s => this.pressSlot(s), d.looks);
     this.touch = new TouchControls(this, d.player, { press: s => this.pressSlot(s), lock: () => { this.lockToggled = true; this.toggleLock(); }, pause: () => this.togglePause(true), paused: () => this.paused });
@@ -120,6 +166,9 @@ export class FightScene extends Phaser.Scene {
       this.tipTxt = text(this, 640, 112, '', 16, '#ffe9a0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 0).setDepth(10001);
       this.distTxt = text(this, 640, 300, '', 13, '#e9d6a6', { stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(9001).setVisible(false);
     }
+    if (d.online) this.netTxt = text(this, 640, 128, '', 13, '#cfe6c0', { stroke: '#000', strokeThickness: 3, align: 'center' }).setOrigin(0.5, 0).setDepth(10002);
+    this.netDbg = null;
+    if (d.online && NETDEBUG) this.netDbg = this.add.text(8, 8, '', { fontFamily: 'monospace', fontSize: '12px', color: '#d8ffd0', backgroundColor: '#000000b0', padding: { x: 6, y: 4 }, lineSpacing: 2 }).setDepth(10003).setScrollFactor(0);
     const hint = text(this, 1262 + view.off, 705, settings.controlMode === 'mouse' ? t('fight.hintMouse') : t('fight.hintKeys', { k: keyLabel(settings.keys.lock) }), 12, '#a89878', { stroke: '#000', strokeThickness: 2 }).setOrigin(1, 1).setDepth(10001).setAlpha(0.8);
     hint.setVisible(!this.touch.visible);
 
@@ -155,10 +204,10 @@ export class FightScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVis);
     this.game.events.on(Phaser.Core.Events.BLUR, () => { dropInput(); this.autoPause(); });
     this.cleanup.push(() => { document.removeEventListener('visibilitychange', onVis); this.game.events.off(Phaser.Core.Events.BLUR); });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); this.marks.forEach(m => m.destroy()); });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); this.pilotFx?.stop(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); this.marks.forEach(m => m.destroy()); });
 
     audio.unlock(); audio.applyVolumes(); audio.setSurface(arenaId); audio.music('combat', arenaId);
-    if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __arena: FightScene }).__arena = this;
+    if (new URLSearchParams(location.search).has('debug')) { (window as unknown as { __arena: FightScene }).__arena = this; (window as unknown as { __netReport: () => unknown }).__netReport = () => this.orun ? { ...this.orun.net.metrics.report(), rtt: this.orun.net.rtt, replays: this.orun.pred.stats } : null; }
   }
 
   // ------------------------------------------------------------------ entrada y pausa
@@ -169,10 +218,11 @@ export class FightScene extends Phaser.Scene {
     this.runner.press(0, s);
   }
 
-  private autoPause(): void { if (!this.paused && this.match && this.match.state !== 'ended') this.togglePause(true); }
+  private autoPause(): void { if (this.orun) return; if (!this.paused && this.match && this.match.state !== 'ended') this.togglePause(true); }
 
   togglePause(force?: boolean): void {
     if (this.match.state === 'ended' || this.finished) return;
+    if (this.orun) { if (force !== false) this.askAbandon(); return; }   // en línea no hay pausa: sólo abandonar
     const want = force ?? !this.paused;
     if (want === this.paused) return;
     this.paused = want;
@@ -210,10 +260,10 @@ export class FightScene extends Phaser.Scene {
     if (this.confirming) return;
     this.confirming = true;
     this.pauseNav?.destroy(); this.pauseNav = null;
-    const cost = abandonCost(profile.points, this.data0.difficulty);
+    const cost = this.orun ? 0 : abandonCost(profile.points, this.data0.difficulty);
     const pn = panel(this, 640, 360, 620, 300).setDepth(30010);
     const atitle = text(this, 640, 262, t('abandon.title'), 34, '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5).setDepth(30011);
-    const msg = text(this, 640, 330, t('abandon.msg', { n: Math.abs(cost) }), 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
+    const msg = text(this, 640, 330, this.orun ? t('online.abandonMsg') : t('abandon.msg', { n: Math.abs(cost) }), 17, '#f0d9a8', { align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(30011);
     const stay = button(this, 520, 420, t('abandon.stay'), () => this.closeConfirm(), { w: 240, primary: true, depth: 30011 });
     const quit = button(this, 760, 420, t('abandon.quit'), () => this.abandon(), { w: 240, depth: 30011 });
     const hint = text(this, 640, 478, t('abandon.hint'), 13, '#a89878').setOrigin(0.5).setDepth(30011);
@@ -227,11 +277,13 @@ export class FightScene extends Phaser.Scene {
     for (const o of this.confirmUi) o.destroy();
     this.confirmUi = []; this.pauseNav?.destroy(); this.pauseNav = null;
     // vuelve al menú de pausa
+    if (this.orun) return;   // en línea la partida sigue corriendo: no hay menú de pausa al que volver
     for (const o of this.pauseUi) o.destroy();
     this.pauseUi = []; this.paused = false; this.togglePause(true);
   }
   /** Abandono confirmado: derrota registrada (una sola vez) y pantalla de resultados. */
   private abandon(): void {
+    if (this.orun) { this.orun.net.send({ t: 'forfeit' }); this.closeConfirm(); return; }   // el servidor decide: llega el resultado
     if (this.finished) return;
     this.finished = true;
     const m = this.match, [a, b] = m.fighters;
@@ -266,8 +318,11 @@ export class FightScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ bucle
 
+  private lastUpd = 0;
+  private netDbg: Phaser.GameObjects.Text | null = null;
   override update(_t: number, dtMs: number): void {
     if (!this.runner || !this.match) return; // esperando la carga a demanda de los atlas
+    const w0 = performance.now();
     const real = Math.min(0.1, dtMs / 1000);
     const p = this.input.activePointer;
     if (settings.controlMode === 'mouse') this.crosshair.setPosition(p.worldX, p.worldY).setAlpha(this.hud.overUi || p.y > 636 ? 0.25 : 0.95);
@@ -282,6 +337,18 @@ export class FightScene extends Phaser.Scene {
     for (let i = 0; i < 2; i++) {
       const f = m.fighters[i];
       const st = viewState(f, m, alpha);
+      if (i === 1 && this.peerF) {
+        if (this.smooth === 'd') {   // D: la constante sigue al RTT medido, con cambios lentos (≤ 40 ms por segundo) para que no se note
+          const goal = autoT(this.orun!.net.rtt), step = 0.04 * real, cur = this.peerF.T;
+          const nt = cur < goal ? Math.min(goal, cur + step) : Math.max(goal, cur - step); this.peerF.setT(nt < 0.008 && goal === 0 ? 0 : nt);
+        }
+        // SÓLO PRESENTACIÓN: la posición con la que se DIBUJA al rival se suaviza; `f` (la simulación predictiva) no se toca
+        if (this.orun!.epoch !== this.peerEpoch) { this.peerEpoch = this.orun!.epoch; this.peerF.reset(st.x, st.y); }
+        const raw = { x: st.x, y: st.y };
+        const p = this.peerF.update(raw.x, raw.y, real, peerMode(f, m.state === 'ended', this.paused), f.cls.radius);
+        st.x = p.x; st.y = p.y;
+        this.off[1].x = p.x - raw.x; this.off[1].y = p.y - raw.y;
+      }
       this.views[i].update(st, dt, !settings.flashes);
       this.marks[i].update(st.x, st.y, dt, st.dead);
       if (!this.paused) this.ambientFx(i, st.vx, st.vy, f.dash?.kind ?? null, real);
@@ -289,7 +356,7 @@ export class FightScene extends Phaser.Scene {
     // las columnas se vuelven translúcidas si un luchador queda justo detrás
     for (const { c, img } of this.columnImgs) {
       let behind = false;
-      for (const f of m.fighters) if (f.y < c.y - 6 && f.y > c.y - 120 && Math.abs(f.x - c.x) < 48) behind = true;
+      for (let k = 0; k < 2; k++) { const f = m.fighters[k]!, fy = f.y + this.off[k]!.y, fx = f.x + this.off[k]!.x; if (fy < c.y - 6 && fy > c.y - 120 && Math.abs(fx - c.x) < 48) behind = true; }
       img.setAlpha(Phaser.Math.Linear(img.alpha, behind ? 0.4 : 1, 0.25));
     }
     this.drawTarget(alpha);
@@ -299,6 +366,8 @@ export class FightScene extends Phaser.Scene {
     this.hud.update(m, real);
     this.touch.update(m.fighters[0], this.paused);
 
+    if (this.orun && this.netTxt) this.drawNet(real);
+    if (this.orun) { const w1 = performance.now(); if (this.lastUpd) this.orun.net.metrics.onFrame(w0 - this.lastUpd, w1 - w0); this.lastUpd = w0; }
     if (m.state === 'ended' && !this.finished) {
       if (this.endTimer < 0) this.endTimer = 0;
       this.endTimer += real;
@@ -314,7 +383,7 @@ export class FightScene extends Phaser.Scene {
     if (m.state === 'ended') return;
     const t = this.time.now / 1000;
     const mx = me.px + (me.x - me.px) * alpha, my = me.py + (me.y - me.py) * alpha;
-    const fx = foe.px + (foe.x - foe.px) * alpha, fy = foe.py + (foe.y - foe.py) * alpha;
+    const fx = foe.px + (foe.x - foe.px) * alpha + this.off[1].x, fy = foe.py + (foe.y - foe.py) * alpha + this.off[1].y;
     if (settings.controlMode === 'keyboard') {
       // flecha de ataque: hacia el objetivo si está fijado, o hacia la última orientación
       const a = me.aim, r = 34;
@@ -374,7 +443,7 @@ export class FightScene extends Phaser.Scene {
   }
 
   private ambientFx(i: number, vx: number, vy: number, dash: string | null, dt: number): void {
-    const f = this.match.fighters[i];
+    const f = this.at(this.match.fighters[i], i)!;   // el polvo y las estelas salen de donde se DIBUJA al luchador
     if (f.dead) return;
     const sp = Math.hypot(vx, vy);
     this.dustT -= dt / 2;
@@ -396,15 +465,33 @@ export class FightScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ eventos de la simulación → efectos y sonido
 
+  /** Vista de un luchador con la posición con la que se dibuja (igual a la simulada si no hay filtro). Sólo para colocar efectos; no se escribe nunca. */
+  private at<T extends { x: number; y: number }>(f: T | undefined, i: number): T | undefined {
+    const o = this.off[i];
+    if (!f || !o || (o.x === 0 && o.y === 0)) return f;
+    return Object.create(f, { x: { value: f.x + o.x }, y: { value: f.y + o.y } }) as T;
+  }
+  /** Los eventos que ocurren SOBRE el rival (golpes recibidos, sus lanzamientos) se dibujan donde se ve al rival, no donde lo predice la simulación. */
+  private shiftEv(e: SimEvent): SimEvent {
+    const o = this.off[1];
+    if ((o.x === 0 && o.y === 0) || e.x === undefined || e.y === undefined) return e;
+    const onFoe = e.target === 1 && (e.type === 'hit' || e.type === 'flurryHit' || e.type === 'projHit' || e.type === 'damage');
+    const byFoe = e.who === 1 && (e.type === 'swing' || e.type === 'cast' || e.type === 'dash' || e.type === 'roll' || e.type === 'channel' || e.type === 'ambush' || e.type === 'shadow' || e.type === 'fury' || e.type === 'nova');
+    return onFoe || byFoe ? { ...e, x: e.x + o.x, y: e.y + o.y } : e;
+  }
+
   private consume(events: SimEvent[]): void {
     const m = this.match, V = this.vfx;
-    for (const e of events) {
-      const who = e.who !== undefined ? m.fighters[e.who] : undefined;
-      const tgt = e.target !== undefined ? m.fighters[e.target] : undefined;
+    for (let e of events) {
+      e = this.shiftEv(e);
+      if (this.peerF && e.who === 1 && (e.type === 'dash' || e.type === 'roll' || e.type === 'blink')) this.peerF.notifyDisplacement();   // las habilidades del rival llegan con el estado del servidor: sin retraso extra mientras se mueve
+      const who = e.who !== undefined ? this.at(m.fighters[e.who], e.who) : undefined;
+      const tgt = e.target !== undefined ? this.at(m.fighters[e.target], e.target) : undefined;
       switch (e.type) {
-        case 'countdown': this.announce(String(e.n), 0.9); audio.play('tick'); break;
+        case 'countdown': this.announce(String(e.n), 0.9); audio.play(e.n === 1 ? 'tickLast' : 'tick'); break;
         case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as Fid, rival: this.data0.rival as Fid, diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce(t('fight.go'), 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
         case 'cast': {
+          this.pilotFx?.cast(e);
           const snd: Record<string, string> = { fire: 'fireCharge', fury: 'furyCharge', arrowPierce: 'bowDraw', arrowSnare: 'bowDraw', rain: 'bowDraw', devastate: 'axeCharge', frenzy: 'frenzyCharge', roar: 'roarCharge', dance: 'shadowCharge', ambush: 'ambushCharge', stab: 'stabCharge', trap: 'trapSet' };
           if (e.fx && snd[e.fx]) audio.play(snd[e.fx]);
           if (e.fx === 'frenzy' || e.fx === 'roar') V.flare(who?.x ?? 0, (who?.y ?? 0) - 40, 150, 0xff5a2a, 0.5);
@@ -414,15 +501,19 @@ export class FightScene extends Phaser.Scene {
           const v = this.views[e.who!];
           const cid = who?.cls.id ?? 'warrior';
           const heavy = e.fx === 'heavy' || e.fx === 'devastate', bash = e.fx === 'bash', stab = e.fx === 'stab';
+          const pv = this.pilotFx ? this.pilotFx.take(e) : -1;   // piloto: variante A/B/C del ataque básico (-1 = no aplica)
           v.triggerAction(e.slot!, heavy ? (e.fx === 'devastate' ? 0.4 : 0.34) : bash ? 0.3 : stab ? 0.3 : 0.24);
           const a = e.angle!, r = e.radius!;
           const landed = e.n === 1;
           const col = heavy ? (SLASH_STRONG[cid] ?? 0xff9a3a) : bash ? 0xffe680 : stab ? 0xff7a9a : (SLASH_COL[cid] ?? 0xdce8ff);
           // al aire: el tajo es más tenue y corto, sin chispas, y suena a "whoosh"; si acierta, se ve y suena distinto (ver onHit)
-          V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * (heavy ? 1.25 : stab ? 0.9 : 1.05) * (landed ? 1 : 0.85), col, landed ? (heavy ? 0.3 : 0.22) : 0.16);
+          if (pv >= 0) { const P = PILOT_SLASH[pv as Variant]; V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * P.len * (landed ? 1 : 0.85), P.col, landed ? P.dur : P.dur * 0.75, { sy: P.sy, rot: P.rot }); }
+          else V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * (heavy ? 1.25 : stab ? 0.9 : 1.05) * (landed ? 1 : 0.85), col, landed ? (heavy ? 0.3 : 0.22) : 0.16);
           if (e.fx === 'devastate' && landed) { V.shake(0.004, 140); V.burst('dust', e.x! + Math.cos(a) * r * 0.8, e.y! + 10 + Math.sin(a) * r * 0.5, 8); }
           const snd = cid === 'barbarian' ? (heavy ? 'axeHeavy' : 'axeSwing') : (cid === 'assassin' || cid === 'rogue') ? (stab ? 'stab' : 'daggerSwing') : heavy ? 'heavy' : 'swing';
-          if (!landed) { V.burst('dust', e.x! + Math.cos(a) * r * 0.7, e.y! + 8 + Math.sin(a) * r * 0.4, 3); audio.play(snd === 'swing' ? 'whoosh' : snd === 'heavy' ? 'heavyMiss' : snd, 0.5); }
+          if (!landed) V.burst('dust', e.x! + Math.cos(a) * r * 0.7, e.y! + 8 + Math.sin(a) * r * 0.4, 3);
+          if (pv >= 0) this.pilotFx!.swing(e, pv as Variant, landed);
+          else if (!landed) audio.play(snd === 'swing' ? 'whoosh' : snd === 'heavy' ? 'heavyMiss' : snd, 0.5);
           else audio.play(snd);
           break;
         }
@@ -433,35 +524,40 @@ export class FightScene extends Phaser.Scene {
         case 'projectile': {
           this.views[e.who!].triggerAction(e.slot!, e.fx === 'fire' ? 0.42 : 0.28);
           const fx = e.fx ?? '';
-          if (fx === 'fire') audio.play('fireLaunch');
+          const apv = this.pilotFx && fx === 'arrow' ? this.pilotFx.take(e) : -1;   // piloto: flecha básica con variante A/B/C
+          if (apv >= 0) this.pilotFx!.shot(e, apv as Variant);
+          else if (fx === 'fire') audio.play('fireLaunch');
           else if (fx.startsWith('arrow')) audio.play(fx === 'arrowPierce' ? 'bowHeavy' : fx === 'arrowSnare' ? 'bowSnare' : 'bowShot');
           else if (fx === 'dagger') audio.play('daggerThrow');
           else audio.play('arcane');
           const fc = fx === 'fire' ? 0xff8a2a : fx === 'arrowPierce' ? 0xffd040 : fx === 'arrowSnare' ? 0x9ce4ff : fx === 'dagger' ? 0x9aff6a : fx.startsWith('arrow') ? 0xfff0c0 : 0x8fd6ff;
-          V.flare(e.x!, e.y! - 34, fx === 'fire' ? 64 : 40, fc, 0.2);
+          if (apv >= 0) { const P = PILOT_MUZZLE[apv as Variant]; V.flare(e.x!, e.y! - 34, P.size, P.col, 0.2); if (P.chips) V.burst('dust', e.x!, e.y! - 30, 3, undefined, 360, 0xc89a60); }
+          else V.flare(e.x!, e.y! - 34, fx === 'fire' ? 64 : 40, fc, 0.2);
           break;
         }
         case 'projHit': {
           e.y = e.y! - 30;
           const fx = e.fx ?? '';
+          if (fx === 'arrow') this.pilotFx?.flightEnd(e.n);
           if (fx === 'fire') {
             V.burst('fire', e.x!, e.y!, 18); V.burst('sparks', e.x!, e.y!, 14); V.burst('smoke', e.x!, e.y!, 5);
-            V.shockwave(e.x!, e.y!, 80, 0xff8a2a, 0.4); V.flare(e.x!, e.y!, 150, 0xffb050, 0.3); audio.play('explosion');
-          } else if (fx === 'arrowSnare') { V.burst('ice', e.x!, e.y!, 12); V.shockwave(e.x!, e.y!, 56, 0x9ce4ff, 0.35); V.flare(e.x!, e.y!, 90, 0x9ce4ff, 0.25); audio.play('snare'); }
+            V.shockwave(e.x!, e.y!, 80, 0xff8a2a, 0.4); V.flare(e.x!, e.y!, 150, 0xffb050, 0.3); V.blast('fireball', e.x!, e.y!, 170, 0.42); audio.play('explosion');
+          } else if (fx === 'arrowSnare') { V.blast('frost_nova', e.x!, e.y!, 96, 0.35); V.burst('ice', e.x!, e.y!, 12); V.shockwave(e.x!, e.y!, 56, 0x9ce4ff, 0.35); V.flare(e.x!, e.y!, 90, 0x9ce4ff, 0.25); audio.play('snare'); }
           else if (fx === 'arrowPierce') { V.burst('sparks', e.x!, e.y!, 16, undefined, 360, [0xffe080, 0xffffff]); V.shockwave(e.x!, e.y!, 60, 0xffd040, 0.3); V.flare(e.x!, e.y!, 110, 0xffd040, 0.25); }
           else if (fx.startsWith('arrow')) V.burst('sparks', e.x!, e.y!, 6, undefined, 360, [0xfff0c0, 0xffffff]);
           else if (fx === 'dagger') { V.burst('arcane', e.x!, e.y!, 10, undefined, 360, [0x9aff6a, 0x4aff2a]); V.flare(e.x!, e.y!, 70, 0x7aff3a, 0.2); }
-          else { V.burst('arcane', e.x!, e.y!, 9); V.flare(e.x!, e.y!, 70, 0xa99cff, 0.2); }
+          else { V.burst('arcane', e.x!, e.y!, 9); V.flare(e.x!, e.y!, 70, 0xa99cff, 0.2); V.blast('arcane_orb', e.x!, e.y!, 78, 0.3); }
           break;
         }
         case 'projBlock': {
           e.y = e.y! - 30;
           const fx = e.fx ?? '';
+          if (fx === 'arrow' && this.pilotFx) { this.pilotFx.flightEnd(e.n); if (e.text === 'column' || e.text === 'wall') { V.burst('sparks', e.x!, e.y!, 8, undefined, 360, [0xfff0c0, 0xd8c8a0]); V.burst('dust', e.x!, e.y!, 3); this.pilotFx.arrowStone(e); break; } if (e.text === 'expired') break; }
           if (e.text === 'smoke') { V.burst('smoke', e.x!, e.y!, 6); V.burst('dust', e.x!, e.y!, 4); audio.play('smokeHit', 0.5); break; }
           if (e.text === 'expired') { V.burst(fx === 'fire' ? 'fire' : 'arcane', e.x!, e.y!, 6); break; }
           V.burst('sparks', e.x!, e.y!, 8, undefined, 360, fx === 'fire' ? [0xffb040, 0xff6a14] : fx.startsWith('arrow') || fx === 'dagger' ? [0xfff0c0, 0xd8c8a0] : [0xbfe0ff, 0xa99cff]);
           V.burst('dust', e.x!, e.y!, 3);
-          if (fx === 'fire') { V.burst('fire', e.x!, e.y!, 10); V.shockwave(e.x!, e.y!, 60, 0xff8a2a, 0.3); audio.play('explosion', 0.4); V.shake(0.002, 90); } else audio.play(fx.startsWith('arrow') || fx === 'dagger' ? 'arrowStick' : 'hit', 0.3);
+          if (fx === 'fire') { V.burst('fire', e.x!, e.y!, 10); V.blast('fireball', e.x!, e.y!, 110, 0.32); V.shockwave(e.x!, e.y!, 60, 0xff8a2a, 0.3); audio.play('explosion', 0.4); V.shake(0.002, 90); } else audio.play(fx.startsWith('arrow') || fx === 'dagger' ? 'arrowStick' : 'hit', 0.3);
           break;
         }
         case 'dash':
@@ -484,7 +580,7 @@ export class FightScene extends Phaser.Scene {
           this.views[e.who!].triggerBlink();
           e.y = e.y! - 28; e.y2 = e.y2! - 28;
           const sh = e.fx === 'shadow', c1 = sh ? 0x7a3aff : 0xa070ff, c2 = sh ? 0xd9c4ff : 0x9fd8ff;
-          V.burst(sh ? 'smoke' : 'arcane', e.x!, e.y!, sh ? 8 : 16); V.flare(e.x!, e.y!, 130, c1, 0.3); V.shockwave(e.x!, e.y!, 50, c1, 0.3);
+          if (!sh) { V.blast('arcane_orb', e.x!, e.y!, 90, 0.3); V.blast('arcane_orb', e.x2!, e.y2!, 110, 0.34); } V.burst(sh ? 'smoke' : 'arcane', e.x!, e.y!, sh ? 8 : 16); V.flare(e.x!, e.y!, 130, c1, 0.3); V.shockwave(e.x!, e.y!, 50, c1, 0.3);
           V.burst('arcane', e.x2!, e.y2!, 16, undefined, 360, sh ? [0xd9c4ff, 0x9a5aff] : undefined); V.flare(e.x2!, e.y2!, 130, c2, 0.3); V.shockwave(e.x2!, e.y2!, 60, c2, 0.35);
           for (let i = 1; i < 6; i++) V.burst(sh ? 'smoke' : 'arcane', e.x! + (e.x2! - e.x!) * (i / 6), e.y! + (e.y2! - e.y!) * (i / 6), sh ? 1 : 2);
           audio.play(sh ? 'shadow' : 'blink');
@@ -501,6 +597,7 @@ export class FightScene extends Phaser.Scene {
             V.shake(0.005, 180); audio.play('roar'); break;
           }
           this.views[e.who!].triggerAction('a3', 0.42);
+          V.blast('frost_nova', e.x!, e.y!, e.radius! * 2.15, 0.55, undefined, 14);
           V.shockwave(e.x!, e.y!, e.radius!, 0x9ce4ff, 0.5); V.shockwave(e.x!, e.y!, e.radius! * 0.7, 0xffffff, 0.4, 0.7);
           V.burst('ice', e.x!, e.y!, 22); V.burst('arcane', e.x!, e.y!, 18, undefined, 360, [0xffffff, 0x9ce4ff]); V.flare(e.x!, e.y!, e.radius! * 1.6, 0x9ce4ff, 0.4);
           V.shake(0.003, 110); audio.play('nova'); V.flashScreen(0x9ce4ff, 0.1, 200);
@@ -519,6 +616,7 @@ export class FightScene extends Phaser.Scene {
           V.shockwave(e.x!, e.y!, e.radius! * 0.95, 0xffd860, 0.3, 0.6); V.burst('sparks', e.x!, e.y!, 10, undefined, 360, [0xfff0b0, 0xffd040]); V.burst('dust', e.x!, e.y!, 6); V.shake(0.0025, 90); audio.play('rainHit');
           break;
         case 'zoneBlast':
+          V.blast('fireball', e.x!, e.y!, e.radius! * 1.7, 0.6); V.blast('arcane_orb', e.x!, e.y!, e.radius! * 1.2, 0.5, undefined, -60);
           V.burst('fire', e.x!, e.y!, 30); V.burst('arcane', e.x!, e.y!, 26); V.burst('sparks', e.x!, e.y!, 30); V.burst('smoke', e.x!, e.y!, 8);
           V.shockwave(e.x!, e.y!, e.radius! * 1.2, 0xc080ff, 0.55); V.shockwave(e.x!, e.y!, e.radius!, 0xff8a2a, 0.45); V.flare(e.x!, e.y!, 260, 0xffc060, 0.4);
           V.shake(0.008, 260); V.flashScreen(0xffc080, 0.2, 280); audio.play('explosion');
@@ -578,9 +676,9 @@ export class FightScene extends Phaser.Scene {
           break;
         }
         case 'rage': break;
-        case 'shield': if (who) { V.shockwave(who.x, who.y, 66, 0xa488ff, 0.45); V.burst('arcane', who.x, who.y, 10); } audio.play('shield'); break;
+        case 'shield': if (who) { V.blast('ring', who.x, who.y - 20, 150, 0.6, undefined, 30); V.shockwave(who.x, who.y, 66, 0xa488ff, 0.45); V.burst('arcane', who.x, who.y, 10); } audio.play('shield'); break;
         case 'shieldBreak': if (tgt || e.who !== undefined) { const f = m.fighters[e.who ?? 0]; if (e.text === 'broken') { V.burst('arcane', f.x, f.y, 16, undefined, 360, [0xd8ccff, 0xffffff]); V.shockwave(f.x, f.y, 70, 0xd8ccff, 0.3); V.floatText(f.x, f.y - 56, 'Barrera rota', '#d8ccff', 18); audio.play('shieldBreak'); } } break;
-        case 'interrupted': this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, t('fx.interrupt'), '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
+        case 'interrupted': this.pilotFx?.interrupted(e); this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, t('fx.interrupt'), '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
         case 'ccResist': V.floatText(e.x!, e.y! - 50, t('fx.resist'), '#aab0bb', 16); break;
         case 'denied': if (e.who === 0) { this.hud.denied(e.slot!); audio.play('deny'); } break;
         case 'ready': if (e.who === 0 && e.slot !== 'basic') audio.play('ready'); break;
@@ -593,21 +691,22 @@ export class FightScene extends Phaser.Scene {
 
   private onHit(e: SimEvent): void {
     const V = this.vfx, amount = e.amount ?? 0;
-    const tgt = this.match.fighters[e.target!];
+    const tgt = this.at(this.match.fighters[e.target!], e.target!)!;
     const view = this.views[e.target!];
     const x = e.x!, y = e.y! - 30;
     view.flash();
     const fx = e.fx ?? '';
+    const pHandled = this.pilotFx ? this.pilotFx.hit(e) : false;   // piloto: sonido propio del impacto (y reacción de voz); true = reemplaza al original
     const magic = fx === 'fire' || fx === 'arcane' || fx === 'storm' || fx === 'nova';
     const n = Math.min(16, 4 + amount / 10);
     if (fx === 'nova') { /* el efecto de la nova ya se dibujó */ }
     else if (fx === 'arcane') V.burst('arcane', x, y, 8);
     else if (fx !== 'fire' && fx !== 'storm') V.burst('sparks', x, y, n, undefined, 360, fx === 'bash' ? [0xfff0a0, 0xffe680] : undefined);
     if (fx === 'bash') { V.shockwave(x, y, 54, 0xffe680, 0.3); V.burst('sparks', x, y, 10, undefined, 360, [0xfff0a0]); }
-    if (e.mitigated && e.mitigated > 0) { V.burst('sparks', x, y, 8, undefined, 360, [0xdfe8ff, 0xffffff]); V.flare(x, y, 80, 0xcfe0ff, 0.2); audio.play('guard', 0.4); audio.play('metal'); }
+    if (e.mitigated && e.mitigated > 0) { V.burst('sparks', x, y, 8, undefined, 360, [0xdfe8ff, 0xffffff]); V.flare(x, y, 80, 0xcfe0ff, 0.2); if (!pHandled) { audio.play('guard', 0.4); audio.play('metal'); } }
     if (e.absorbed && e.absorbed > 0) { V.shockwave(tgt.x, tgt.y, 56, 0xa488ff, 0.3); V.burst('arcane', x, y, 6, undefined, 360, [0xd8ccff]); }
     V.damageNumber(tgt.x, tgt.y - 8, amount, e.mitigated ?? 0, e.absorbed ?? 0);
-    if (fx === 'bash') audio.play('bash'); else audio.play(amount >= 100 ? 'bigHit' : magic ? 'magicHit' : 'hit', amount / 80);
+    if (pHandled) { /* sonido de impacto del piloto ya reproducido */ } else if (fx === 'bash') audio.play('bash'); else audio.play(amount >= 100 ? 'bigHit' : magic ? 'magicHit' : 'hit', amount / 80);
     if (amount >= 100) { V.shake(0.0055, 170); V.hitPause(75); V.flashScreen(0xffffff, 0.1, 120); }
     else if (amount >= 60) { V.shake(0.0035, 120); V.hitPause(50); }
     else if (amount >= 40) V.hitPause(30);
@@ -633,8 +732,34 @@ export class FightScene extends Phaser.Scene {
     void e;
   }
 
+  /** Indicador discreto de latencia y avisos reales de conexión (rival desconectado, reconectando). */
+  private drawNet(dt: number): void {
+    const o = this.orun!;
+    this.netT -= dt; if (this.netT > 0) return; this.netT = 0.4;
+    const st = o.net.state, rtt = o.net.rtt;
+    if (o.peerGone && Date.now() - o.peerGone.since > o.net.graceMs + 3000) o.peerGone = null;   // el servidor ya habría cerrado la partida: un aviso más viejo que la gracia es obsoleto
+    let msg = '', col = '#cfe6c0';
+    if (st !== 'open') { msg = t('online.reconnecting'); col = '#ffb070'; }
+    else if (o.peerGone) { msg = t('online.peerLost', { n: Math.max(0, Math.round(o.net.graceMs / 1000 - (Date.now() - o.peerGone.since) / 1000)) }); col = '#ffb070'; }
+    else if (o.pred.frozen) { msg = t('online.paused'); col = '#ffe9a0'; }
+    else if (rtt !== null) { col = rtt < 80 ? '#bfe8a8' : rtt < 160 ? '#ffe9a0' : '#ff9a80'; msg = `● ${rtt} ms${this.smooth !== 'a' ? ` · ${this.smooth.toUpperCase()}` : ''}`; }
+    if (NETDEBUG && this.netDbg) this.netDbg.setText(`suavizado rival: ${SMOOTH_LABEL[this.smooth]}${SMOOTH_URL !== this.smooth ? ' (FORZADO: clasificatoria)' : ''}${this.peerF ? ` · T ${(this.peerF.T * 1000).toFixed(0)} ms · reinicios ${this.peerF.resets}` : ''}\n` + o.net.metrics.lines(document.querySelector<HTMLMetaElement>('meta[name=arena-build]')?.content ?? 'sin marca', rtt));
+    this.netTxt!.setText(msg).setColor(col).setAlpha(rtt !== null && rtt < 160 && st === 'open' && !o.peerGone ? 0.55 : 1);
+  }
+
+  private finishOnline(): void {
+    const o = this.orun!;
+    // el resultado oficial llega del servidor justo tras el último estado: se espera un instante si todavía no está
+    if (!o.end && this.endTimer < 8) return;
+    this.finished = true;
+    this.input.setDefaultCursor('default');
+    audio.music(null);
+    this.scene.start('onlineResult', { online: this.data0.online, end: o.end, side: o.side, data: this.data0, looks: this.data0.looks });
+  }
+
   private finish(): void {
     if (this.finished) return;
+    if (this.orun) { this.finishOnline(); return; }
     this.finished = true;
     const m = this.match;
     if (m.mode === 'training') return;

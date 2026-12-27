@@ -138,12 +138,20 @@ with sync_playwright() as p:
     pg.mouse.move(100, 100); pg.wait_for_timeout(300); a1 = dirnow(); pg.mouse.move(1100, 600); pg.wait_for_timeout(300); a2 = dirnow()
     check("el cursor del ratón no altera la orientación en modo teclado", a1 == a2 == 7, f"{a1},{a2}")
     # --- estabilidad: reiniciar el combate varias veces no acumula texturas ni skins
-    n0 = pg.evaluate("window.__game.textures.list ? Object.keys(window.__game.textures.list).length : -1")
+    # v0.10: el arte externo («art:*») y las cachés por combinación de equipo de «results» («portL_*», «px_*», reutilizadas, no crecen por reinicio) se miden aparte; el arte es una caché LRU con tope propio (fondos 3, héroes 5, ítems 28, retratos 8); se mide aparte, abajo
+    NOART = "Object.keys(window.__game.textures.list).filter(k=>!k.startsWith('art:')&&!/^(portL_|px_)/.test(k)).length"
+    n0 = pg.evaluate(NOART)
     for i in range(5):
-        pg.evaluate("window.__game.scene.getScene('fight').scene.restart({player:'mage',rival:'warrior',difficulty:'easy',mode:'duel'})"); pg.wait_for_timeout(600)
-        pg.evaluate("window.__game.scene.getScene('fight').scene.restart({player:'warrior',rival:'mage',difficulty:'easy',mode:'duel'})"); pg.wait_for_timeout(600)
-    n1 = pg.evaluate("Object.keys(window.__game.textures.list).length")
+        for pl, rv in (('mage', 'warrior'), ('warrior', 'mage')):
+            pg.evaluate("window.__m0=window.__game.scene.getScene('fight').match;window.__game.scene.getScene('fight').scene.restart({player:'%s',rival:'%s',difficulty:'easy',mode:'duel'})" % (pl, rv))
+            # el reinicio es asíncrono: se mide con la partida NUEVA ya creada (estado estable), no a mitad de la transición
+            until(pg, "(()=>{const f=window.__game.scene.getScene('fight');return !!(f.match&&f.match!==window.__m0)})()", 30000); pg.wait_for_timeout(600)
+    # si durante el bucle (lento sin GPU) la partida terminó sola por KO, se abrió «results» a propósito: no es parte de lo que se mide
+    pg.evaluate("window.__game.scene.getScene('results').scene.isActive()&&window.__game.scene.stop('results')"); pg.wait_for_timeout(300)
+    n1 = pg.evaluate(NOART)
     check("reiniciar 10 veces no acumula texturas", n1 <= n0 + 2, f"{n0}→{n1}")
+    nart = pg.evaluate("Object.keys(window.__game.textures.list).filter(k=>/^art:(bg|hero|item):/.test(k)).length")
+    check("el arte externo diferido respeta el tope de su caché (3+5+28 como máximo)", nart <= 36, str(nart))
     check("sin errores de consola", not logs, str(logs[:3]))
     b.close()
 print(f"\n{sum(res)}/{len(res)} comprobaciones correctas"); sys.exit(0 if all(res) else 1)

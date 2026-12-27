@@ -1,0 +1,240 @@
+[
+ {
+  "file": "splash-440x956@3-portrait.jpg",
+  "w": 440,
+  "h": 956,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-440x956@3-landscape.jpg",
+  "w": 440,
+  "h": 956,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-402x874@3-portrait.jpg",
+  "w": 402,
+  "h": 874,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-402x874@3-landscape.jpg",
+  "w": 402,
+  "h": 874,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-430x932@3-portrait.jpg",
+  "w": 430,
+  "h": 932,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-430x932@3-landscape.jpg",
+  "w": 430,
+  "h": 932,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-393x852@3-portrait.jpg",
+  "w": 393,
+  "h": 852,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-393x852@3-landscape.jpg",
+  "w": 393,
+  "h": 852,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-428x926@3-portrait.jpg",
+  "w": 428,
+  "h": 926,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-428x926@3-landscape.jpg",
+  "w": 428,
+  "h": 926,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-390x844@3-portrait.jpg",
+  "w": 390,
+  "h": 844,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-390x844@3-landscape.jpg",
+  "w": 390,
+  "h": 844,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-375x812@3-portrait.jpg",
+  "w": 375,
+  "h": 812,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-375x812@3-landscape.jpg",
+  "w": 375,
+  "h": 812,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-414x896@3-portrait.jpg",
+  "w": 414,
+  "h": 896,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-414x896@3-landscape.jpg",
+  "w": 414,
+  "h": 896,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-414x896@2-portrait.jpg",
+  "w": 414,
+  "h": 896,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-414x896@2-landscape.jpg",
+  "w": 414,
+  "h": 896,
+  "dpr": 2,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-414x736@3-portrait.jpg",
+  "w": 414,
+  "h": 736,
+  "dpr": 3,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-414x736@3-landscape.jpg",
+  "w": 414,
+  "h": 736,
+  "dpr": 3,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-375x667@2-portrait.jpg",
+  "w": 375,
+  "h": 667,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-375x667@2-landscape.jpg",
+  "w": 375,
+  "h": 667,
+  "dpr": 2,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-320x568@2-portrait.jpg",
+  "w": 320,
+  "h": 568,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-320x568@2-landscape.jpg",
+  "w": 320,
+  "h": 568,
+  "dpr": 2,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-768x1024@2-portrait.jpg",
+  "w": 768,
+  "h": 1024,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-768x1024@2-landscape.jpg",
+  "w": 768,
+  "h": 1024,
+  "dpr": 2,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-834x1112@2-portrait.jpg",
+  "w": 834,
+  "h": 1112,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-834x1112@2-landscape.jpg",
+  "w": 834,
+  "h": 1112,
+  "dpr": 2,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-834x1194@2-portrait.jpg",
+  "w": 834,
+  "h": 1194,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-834x1194@2-landscape.jpg",
+  "w": 834,
+  "h": 1194,
+  "dpr": 2,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-820x1180@2-portrait.jpg",
+  "w": 820,
+  "h": 1180,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-820x1180@2-landscape.jpg",
+  "w": 820,
+  "h": 1180,
+  "dpr": 2,
+  "orientation": "landscape"
+ },
+ {
+  "file": "splash-1024x1366@2-portrait.jpg",
+  "w": 1024,
+  "h": 1366,
+  "dpr": 2,
+  "orientation": "portrait"
+ },
+ {
+  "file": "splash-1024x1366@2-landscape.jpg",
+  "w": 1024,
+  "h": 1366,
+  "dpr": 2,
+  "orientation": "landscape"
+ }
+]

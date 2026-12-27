@@ -1,5 +1,8 @@
 /** Textos de clases, habilidades y arenas (español neutro). La simulación conserva sus textos de origen; la interfaz usa estos. */
 export const SIM_ES = {
+  'cls.dummy.name': "Muñeco",
+  'cls.dummy.tag': "Blanco de práctica",
+  'cls.dummy.role': "Muñeco de entrenamiento",
   'cls.warrior.name': "Guerrero",
   'cls.warrior.tag': "Acero y presión",
   'cls.warrior.role': "Tanque ofensivo",

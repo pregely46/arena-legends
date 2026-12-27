@@ -43,5 +43,29 @@ Atlas WebP de los seis luchadores (cuerpo + capas de apariencias/armas/equipamie
 - Un checkout público del repo compila igual **sin** esas cuatro pistas (la música de combate pasa a ser la sintetizada y el impacto de armadura se sustituye por muestras Kenney).
 - Procedimiento reproducible: `tools/audio/prepare_audio.py` (ffmpeg). Detalle y mapeo sonido→muestra: `docs/AUDIO.md`.
 
+## Piloto de música de combate (v0.10.1-piloto) — CANDIDATA, procedencia por confirmar
+| Recurso | Autor / procedencia | Licencia | Dónde está | Uso |
+|---|---|---|---|---|
+| `ARENA_LEGENDS_MUSICA_COLISEO_1.mp3` / `_2.wav` (misma pista, 25,6 s, 75 BPM) | **Adjunto de Mauro (dueño), generada fuera de este entorno; se declaró «composición original». Autoría y licencia NO verificadas por Claude** | **Por confirmar** | **No versionada.** Fuente en `assets-src/audio-private/pilot/` (ignorada por git); copia de bucle FLAC sólo dentro de `dist-piloto/` (compilación `--pilot`) | candidata a música de combate del Coliseo, sólo para escuchar y probar |
+
+- **No entra a `dist/`, `dist-pwa/` ni a Pages.** Antes de cualquier publicación: confirmar origen y licencia/distribución y que Mauro la apruebe. Procedimiento: `tools/audio/preparar_pista_piloto.py`; detalle en `docs/PILOTO_MUSICA_COMBATE.md`.
+- Los sonidos nuevos del piloto (armas, flechas, reacciones de voz) son **sintetizados en el motor** (ruido filtrado, tonos y formantes) y reutilizan las muestras CC0 ya registradas (Kenney); no hay recursos nuevos de terceros.
+
+## v0.10 — derivados (sin recursos nuevos de terceros)
+| Recurso | Procedencia | Licencia | Dónde |
+|---|---|---|---|
+| Muestras `drum_*`, `gong_0`, `whoosh_*`, `fire_*`, `frost_*`, `arcane_*`, `tap_*`, `seal_0`, `coin_0`, `fanfare_0`, `lament_0`, `chime_0` | **derivadas** por `tools/audio/derive_v010.py` (numpy + ffmpeg, semilla fija) de las muestras Kenney CC0 ya incluidas + ruido filtrado propio | CC0 (origen) / propio | `assets/audio/sfx/` |
+| Renders de luchador `assets/heroes/*.webp` | modelos KayKit (CC0, ya registrados) renderizados por el pipeline propio (`tools/sprites/extract_heroes.py`) | CC0 / propio | `assets/heroes/` |
+| Fondo de lobby `assets/ui/bg/bg_lobby.webp` (1720×720, WebP q85 recomprimido del PNG fuente) | arte original generado con ChatGPT ImageGen el 2026-12-26 a partir de la dirección artística original aprobada por el dueño (piloto de la metodología de arte externo; sin recursos de juegos ajenos) | uso según los términos aplicables de la herramienta; no se garantiza exclusividad; el PNG fuente NO se versiona | `assets/ui/bg/` |
+| Fondo «coliseo» y brasas | dibujo propio por código (`src/game/hallArt.ts`) | propio | sólo en el código |
+No se descargó nada nuevo en v0.10. Las imágenes de referencia del paquete de rediseño **no** forman parte del juego ni del repositorio.
+
 ## Sin otros recursos
 Tipografías: las del sistema. Efectos y música sintetizados con Web Audio: propios (respaldo y capa base). Arenas (Coliseo, Ruinas del Reino, Santuario de Hielo), obstáculos, banderas, antorchas, iconos de las 30 habilidades, flechas, trampas, humo, insignias de rango y partículas: dibujados por código.
+| Packs gráficos 01–05 (`assets/ui/bg/*`, `assets/ui/icons`, `assets/ui/ranks`, `assets/ui/portraits`, `assets/heroes/art`, `assets/shop`): fondos, 37 íconos de habilidad, insignias de rango, retratos, 6 héroes, 24 apariencias y 57 objetos de tienda | arte original generado con ChatGPT ImageGen (entregados por el dueño el 2026-12-26/27) a partir de la dirección artística propia; WebP optimizados con `tools/assets/prepare_art.py`; los PNG fuente no se versionan. Sin elementos de marcas ni personajes de terceros; sin garantía de exclusividad. |
+| Packs 06 y 07 (`assets/arenas/*`, `assets/fx/*`, `assets/ui/combat/*`): bases y piezas de las 3 arenas, atlas de 12 efectos y marcos de HUD | arte original generado con ChatGPT ImageGen a partir de la dirección artística aprobada por el dueño; convertido a WebP con `tools/assets/prepare_combat_art.py`; los PNG fuente no se versionan. Sin elementos de marcas ni personajes de terceros; sin garantía de exclusividad (entregados por el dueño el 2026-12-27). |
+| Paquete 08 (`assets-src/kaykit-al8/`, `assets/dummy/*`, atlas rehorneados de `assets/sprites/*`): mapas de rugosidad/metal y normales para los 6 modelos y 14 armas, 8 vistas del muñeco de entrenamiento | modelos KayKit (CC0, Kay Lousberg) con materiales y muñeco originales generados con ChatGPT/Blender a partir de la dirección artística propia; licencias KayKit en `licenses/`. Sin elementos de marcas ni personajes de terceros; sin garantía de exclusividad (entregado por el dueño el 2026-12-27). |
+| Paquete 09 (hojas de diseño de los 6 personajes): **sólo referencia**, no se incluye en el juego ni se versiona | arte original generado con ChatGPT; no forma parte del build | — |
+
+## v0.10.1 — ambiente sonoro por arena
+Sintetizado en tiempo de ejecución (ruido filtrado en `src/game/audio.ts`). **No incorpora archivos de audio, muestras ni recursos de terceros**; sin atribución ni licencia que registrar. Detalle: `docs/AUDIO_V0101.md`.

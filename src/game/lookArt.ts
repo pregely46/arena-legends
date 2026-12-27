@@ -81,7 +81,16 @@ async function bustCanvas(look: ResolvedLook): Promise<HTMLCanvasElement | null>
 
 export const lookPortraitKey = (look: ResolvedLook): string => `portL_${look.key}`;
 /** Retrato hexagonal del luchador con su equipamiento (mismo marco que los retratos de clase). Devuelve la clave de la textura. */
-export async function makeLookPortrait(scene: Phaser.Scene, look: ResolvedLook): Promise<string | null> {
+const portraitJobs = new Map<string, Promise<string | null>>();
+/** Un retrato por apariencia: si se pide dos veces a la vez (p. ej. un espejo online con el mismo aspecto) comparten el trabajo. */
+export function makeLookPortrait(scene: Phaser.Scene, look: ResolvedLook): Promise<string | null> {
+  const key = lookPortraitKey(look);
+  if (scene.textures.exists(key)) return Promise.resolve(key);
+  let job = portraitJobs.get(key);
+  if (!job) { job = buildLookPortrait(scene, look).finally(() => portraitJobs.delete(key)); portraitJobs.set(key, job); }
+  return job;
+}
+async function buildLookPortrait(scene: Phaser.Scene, look: ResolvedLook): Promise<string | null> {
   const key = lookPortraitKey(look); if (scene.textures.exists(key)) return key;
   const bust = await bustCanvas(look); if (!bust) return null;
   const src = `${key}_src`; if (scene.textures.exists(src)) scene.textures.remove(src);

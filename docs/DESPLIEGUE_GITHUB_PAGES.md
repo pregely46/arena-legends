@@ -35,3 +35,11 @@ La rama sólo contiene `index.html`, `.nojekyll` y un README. Para actualizar: v
 ## Cambios mínimos hechos para iOS (sin tocar estética ni jugabilidad)
 - `scripts/build.cjs`: metas de app web (`apple-mobile-web-app-capable`, `theme-color`), `100dvh` (la barra de Safari no recorta el juego), `touch-action:none`, sin selección/menú de pulsación larga/zoom por toque, mensaje de error visible en el arranque, aviso `noscript` y aviso tras 30 s de carga.
 - `src/main.ts`: el audio se desbloquea con el primer `touchend`/`click`/`keydown` (iOS no lo permite en `pointerdown`).
+
+## Copia de prueba v0.8 en `/beta/` (sin tocar la versión pública)
+La rama de Pages sirve su raíz tal cual, así que una subcarpeta convive con el `index.html` de la raíz:
+```bash
+scripts/deploy-pages-beta.sh                  # compila y commitea SÓLO beta/index.html (+ README) en claude/arena-legends-pages; aborta si tocara algo fuera de beta/
+git push origin claude/arena-legends-pages
+```
+Resultado: https://pregely46.github.io/arena-legends/beta/ (la raíz sigue igual). Mismo origen (`https://pregely46.github.io`), por lo que `ALLOWED_ORIGINS` de Render ya la admite. Para probar con dos clientes: dos navegadores distintos (o uno normal y uno privado), cada uno con `?profile=nombre` para no compartir datos locales con la versión de la raíz (comparten el mismo `localStorage` de origen). Restaurar la versión anterior de la rama: `claude/arena-legends-pages-backup-v0.7` (apunta al estado v0.7, commit `78c900b`).

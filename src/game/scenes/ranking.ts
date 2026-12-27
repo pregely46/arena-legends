@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
+import { hasArt } from '../artpacks';
 import { ARENA_IDS, ClassId, Difficulty, FIGHTER_IDS } from '../../sim/config';
 import { profile, progress } from '../settings';
-import { button, fit, panel, text, CLASS_COL } from '../ui';
+import { TOK, button, fit, text, CLASS_COL } from '../ui';
+import { GridNav, Row, btnRow } from '../nav';
+import { audio } from '../audio';
 import { screen } from '../screen';
-import { bar, rankBadge, scrollArea } from '../widgets';
+import { bar, dialog, rankBadge, scrollArea } from '../widgets';
 import { t, tk } from '../../i18n';
 import { arenaName, className, diffName, rankLabel } from '../../i18n/game';
 import { fmtDate, fmtDuration } from '../../i18n/meta';
@@ -24,42 +27,60 @@ export class RankingScene extends Phaser.Scene {
   init(d: { tab?: Tab; mode?: 'all' | 'casual' | 'ranked'; cls?: 'all' | ClassId }): void { this.tab = d?.tab ?? 'ranks'; this.fMode = d?.mode ?? 'all'; this.fClass = d?.cls ?? 'all'; }
 
   create(): void {
-    screen(this, t('rk.title'));
-    fit(text(this, 640, 84, t('rk.localNote'), 12, '#e9c870', { align: 'center' }).setOrigin(0.5, 0.5), 1180);
+    const hd = screen(this, t('lobby.nav.compete'), undefined, 'hall', 'bg_ranking');
+    // contexto persistente: esto es la clasificación LOCAL contra la IA (la competición online vive en su propia pantalla)
+    const ctx = this.add.graphics(); ctx.fillStyle(0x1d2028, 0.9); ctx.fillRoundedRect(24, 94, 250, 28, 14); ctx.lineStyle(1.5, TOK.amber, 1); ctx.strokeRoundedRect(24, 94, 250, 28, 14);
+    fit(text(this, 149, 108, t('rk.scope.local'), 13, TOK.amberLCss, { fontStyle: 'bold' }).setOrigin(0.5), 230);
     TABS.forEach((k, i) => {
-      const b = button(this, 400 + i * 160, 118, t(`rk.tab.${k}` as 'rk.tab.ranks'), () => this.scene.restart({ tab: k }), { w: 152, h: 34, size: 13, primary: k === this.tab });
-      b.setSelected(k === this.tab);
+      const x = 560 + i * 170, on = k === this.tab;
+      const tx = text(this, x, 108, t(`rk.tab.${k}` as 'rk.tab.ranks'), 17, on ? TOK.amberLCss : TOK.muted, { fontStyle: 'bold' }).setOrigin(0.5);
+      fit(tx, 160);
+      if (on) this.add.rectangle(x, 128, 120, 3, TOK.amber, 1);
+      const z = this.add.zone(x, 112, 160, 40).setInteractive({ useHandCursor: true }); z.on('pointerup', () => { audio.play('click'); this.scene.restart({ tab: k }); });
     });
-    panel(this, 640, 410, 1180, 520, 0.8);
+    const sw = (e: KeyboardEvent): void => { const i = TABS.indexOf(this.tab); if (e.key === 'ArrowLeft' && i > 0) this.scene.restart({ tab: TABS[i - 1] }); else if (e.key === 'ArrowRight' && i < TABS.length - 1) this.scene.restart({ tab: TABS[i + 1] }); };
+    window.addEventListener('keydown', sw);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('keydown', sw));
+    this.add.rectangle(640, 138, 1240, 1, 0x4a3a2c, 1);
+    const play = button(this, 1010, 654, t('rk.playRanked'), () => this.scene.start('select', { mode: 'ranked' }), { w: 420, h: 64, size: 26, primary: true });
+    const how = button(this, 190, 654, t('rk.how'), () => dialog(this, { title: t('rk.explainTitle'), msg: t('rk.explain'), yes: t('common.back'), info: true, onYes: () => undefined }), { w: 200, h: 38, size: 15 });
+    const onl = button(this, 500, 654, t('rk.online'), () => this.scene.start('account', { tab: 'ranking' }), { w: 360, h: 38, size: 14 });
+    fit(text(this, 640, 700, t('rk.localNote'), 11, '#a89878', { align: 'center' }).setOrigin(0.5, 1), 1200);
+    new GridNav(this, [[hd, btnRow(how), btnRow(onl), btnRow(play)]] as Row[][], { back: () => this.scene.start('menu'), start: [0, 3] });
     if (this.tab === 'ranks') this.ranks(); else if (this.tab === 'history') this.history(); else if (this.tab === 'classes') this.classes(); else this.records();
   }
 
   private ranks(): void {
     const ri = rankInfo(profile.points);
-    rankBadge(this, 150, 235, 110, profile.points);
-    text(this, 230, 190, t('rk.current'), 12, '#c8b890');
-    fit(text(this, 230, 206, rankLabel(ri.rank.id, ri.division).toUpperCase(), 28, ri.rank.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 5 }), 330);
-    text(this, 230, 246, t('rk.pts', { n: profile.points }), 20, '#fff6df', { fontStyle: 'bold' });
-    bar(this, 230, 280, 330, 12, ri.rank.color, ri.frac);
-    fit(text(this, 230, 300, t('pf.bestRank', { rank: rankLabel(rankInfo(profile.bestPoints).rank.id, rankInfo(profile.bestPoints).division), n: profile.bestPoints }), 12, '#c8b890'), 340);
-    fit(text(this, 60, 340, t('rk.rankedRec', { p: profile.rankedPlayed, w: profile.rankedPlayed ? Math.round((100 * profile.rankedWins) / profile.rankedPlayed) : 0 }), 13, '#e9d6a6'), 520);
-    text(this, 60, 376, t('rk.explainTitle'), 13, '#d9b45a', { fontStyle: 'bold' });
-    text(this, 60, 398, t('rk.explain'), 12, '#f4ead6', { wordWrap: { width: 520 }, lineSpacing: 4 });
-    // escalera de rangos
+    // pedestal con la insignia grande y los puntos de división
+    const g = this.add.graphics();
+    // con el fondo de arte (trae su propio podio de trofeos) el pedestal dibujado por código sobraría: queda como respaldo del fondo procedural
+    if (!hasArt('bg:bg_ranking')) {
+      g.fillStyle(0x000000, 0.35); g.fillEllipse(300, 488, 300, 46);
+      g.fillGradientStyle(0x6a5654, 0x6a5654, 0x2a1e22, 0x2a1e22, 1); g.fillRoundedRect(180, 440, 240, 52, 8);
+      g.fillGradientStyle(0x7a6664, 0x7a6664, 0x3a2a2e, 0x3a2a2e, 1); g.fillRoundedRect(210, 414, 180, 30, 8);
+      g.fillStyle(0xa82430, 1); g.fillRect(268, 440, 64, 52);
+    }
+    this.add.image(300, 290, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(ri.rank.color).setAlpha(0.3).setScale(5.5);
+    rankBadge(this, 300, 290, 200, profile.points);
+    fit(text(this, 300, 524, rankLabel(ri.rank.id, ri.division).toUpperCase(), 40, ri.rank.css, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 7 }).setOrigin(0.5), 380);
+    text(this, 300, 560, t('rk.pts', { n: profile.points }), 22, '#fff6df', { fontStyle: 'bold' }).setOrigin(0.5);
+    const nx = ri.next;
+    bar(this, 130, 584, 340, 12, ri.rank.color, ri.frac);
+    fit(text(this, 300, 608, nx ? t('menu.nextRank', { rank: rankLabel(RANKS[Math.min(RANKS.length - 1, nx.index)].id, nx.division), n: nx.min - profile.points }) : t('menu.maxRank'), 13, '#e9c870').setOrigin(0.5), 360);
+    fit(text(this, 300, 628, `${t('pf.bestRank', { rank: rankLabel(rankInfo(profile.bestPoints).rank.id, rankInfo(profile.bestPoints).division), n: profile.bestPoints })} · ${t('rk.rankedRec', { p: profile.rankedPlayed, w: profile.rankedPlayed ? Math.round((100 * profile.rankedWins) / profile.rankedPlayed) : 0 })}`, 12, '#c8b890').setOrigin(0.5), 420);
+    // escalera de rangos (umbrales reales de src/meta/ranks.ts); sólo el rango actual va resaltado
     RANKS.forEach((r, i) => {
-      const k = RANKS.length - 1 - i, y = 196 + i * 66;
-      const cur = r.id === ri.rank.id;
-      const g = this.add.graphics();
-      g.fillStyle(cur ? 0x4a3a14 : 0x1c140c, 0.95); g.fillRoundedRect(640, y - 28, 500, 60, 8); g.lineStyle(cur ? 3 : 1, cur ? 0xffffff : 0x4a3a28, 1); g.strokeRoundedRect(640, y - 28, 500, 60, 8);
-      this.add.image(680, y + 2, `rank_${r.id}`).setDisplaySize(52, 52);
-      fit(text(this, 722, y - 10, tk(`rank.${r.id}`).toUpperCase(), 17, r.css, { fontStyle: 'bold', stroke: '#1a0c04', strokeThickness: 3 }), 250);
-      const nxt = RANKS[k >= 0 ? RANKS.length - 1 - i + 1 : 0];
-      void nxt;
+      const y = 188 + i * 62, cur = r.id === ri.rank.id;
+      const gg = this.add.graphics();
+      if (cur) { gg.fillStyle(0x3a2a14, 0.95); gg.fillRoundedRect(560, y - 27, 680, 56, 8); gg.lineStyle(2.5, TOK.amber, 1); gg.strokeRoundedRect(560, y - 27, 680, 56, 8); }
+      else { gg.lineStyle(1, 0x4a3a2c, 0.8); gg.lineBetween(560, y + 30, 1240, y + 30); }
+      this.add.image(612, y, `rank_${r.id}`).setDisplaySize(50, 50);
+      fit(text(this, 664, y - 11, tk(`rank.${r.id}`).toUpperCase(), 19, r.css, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 3 }), 300);
       const hi = RANKS[RANKS.indexOf(r) + 1];
-      fit(text(this, 722, y + 12, hi ? t('rk.range', { a: r.min, b: hi.min - 1 }) : t('rk.rangeLast', { a: r.min }), 13, '#c8b890'), 250);
-      if (cur) text(this, 1126, y + 2, t('rk.youAreHere'), 14, '#ffe36a', { fontStyle: 'bold' }).setOrigin(1, 0.5);
+      fit(text(this, 664, y + 12, hi ? t('rk.range', { a: r.min, b: hi.min - 1 }) : t('rk.rangeLast', { a: r.min }), 14, '#c8b890'), 300);
+      if (cur) { const bx = 1160; gg.fillStyle(TOK.amber, 1); gg.fillRoundedRect(bx - 38, y - 14, 76, 28, 14); text(this, bx, y, t('rk.you'), 15, '#2a1704', { fontStyle: 'bold' }).setOrigin(0.5); }
     });
-    void ARENA_IDS;
   }
 
   private history(): void {

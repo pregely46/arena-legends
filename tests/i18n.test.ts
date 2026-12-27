@@ -65,6 +65,18 @@ test('cada clase, habilidad, arena, logro, reto y cosmético tiene texto en cada
   }
   setLang('es');
 });
+test('el muñeco de entrenamiento (cls.dummy.*) tiene nombre, lema y rol en los seis idiomas (nunca se ve la clave cruda)', () => {
+  for (const l of langs) {
+    setLang(l);
+    for (const id of Object.keys(CLASSES)) for (const k of ['name', 'tag', 'role']) {
+      const v = tk(`cls.${id}.${k}`);
+      assert.notEqual(v, `cls.${id}.${k}`, `${l}: falta cls.${id}.${k}`);
+      assert.ok(v.length > 0 && !/^cls\./i.test(v));
+    }
+  }
+  setLang('es');
+});
+
 test('detección automática: idioma del navegador, regiones y respaldo en inglés', () => {
   assert.equal(detectLang(['pt-BR']), 'pt'); assert.equal(detectLang(['fr-CA', 'en']), 'fr'); assert.equal(detectLang(['de']), 'de');
   assert.equal(detectLang(['it-IT']), 'it'); assert.equal(detectLang(['es-AR']), 'es'); assert.equal(detectLang(['ja', 'es']), 'es');

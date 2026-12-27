@@ -120,7 +120,7 @@ with sync_playwright() as p:
     ctx, pg = newpage(844, 390); t = Touch(pg, ctx)
     pg.goto(URL + "?profile=t"); until(pg, SC + "==='menu'"); pg.wait_for_timeout(500)
     def tapbtn(scene, find):
-        pos = pg.evaluate(f"(()=>{{const s=window.__game.scene.getScene('{scene}');const o=s.children.list.find(o=>o.label&&o.label.text&&o.label.text.includes('{find}'));if(!o)return null;const m=s.cameras.main;return [o.x-m.scrollX,o.y-m.scrollY]}})()")
+        pos = pg.evaluate(f"(()=>{{const s=window.__game.scene.getScene('{scene}');const L=s.children.list.filter(o=>o.label&&o.label.text);const o=L.find(o=>o.label.text.trim()==='{find}')||L.find(o=>o.label.text.includes('{find}'));if(!o)return null;const m=s.cameras.main;const b=o.getBounds();return [b.centerX-m.scrollX,b.centerY-m.scrollY]}})()")
         if pos: t.tap(pos[0], pos[1])
         return bool(pos)
     check("menú: tocar JUGAR abre la selección", tapbtn('menu', 'JUGAR') and until(pg, SC + "==='select'"))
@@ -182,18 +182,33 @@ with sync_playwright() as p:
     ctx, pg = newpage(844, 390); t = Touch(pg, ctx)
     pg.goto(URL + "?profile=t&debug=1"); until(pg, SC + "==='menu'"); pg.wait_for_timeout(600)
     def tapbtn2(scene, find):
-        pos = pg.evaluate(f"(()=>{{const s=window.__game.scene.getScene('{scene}');const o=s.children.list.find(o=>o.type==='Container'&&o.label&&o.label.text&&o.label.text.includes('{find}'));if(!o)return null;const m=s.cameras.main;return [o.x-m.scrollX,o.y-m.scrollY]}})()")
+        pos = pg.evaluate(f"(()=>{{const s=window.__game.scene.getScene('{scene}');const o=s.children.list.find(o=>o.type==='Container'&&o.label&&o.label.text&&o.label.text.includes('{find}'));if(!o)return null;const m=s.cameras.main;const b=o.getBounds();return [b.centerX-m.scrollX,b.centerY-m.scrollY]}})()")
         if pos: t.tap(pos[0], pos[1])
         return bool(pos)
-    for label, scene in [('PERSONAJES', 'characters'), ('PERFIL', 'profile'), ('DESAFÍOS', 'challenges'), ('LOGROS', 'achievements'), ('CLASIFICACIÓN', 'ranking'), ('CONFIGURACIÓN', 'settings')]:
+    # v0.10: el menú es un lobby (navegación lateral); Logros se abre desde Misiones, Perfil desde la tarjeta de perfil y Ajustes desde el engranaje
+    def tapat(scene, x, y):
+        m = pg.evaluate(f"(()=>{{const c=window.__game.scene.getScene('{scene}').cameras.main;return [c.scrollX,c.scrollY]}})()")
+        t.tap(x - m[0], y - m[1])
+    for label, scene in [('Luchadores', 'characters'), ('Misiones', 'challenges'), ('Competición', 'ranking')]:
         ok = tapbtn2('menu', label) and until(pg, SC + f"==='{scene}'", 8000)
         check(f"menú: tocar {label} abre «{scene}»", ok)
         pg.wait_for_timeout(500)
-        back = tapbtn2(scene, 'VOLVER') or tapbtn2(scene, 'MENÚ')
+        back = tapbtn2(scene, '←')
         check(f"{scene}: tocar VOLVER regresa al menú", back and until(pg, SC + "==='menu'", 8000))
         pg.wait_for_timeout(500)
+    tapat('menu', 200, 116)
+    check("menú: tocar la tarjeta de perfil abre «profile»", until(pg, SC + "==='profile'", 8000)); pg.wait_for_timeout(500)
+    check("profile: tocar ← regresa al menú", tapbtn2('profile', '←') and until(pg, SC + "==='menu'", 8000)); pg.wait_for_timeout(500)
+    tapat('menu', 1236, 40)
+    check("menú: tocar el engranaje abre «settings»", until(pg, SC + "==='settings'", 8000)); pg.wait_for_timeout(500)
+    check("settings: tocar ← regresa al menú", tapbtn2('settings', '←') and until(pg, SC + "==='menu'", 8000)); pg.wait_for_timeout(500)
+    check("menú: Misiones → Logros", tapbtn2('menu', 'Misiones') and until(pg, SC + "==='challenges'", 8000)); pg.wait_for_timeout(500)
+    check("challenges: tocar Logros abre «achievements»", tapbtn2('challenges', 'Logros') and until(pg, SC + "==='achievements'", 8000)); pg.wait_for_timeout(500)
+    check("achievements: tocar ← regresa al menú", tapbtn2('achievements', '←') and until(pg, SC + "==='menu'", 8000)); pg.wait_for_timeout(500)
     # clasificatoria con toques: menú → selección (rango) → combate con partida pendiente
-    check("menú: tocar CLASIFICATORIA abre la selección clasificatoria", tapbtn2('menu', 'CLASIFICATORIA') and until(pg, SC + "==='select'", 8000))
+    tapat('menu', 1000, 548); pg.wait_for_timeout(400); tapat('menu', 640, 314); pg.wait_for_timeout(400)   # selector de modo → Clasificatoria
+    tapat('menu', 1000, 634)                                                                                  # JUGAR
+    check("menú: elegir Clasificatoria y tocar JUGAR abre la selección clasificatoria", until(pg, SC + "==='select'", 8000))
     pg.wait_for_timeout(500)
     check("selección clasificatoria: la dificultad la fija el rango (sin selector)", pg.evaluate("window.__game.scene.getScene('select').mode") == 'ranked')
     check("selección clasificatoria: tocar COMBATIR inicia el combate", tapbtn2('select', 'COMBATIR') and until(pg, SC + "==='fight'", 15000))

@@ -1,7 +1,10 @@
 import { settings } from './settings';
 import { LAYERS, SURFACE_STEP, dataUriBytes, groupSamples, pickVariant } from './audioPlan';
+import { PilotSound } from './pilotSounds';
 
 declare const __AUDIO_PACKS__: { music: Record<string, string>; sfx: Record<string, string> } | undefined;
+/** Pista candidata del piloto (sólo existe en la compilación `--pilot`; en las demás es null y no viaja nada). */
+declare const __PILOT_PACK__: { track: string; mime: string } | null;
 export type MusicTrack = 'menu' | 'combat';
 interface TrackState { el: HTMLAudioElement; gain: GainNode; url: string }
 
@@ -15,6 +18,9 @@ interface TrackState { el: HTMLAudioElement; gain: GainNode; url: string }
  */
 class AudioEngine {
   private ctx: AudioContext | null = null;
+  /** Compresor de salida; se expone para medir el nivel final con ?debug=1. */
+  get outNode(): AudioNode { return this.comp; }
+  private comp!: DynamicsCompressorNode;
   private master!: GainNode; private sfxBus!: GainNode; private musicBus!: GainNode;
   private noiseBuf!: AudioBuffer;
   private musicTimer: number | null = null;
@@ -32,8 +38,17 @@ class AudioEngine {
   private wantTheme = 'coliseum';
   private pauseTimers: Partial<Record<MusicTrack, number>> = {};
   private samplesStarted = false;
+  private ambBus!: GainNode;
+  private ambNoise: AudioBuffer | null = null;
+  private ambCrackle: AudioBuffer | null = null;
+  private amb: { id: string; srcs: AudioScheduledSourceNode[]; out: GainNode } | null = null;
   /** Contadores para pruebas/diagnóstico (se exponen con ?debug=1). */
-  readonly stats = { samplePlays: 0, sampleKeys: 0, tracksCreated: [] as string[], ducks: 0 };
+  readonly stats = { samplePlays: 0, sampleKeys: 0, tracksCreated: [] as string[], ducks: 0, ambStarts: 0, ambLive: 0 };
+  // --- piloto (sólo con la compilación --pilot y el modo «Piloto» elegido)
+  private pilotOn = false; private pilotBuf: AudioBuffer | null = null; private pilotDecoding = false; private pilotReqAt = 0;
+  private pilotTr: { src: AudioBufferSourceNode; gain: GainNode; stopTimer: number } | null = null;
+  private pilotSnd: PilotSound | null = null;
+  readonly pilotStats = { starts: 0, live: 0, maxLive: 0, decodeMs: -1, startMs: -1, frames: 0, rate: 0, loopEnd: 0, failed: false };
   private step = 0;
   private nextTime = 0;
   musicOn = false;
@@ -49,9 +64,10 @@ class AudioEngine {
       this.master = this.ctx.createGain(); this.master.gain.value = 0.9;
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14; comp.ratio.value = 6;
-      this.master.connect(comp); comp.connect(this.ctx.destination);
+      this.master.connect(comp); comp.connect(this.ctx.destination); this.comp = comp;
       this.sfxBus = this.ctx.createGain(); this.sfxBus.connect(this.master);
       this.musicBus = this.ctx.createGain(); this.musicBus.connect(this.master);
+      this.ambBus = this.ctx.createGain(); this.ambBus.connect(this.master);   // ambiente de la arena (v0.10.1): sigue el volumen de efectos
       this.curBus = this.sfxBus;
       // pistas: compuerta de ducking -> ecualizador suave (libera 2–4 kHz para los efectos) -> bus de música
       this.duckGain = this.ctx.createGain();
@@ -67,6 +83,7 @@ class AudioEngine {
     // en iOS el estado puede ser 'interrupted' (llamada, bloqueo): también hay que reanudar
     if (this.ctx.state !== 'running') void this.ctx.resume();
     this.loadSamples();
+    if (AudioEngine.PILOT_AVAILABLE) this.decodePilot();   // piloto: la pista se decodifica con el primer toque (en el selector), no al entrar al combate
     if (needs) { this.applyMusic(); this.primeCombat(); }
   }
 
@@ -80,13 +97,14 @@ class AudioEngine {
     this.primed = true;
     const tr = this.makeTrack('combat'); if (!tr) return;
     const pr = tr.el.play();
-    if (pr) pr.then(() => { if (this.want !== 'combat') tr.el.pause(); }).catch(() => { this.primed = false; });
+    if (pr) pr.then(() => { if (this.want !== 'combat' || this.pilotOn) tr.el.pause(); }).catch(() => { this.primed = false; });
   }
   applyVolumes(): void {
     if (!this.ctx) return;
     this.master.gain.value = settings.master;
     this.sfxBus.gain.value = settings.sfx;
     this.musicBus.gain.value = settings.music * 0.5;
+    this.ambBus.gain.value = settings.sfx;
   }
   suspend(): void { if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend(); }
   resume(): void { if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume(); }
@@ -148,35 +166,36 @@ class AudioEngine {
       case 'bigHit': this.noise(0.22, 0.65, 3000, 200, 1, 'lowpass'); this.tone(90, 0.3, 'sine', 0.7, { slide: 0.3 }); this.tone(1400, 0.08, 'square', 0.1); break;
       case 'magicHit': this.noise(0.2, 0.4, 2000, 400, 1.2, 'bandpass'); this.tone(500, 0.2, 'triangle', 0.25, { slide: 0.4 }); break;
       case 'bash': this.noise(0.14, 0.55, 1800, 250, 1, 'lowpass'); this.tone(75, 0.3, 'sine', 0.8, { slide: 0.5 }); this.tone(1100, 0.2, 'triangle', 0.18, { slide: 0.7 }); break;
-      case 'arcane': this.tone(720, 0.16, 'triangle', 0.22, { slide: 1.8 }); this.tone(1080, 0.12, 'sine', 0.1, { slide: 1.5, delay: 0.02 }); break;
-      case 'fireCharge': this.noise(0.65, 0.3, 300, 1800, 1.5, 'bandpass'); this.tone(160, 0.65, 'sawtooth', 0.08, { slide: 3, attack: 0.3 }); break;
-      case 'fireLaunch': this.noise(0.3, 0.5, 1500, 400, 0.8, 'bandpass'); this.tone(240, 0.25, 'sawtooth', 0.14, { slide: 0.5 }); break;
+      case 'arcane': this.noise(0.28, 0.22, 500, 2200, 1.2, 'bandpass'); this.tone(150, 0.22, 'sine', 0.22, { slide: 0.6, attack: 0.04 }); break;
+      case 'fireCharge': this.noise(0.65, 0.26, 260, 1300, 1.2, 'bandpass'); this.noise(0.65, 0.12, 90, 260, 0.8, 'lowpass'); break;
+      case 'fireLaunch': this.noise(0.34, 0.5, 1300, 380, 0.8, 'bandpass'); this.tone(95, 0.22, 'sine', 0.35, { slide: 0.6 }); break;
       case 'explosion': this.noise(0.7, 0.9, 1800, 60, 0.6, 'lowpass'); this.tone(60, 0.6, 'sine', 0.9, { slide: 0.4 }); this.tone(120, 0.4, 'sawtooth', 0.2, { slide: 0.3 }); break;
       case 'shock': this.noise(0.55, 0.7, 1400, 50, 0.5, 'lowpass'); this.tone(55, 0.7, 'sine', 0.95, { slide: 0.5 }); this.tone(220, 0.5, 'square', 0.12, { slide: 0.3 }); break;
       case 'charge': this.noise(0.3, 0.5, 400, 2200, 0.9, 'bandpass'); this.tone(100, 0.3, 'sawtooth', 0.15, { slide: 2 }); break;
       case 'roll': this.noise(0.14, 0.22, 700, 2200, 0.7, 'bandpass'); break;
-      case 'blink': this.tone(300, 0.22, 'sine', 0.3, { slide: 4 }); this.tone(1800, 0.2, 'triangle', 0.12, { slide: 0.3, delay: 0.05 }); this.noise(0.18, 0.2, 3000, 6000, 2, 'highpass'); break;
-      case 'nova': [1320, 1760, 2093, 2637].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.16, { delay: i * 0.03, slide: 0.98 })); this.noise(0.4, 0.4, 6000, 900, 1, 'highpass'); this.tone(80, 0.35, 'sine', 0.5, { slide: 0.5 }); break;
-      case 'shield': [392, 523, 659, 784].forEach((f, i) => this.tone(f, 0.45, 'triangle', 0.16, { delay: i * 0.045 })); break;
-      case 'shieldBreak': this.noise(0.35, 0.5, 6000, 500, 1, 'highpass'); [1568, 1175, 880].forEach((f, i) => this.tone(f, 0.25, 'square', 0.07, { delay: i * 0.04, slide: 0.5 })); break;
+      case 'blink': this.noise(0.22, 0.3, 700, 3200, 1, 'bandpass'); this.tone(120, 0.18, 'sine', 0.2, { slide: 0.6 }); break;
+      case 'nova': this.noise(0.5, 0.45, 4200, 1200, 0.8, 'bandpass'); this.noise(0.25, 0.3, 6000, 2500, 1, 'highpass', 0.02); this.tone(85, 0.35, 'sine', 0.4, { slide: 0.5 }); break;
+      case 'shield': this.noise(0.3, 0.3, 900, 2200, 1.4, 'bandpass'); this.tone(140, 0.3, 'sine', 0.3, { slide: 0.8, attack: 0.03 }); break;
+      case 'shieldBreak': this.noise(0.35, 0.5, 6000, 500, 1, 'highpass'); this.tone(110, 0.2, 'sine', 0.3, { slide: 0.5 }); break;
       case 'guard': this.tone(180, 0.35, 'square', 0.14, { slide: 1.4 }); this.noise(0.25, 0.35, 3500, 1500, 3, 'bandpass'); this.tone(1200, 0.4, 'triangle', 0.1); break;
-      case 'stun': this.tone(1568, 0.5, 'sine', 0.16); this.tone(2093, 0.4, 'sine', 0.1, { delay: 0.09 }); this.tone(1175, 0.6, 'sine', 0.1, { delay: 0.18 }); break;
+      case 'stun': this.noise(0.12, 0.4, 2500, 900, 1.5, 'bandpass'); this.tone(130, 0.18, 'sine', 0.35, { slide: 0.5 }); break;
       case 'furyCharge': this.noise(0.75, 0.4, 150, 2000, 1.2, 'bandpass'); this.tone(70, 0.75, 'sawtooth', 0.2, { slide: 3.5, attack: 0.5 }); break;
       case 'stormMark': this.tone(220, 1.2, 'sawtooth', 0.1, { slide: 3, attack: 0.9 }); this.noise(1.2, 0.3, 200, 3500, 1, 'bandpass'); break;
-      case 'interrupt': this.tone(900, 0.18, 'square', 0.12, { slide: 0.25 }); this.noise(0.12, 0.4, 3000, 400, 1, 'lowpass'); break;
-      case 'deny': this.tone(130, 0.12, 'square', 0.07, { slide: 0.8 }); break;
-      case 'ready': this.tone(1318, 0.12, 'sine', 0.08); this.tone(1760, 0.18, 'sine', 0.07, { delay: 0.06 }); break;
-      case 'tick': this.tone(660, 0.12, 'square', 0.14); break;
-      case 'go': this.tone(880, 0.35, 'square', 0.16); this.tone(1320, 0.45, 'square', 0.12, { delay: 0.02 }); this.noise(0.3, 0.3, 800, 3000, 1, 'bandpass'); break;
-      case 'click': this.tone(520, 0.06, 'square', 0.1); this.tone(780, 0.07, 'triangle', 0.08, { delay: 0.02 }); break;
-      case 'hover': this.tone(440, 0.04, 'triangle', 0.04); break;
-      case 'win': [523, 659, 784, 1046, 1318].forEach((f, i) => { this.tone(f, 0.55, 'triangle', 0.2, { delay: i * 0.11 }); this.tone(f / 2, 0.55, 'sine', 0.14, { delay: i * 0.11 }); }); break;
-      case 'lose': [392, 349, 311, 262].forEach((f, i) => this.tone(f, 0.6, 'sawtooth', 0.09, { delay: i * 0.2, slide: 0.9 })); break;
-      case 'draw': [440, 440, 392].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.13, { delay: i * 0.18 })); break;
-      case 'rankup': [392, 523, 659, 784, 1046, 1318, 1568].forEach((f, i) => { this.tone(f, 0.7, 'triangle', 0.2, { delay: i * 0.09 }); this.tone(f / 2, 0.7, 'sine', 0.12, { delay: i * 0.09 }); }); this.noise(0.9, 0.25, 3000, 9000, 1, 'highpass', 0.5); break;
-      case 'levelup': [523, 659, 784, 1046].forEach((f, i) => { this.tone(f, 0.4, 'triangle', 0.16, { delay: i * 0.08 }); this.tone(f * 2, 0.3, 'sine', 0.06, { delay: i * 0.08 }); }); break;
-      case 'unlock': this.tone(988, 0.3, 'triangle', 0.14); this.tone(1319, 0.5, 'triangle', 0.14, { delay: 0.1 }); this.noise(0.3, 0.12, 4000, 9000, 1, 'highpass', 0.3); break;
-      case 'rankdown': [392, 330, 262].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.14, { delay: i * 0.15, slide: 0.9 })); break;
+      case 'interrupt': this.noise(0.14, 0.45, 3000, 400, 1, 'lowpass'); this.tone(120, 0.14, 'sine', 0.3, { slide: 0.4 }); break;
+      case 'deny': this.noise(0.05, 0.12, 900, 400, 1, 'lowpass'); break;
+      case 'ready': this.noise(0.04, 0.1, 2500, 1500, 1, 'bandpass'); break;
+      case 'buy': this.noise(0.06, 0.25, 4000, 1500, 1.5, 'bandpass'); this.tone(100, 0.12, 'sine', 0.2, { slide: 0.6 }); break;
+      case 'tickLast': case 'tick': this.tone(80, 0.3, 'sine', 0.8, { slide: 0.55 }); this.noise(0.18, 0.4, 700, 150, 0.8, 'lowpass'); break;
+      case 'go': this.tone(70, 0.5, 'sine', 0.85, { slide: 0.6 }); this.noise(0.45, 0.45, 1800, 200, 0.7, 'lowpass'); this.tone(210, 0.6, 'triangle', 0.06, { slide: 0.98 }); break;
+      case 'click': this.noise(0.04, 0.2, 1800, 700, 1, 'bandpass'); break;
+      case 'hover': this.noise(0.02, 0.05, 1500, 900, 1, 'bandpass'); break;
+      case 'win': this.tone(70, 0.7, 'sine', 0.8, { slide: 0.6 }); this.noise(0.6, 0.35, 1500, 200, 0.7, 'lowpass'); break;
+      case 'lose': this.tone(55, 0.9, 'sine', 0.7, { slide: 0.6 }); this.noise(0.7, 0.25, 600, 120, 0.7, 'lowpass'); break;
+      case 'draw': this.tone(65, 0.6, 'sine', 0.6, { slide: 0.7 }); break;
+      case 'rankup': this.tone(90, 0.9, 'sine', 0.7, { slide: 0.7 }); this.noise(0.8, 0.25, 3000, 800, 1, 'bandpass'); break;
+      case 'levelup': this.tone(100, 0.5, 'sine', 0.5, { slide: 0.7 }); this.noise(0.4, 0.2, 3000, 1000, 1, 'bandpass'); break;
+      case 'unlock': this.tone(110, 0.35, 'sine', 0.4, { slide: 0.7 }); this.noise(0.25, 0.15, 3500, 1200, 1, 'bandpass'); break;
+      case 'rankdown': this.tone(60, 0.6, 'sine', 0.55, { slide: 0.6 }); break;
       case 'ko': this.tone(70, 0.9, 'sine', 0.9, { slide: 0.3 }); this.noise(0.9, 0.6, 1500, 80, 0.7, 'lowpass'); break;
       // ---- v0.5: sonidos propios de cada clase (todo sintetizado)
       case 'daggerSwing': this.noise(0.1, 0.3, 2400, 6000, 1.2, 'bandpass'); this.tone(900, 0.07, 'triangle', 0.05, { slide: 1.8 }); break;
@@ -245,12 +264,12 @@ class AudioEngine {
     void Promise.all([worker(), worker(), worker()]).then(() => { this.groups = groupSamples([...this.samples.keys()]); this.stats.sampleKeys = this.samples.size; });
   }
 
-  private sample(key: string, gain: number, rate?: [number, number]): void {
+  private sample(key: string, gain: number, rate?: [number, number], dest?: AudioNode): void {
     const buf = this.samples.get(key); if (!buf) return;
     const c = this.ctx!; const src = c.createBufferSource(); src.buffer = buf;
     src.playbackRate.value = rate ? rate[0] + Math.random() * (rate[1] - rate[0]) : 1 + (Math.random() - 0.5) * 0.08;
     const g = c.createGain(); g.gain.value = gain * (0.9 + Math.random() * 0.2);
-    src.connect(g); g.connect(this.sfxBus); src.start();
+    src.connect(g); g.connect(dest ?? this.sfxBus); src.start();
     this.stats.samplePlays++;
   }
 
@@ -282,6 +301,133 @@ class AudioEngine {
     g.cancelScheduledValues(now); g.setTargetAtTime(1 - depth, now, 0.02); g.setTargetAtTime(1, now + 0.2, 0.25);
   }
 
+  // ---------------------------------------------------------------- piloto de música y sonido de combate
+  /** ¿Esta compilación incluye el piloto? */
+  static readonly PILOT_AVAILABLE = typeof __PILOT_PACK__ !== 'undefined' && !!__PILOT_PACK__;
+  get pilotMode(): boolean { return this.pilotOn; }
+  /** Activa/desactiva el modo «Piloto» (música candidata + sonidos nuevos). Sólo cambia la presentación; «Original» deja todo como estaba. */
+  setPilot(on: boolean): void {
+    this.pilotOn = on && AudioEngine.PILOT_AVAILABLE;
+    if (this.pilotOn) this.decodePilot(); else { this.pilotSnd?.stopAll(); }
+    this.applyMusic();
+  }
+  /** Decodifica la pista una sola vez (FLAC → AudioBuffer). Al terminar vuelve a aplicar la música si el combate ya la pidió. */
+  decodePilot(): void {
+    if (this.pilotBuf || this.pilotDecoding || !this.ctx || typeof __PILOT_PACK__ === 'undefined' || !__PILOT_PACK__) return;
+    this.pilotDecoding = true; const ctx = this.ctx, t0 = performance.now();
+    const bytes = dataUriBytes(__PILOT_PACK__.track).buffer as ArrayBuffer;
+    const ok = (b: AudioBuffer): void => {
+      this.pilotBuf = b; this.pilotDecoding = false; this.pilotStats.decodeMs = Math.round(performance.now() - t0);
+      this.pilotStats.frames = b.length; this.pilotStats.rate = b.sampleRate; this.applyMusic();
+    };
+    const bad = (): void => { this.pilotDecoding = false; this.pilotStats.failed = true; };
+    try { const r = ctx.decodeAudioData(bytes, ok, bad); if (r && typeof r.then === 'function') r.then(ok, bad); } catch { bad(); }
+  }
+  private startPilotTrack(): void {
+    const c = this.ctx; if (!c) return;
+    const lvl = 1.0, now = c.currentTime;
+    if (this.pilotTr) {   // ya hay una instancia (p. ej. revancha mientras se apagaba): se reutiliza, nunca se crea una segunda
+      window.clearTimeout(this.pilotTr.stopTimer);
+      this.pilotTr.gain.gain.cancelScheduledValues(now); this.pilotTr.gain.gain.setTargetAtTime(lvl, now, 0.3); return;
+    }
+    if (!this.pilotBuf) { this.decodePilot(); return; }
+    const src = c.createBufferSource(); src.buffer = this.pilotBuf; src.loop = true; src.loopStart = 0; src.loopEnd = this.pilotBuf.duration;
+    const gain = c.createGain(); gain.gain.value = 0; src.connect(gain); gain.connect(this.trackIn);
+    src.start(); gain.gain.setTargetAtTime(lvl, now, 0.4);
+    this.pilotTr = { src, gain, stopTimer: 0 };
+    const S = this.pilotStats; S.starts++; S.live++; S.maxLive = Math.max(S.maxLive, S.live); S.loopEnd = src.loopEnd;
+    S.startMs = this.pilotReqAt ? Math.round(performance.now() - this.pilotReqAt) : -1;
+  }
+  private stopPilotTrack(): void {
+    const tr = this.pilotTr, c = this.ctx; if (!tr || !c) return;
+    window.clearTimeout(tr.stopTimer);
+    tr.gain.gain.cancelScheduledValues(c.currentTime); tr.gain.gain.setTargetAtTime(0, c.currentTime, 0.15);
+    tr.stopTimer = window.setTimeout(() => {
+      if (this.pilotTr !== tr) return; this.pilotTr = null;
+      try { tr.src.stop(); } catch { /* ya parada */ } tr.src.disconnect(); tr.gain.disconnect(); this.pilotStats.live--;
+    }, 700);
+  }
+  /** Sonidos del piloto (null si el modo Piloto no está activo o el audio aún no se desbloqueó). */
+  pilot(): PilotSound | null {
+    if (!this.pilotOn || !this.ctx || this.ctx.state !== 'running') return null;
+    if (!this.pilotSnd) this.pilotSnd = new PilotSound({ ctx: this.ctx, out: this.sfxBus, noise: this.noiseBuf, group: (p, g, r, d) => this.playGroup(p, g, r, d) });
+    return this.pilotSnd;
+  }
+  /** Reproduce una muestra del grupo (plateM, woodL…) con variante, tono y volumen aleatorios. */
+  playGroup(prefix: string, gain: number, rate?: [number, number], dest?: AudioNode): void {
+    const keys = this.groups.get(prefix); if (!keys || !this.ctx) return;
+    const key = pickVariant(keys, this.lastPick.get(prefix), Math.random()); if (!key) return;
+    this.lastPick.set(prefix, key); this.sample(key, gain, rate, dest);
+  }
+  /** Baja la música un instante (los golpes del piloto usan el mismo ducking que el resto). */
+  duckMusic(depth: number): void { if (this.ctx) this.duck(depth); }
+
+  // ---------------------------------------------------------------- ambiente de la arena (v0.10.1)
+  /**
+   * Cama sonora baja y continua por arena, SINTETIZADA con ruido filtrado y modulación lenta (sin tonos puros ni melodías):
+   * Coliseo = público lejano + brasas, Ruinas = viento y hojas, Santuario = aire frío. Vive mientras se pide la música de combate
+   * de esa arena y se corta con el resto de salidas (`music(null)`), con la pestaña oculta o con los efectos en 0. Sólo hay una cama a la vez.
+   */
+  ambiencePlaying(): string | null { return this.amb?.id ?? null; }
+  private applyAmbience(): void {
+    const id = this.want === 'combat' && !document.hidden ? this.wantTheme : null;
+    if (!id || !this.ctx) { this.stopAmb(); return; }
+    if (this.amb?.id === id) return;
+    this.startAmb(id);
+  }
+  private makeAmbBuffers(): void {
+    const c = this.ctx!; const sr = c.sampleRate;
+    if (!this.ambNoise) {
+      this.ambNoise = c.createBuffer(1, sr * 8, sr); const d = this.ambNoise.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;                                            // ruido rosado (Paul Kellet, 3 polos): menos «siseo» que el blanco
+      for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+    }
+    if (!this.ambCrackle) {
+      this.ambCrackle = c.createBuffer(1, sr * 6, sr); const d = this.ambCrackle.getChannelData(0);
+      for (let n = 0; n < 34; n++) {                                         // ≈6 chasquidos por segundo, cada uno una ráfaga corta con caída exponencial
+        const at = Math.floor(Math.random() * (d.length - sr * 0.05)); const len = Math.floor(sr * (0.002 + Math.random() * 0.006)); const a = 0.3 + Math.random() * 0.7;
+        for (let i = 0; i < len; i++) d[at + i] += (Math.random() * 2 - 1) * a * Math.exp(-i / (len * 0.35));
+      }
+    }
+  }
+  private startAmb(id: string): void {
+    const c = this.ctx!; this.stopAmb(); this.makeAmbBuffers();
+    const srcs: AudioScheduledSourceNode[] = []; const out = c.createGain(); out.gain.value = 0; out.connect(this.ambBus);
+    const loop = (buf: AudioBuffer): AudioBufferSourceNode => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; srcs.push(s); s.start(0, Math.random() * (buf.duration - 0.5)); return s; };
+    const filt = (type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
+    const lfo = (rate: number, depth: number, target: AudioParam): void => { const o = c.createOscillator(); o.frequency.value = rate; const g = c.createGain(); g.gain.value = depth; o.connect(g); g.connect(target); o.start(); srcs.push(o); };
+    /** una capa de ruido: fuente -> filtros -> ganancia (con modulación lenta opcional del nivel y de la frecuencia del primer filtro) */
+    const layer = (buf: AudioBuffer, fs: BiquadFilterNode[], level: number, mod?: { rate: number; depth: number }, sweep?: { rate: number; hz: number }): void => {
+      const g = c.createGain(); g.gain.value = level; let n: AudioNode = loop(buf);
+      for (const f of fs) { n.connect(f); n = f; }
+      n.connect(g); g.connect(out);
+      if (mod) lfo(mod.rate, mod.depth, g.gain);
+      if (sweep) lfo(sweep.rate, sweep.hz, fs[0].frequency);
+    };
+    const N = this.ambNoise!, K = this.ambCrackle!;
+    if (id === 'ruins') {
+      layer(N, [filt('bandpass', 520, 1.1)], 0.075, { rate: 0.11, depth: 0.03 }, { rate: 0.07, hz: 240 });          // viento
+      layer(N, [filt('highpass', 3200, 0.6), filt('lowpass', 7000, 0.6)], 0.016, { rate: 0.23, depth: 0.011 });       // hojas
+      layer(N, [filt('lowpass', 160, 0.7)], 0.05, { rate: 0.05, depth: 0.02 });                                       // aire abierto
+    } else if (id === 'sanctuary') {
+      layer(N, [filt('lowpass', 520, 0.5)], 0.085, { rate: 0.06, depth: 0.03 });                                      // aire frío
+      layer(N, [filt('bandpass', 2900, 2.2)], 0.012, { rate: 0.09, depth: 0.011 });                                   // soplo fino, casi siempre muy bajo
+      layer(N, [filt('lowpass', 110, 0.7)], 0.05);                                                                    // grave de cámara amplia
+    } else {
+      layer(N, [filt('bandpass', 640, 0.6)], 0.075, { rate: 0.13, depth: 0.025 });                                    // público lejano
+      layer(N, [filt('bandpass', 1500, 0.8)], 0.03, { rate: 0.21, depth: 0.014 });                                    // murmullo
+      layer(N, [filt('lowpass', 140, 0.7)], 0.05);                                                                    // resonancia del recinto
+      layer(K, [filt('highpass', 1800, 0.7)], 0.03);                                                                  // brasas
+    }
+    out.gain.setTargetAtTime(1, c.currentTime, 0.8);
+    this.amb = { id, srcs, out }; this.stats.ambStarts++; this.stats.ambLive++;
+  }
+  private stopAmb(): void {
+    const a = this.amb; if (!a) return; this.amb = null;
+    const c = this.ctx; if (c) { a.out.gain.cancelScheduledValues(c.currentTime); a.out.gain.setTargetAtTime(0, c.currentTime, 0.2); }
+    window.setTimeout(() => { for (const s of a.srcs) { try { s.stop(); } catch { /* ya detenida */ } s.disconnect(); } a.out.disconnect(); this.stats.ambLive--; }, 1400);
+  }
+
   // ---------------------------------------------------------------- pistas de música (v0.5.2)
   /**
    * Pide la música de una escena: 'menu' (menú, selección, ajustes, estadísticas, resultados), 'combat' (partida) o null (silencio).
@@ -289,6 +435,7 @@ class AudioEngine {
    */
   music(track: MusicTrack | null, fallbackTheme = 'coliseum'): void {
     this.want = track; this.wantTheme = fallbackTheme;
+    if (track === 'combat') this.pilotReqAt = performance.now();
     this.applyMusic();
   }
 
@@ -318,12 +465,17 @@ class AudioEngine {
 
   private applyMusic(): void {
     if (!this.ctx) return;
-    const want = this.want; const real = want !== null && this.hasTrack(want);
+    const want = this.want; const pilotWant = this.pilotOn && want === 'combat'; const real = want !== null && !pilotWant && this.hasTrack(want);
     for (const t of ['menu', 'combat'] as MusicTrack[]) {
       if (t === want && real) this.fadeIn(t); else this.fadeOut(t);
     }
-    // sin pista real: la música de combate sigue siendo la sintetizada de v0.5; el menú, silencio
-    if (want === 'combat' && !real) this.startMusic(this.wantTheme); else this.stopMusic();
+    if (pilotWant) { this.stopMusic(); this.tracks.combat?.el.pause(); this.startPilotTrack(); }   // piloto: la pista candidata sustituye a la de combate (una sola instancia)
+    else {
+      this.stopPilotTrack();
+      // sin pista real: la música de combate sigue siendo la sintetizada de v0.5; el menú, silencio
+      if (want === 'combat' && !real) this.startMusic(this.wantTheme); else this.stopMusic();
+    }
+    this.applyAmbience();
   }
 
   private fadeIn(t: MusicTrack): void {
@@ -347,7 +499,7 @@ class AudioEngine {
   /** Al volver a la pestaña/app (iOS suspende el audio en segundo plano) se reanuda lo que corresponda. */
   onVisibility(): void {
     if (!this.ctx) return;
-    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); return; }
+    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); this.stopPilotTrack(); this.applyAmbience(); return; }
     if (this.ctx.state !== 'running') void this.ctx.resume();
     this.applyMusic();
   }

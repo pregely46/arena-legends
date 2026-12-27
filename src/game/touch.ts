@@ -208,7 +208,7 @@ export class TouchControls {
       const ready = left <= 0.001;
       g.fillStyle(down ? 0x7a5518 : 0x120a06, (down ? 0.85 : 0.55) * a + 0.15); g.fillCircle(b.x, b.y, b.r);
       g.lineStyle(slot === 'basic' ? 5 : 4, ready ? GOLD : 0x6a5a40, ready ? Math.min(1, 0.9 * a + 0.2) : 0.7); g.strokeCircle(b.x, b.y, b.r);
-      const ic = this.icons.get(b.key); ic?.setAlpha(Math.min(1, a + 0.25)).setTint(ready ? 0xffffff : 0x8a8a8a);
+      const ic = this.icons.get(b.key); ic?.setAlpha(Math.min(1, a + 0.25)).setTint(ready ? 0xffffff : 0x8a8a8a).setDisplaySize(b.r * 1.55, b.r * 1.55); // tamaño fijo cada cuadro (nada puede dejarlo en el tamaño nativo del PNG)
       const nm = this.nums.get(b.key);
       if (slot !== 'basic' && !ready) {
         // barrido de recarga + segundos restantes

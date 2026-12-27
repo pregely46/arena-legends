@@ -3,7 +3,9 @@ import { t } from '../i18n';
 import { COS_BY_ID } from '../meta/cosmetics';
 import { rankInfo } from '../meta/ranks';
 import { glyphKey } from './glyphs';
-import { FONT_UI, GOLD, button, hexPoints, text } from './ui';
+import { FONT_UI, GOLD, button, fit, hexPoints, text } from './ui';
+import { audio } from './audio';
+import { shop } from './settings';
 
 /** Componentes de interfaz reutilizables: barras, insignias de rango, avatares con marco, listas con desplazamiento y avisos. */
 
@@ -127,7 +129,7 @@ export function onKeys(scene: Phaser.Scene, fn: (e: KeyboardEvent) => void): voi
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off); scene.events.once(Phaser.Scenes.Events.DESTROY, off);
 }
 
-export interface DialogOpts { title: string; msg: string; yes: string; no?: string; onYes: () => void; onNo?: () => void; danger?: boolean }
+export interface DialogOpts { title: string; msg: string; yes: string; no?: string; onYes: () => void; onNo?: () => void; danger?: boolean; info?: boolean }
 /**
  * Cuadro de confirmación modal: tapa la pantalla, captura el teclado (← → ENTER ESC) y se cierra solo.
  * Devuelve `close`. Se usa para acciones destructivas (borrar progreso, importar copia) con confirmación explícita.
@@ -141,23 +143,50 @@ export function dialog(scene: Phaser.Scene, o: DialogOpts): () => void {
   const tt = text(scene, 640, 238, o.title, 30, o.danger ? '#ff9a8a' : '#ffe9a0', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6, align: 'center' }).setOrigin(0.5).setDepth(D + 2);
   const mm = text(scene, 640, 330, o.msg, 17, '#f0d9a8', { align: 'center', lineSpacing: 6, wordWrap: { width: 700 } }).setOrigin(0.5).setDepth(D + 2);
   objs.push(bg, g, tt, mm);
-  let idx = 1; // el foco empieza en CANCELAR: una pulsación de ENTER accidental nunca confirma
+  let idx = o.info ? 0 : 1; // el foco empieza en CANCELAR: una pulsación de ENTER accidental nunca confirma
   const btns: { b: ReturnType<typeof button>; fn: () => void }[] = [];
   const close = (): void => { window.removeEventListener('keydown', key, true); for (const x of [...objs, ...btns.map(b => b.b)]) x.destroy(); };
   const yes = (): void => { close(); o.onYes(); }, no = (): void => { close(); o.onNo?.(); };
-  const b1 = button(scene, 480, 430, o.yes, yes, { w: 280, h: 52, size: 20, depth: D + 2 });
-  const b2 = button(scene, 800, 430, o.no ?? t('common.cancel'), no, { w: 280, h: 52, size: 20, primary: true, depth: D + 2 });
-  btns.push({ b: b1, fn: yes }, { b: b2, fn: no });
+  // `info`: aviso de lectura con un único botón central (sin confirmar nada)
+  const b1 = o.info ? null : button(scene, 480, 430, o.yes, yes, { w: 280, h: 52, size: 20, depth: D + 2 });
+  const b2 = button(scene, o.info ? 640 : 800, 430, o.info ? o.yes : o.no ?? t('common.cancel'), no, { w: 280, h: 52, size: 20, primary: true, depth: D + 2 });
+  if (b1) btns.push({ b: b1, fn: yes });
+  btns.push({ b: b2, fn: no });
   const paint = (): void => btns.forEach((x, i) => x.b.setFocused(i === idx));
   paint();
   const hint = text(scene, 640, 478, t('dlg.hint'), 12, '#a89878').setOrigin(0.5).setDepth(D + 2); objs.push(hint);
   function key(e: KeyboardEvent): void {
     e.stopPropagation(); e.preventDefault();
-    if (e.key === 'ArrowLeft') idx = 0; else if (e.key === 'ArrowRight') idx = 1;
+    if (o.info) { /* sólo un botón */ } else if (e.key === 'ArrowLeft') idx = 0; else if (e.key === 'ArrowRight') idx = 1;
     else if (e.key === 'Enter' || e.key === ' ') { btns[idx].fn(); return; } else if (e.key === 'Escape') { no(); return; }
     paint();
   }
   window.addEventListener('keydown', key, true);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, close);
   return close;
+}
+
+/** Saldo (monedas y gemas de arena del perfil LOCAL) con zona táctil que abre la tienda. Reutilizado por las pantallas del v0.10. */
+export function wallet(scene: Phaser.Scene, rightX: number, y: number, onClick?: () => void): void {
+  const w = 232, x0 = rightX - w;
+  const g = scene.add.graphics(); g.fillStyle(0x0a0608, 0.62); g.fillRoundedRect(x0, y - 22, w, 44, 22);
+  glyph(scene, x0 + 28, y, 'coin', 24, 0xffc84a); fit(text(scene, x0 + 52, y, String(shop.coins), 19, '#ffe9a0', { fontStyle: 'bold' }).setOrigin(0, 0.5), 66);
+  glyph(scene, x0 + 138, y, 'gem', 22, 0xc080ff); fit(text(scene, x0 + 160, y, String(shop.gems), 19, '#e6ccff', { fontStyle: 'bold' }).setOrigin(0, 0.5), 60);
+  if (onClick) { const z = scene.add.zone(x0 + w / 2, y, w, 44).setInteractive({ useHandCursor: true }); z.on('pointerup', onClick); }
+}
+
+/** Encabezado común de pantalla (v0.10): flecha de volver, marca pequeña y título. Devuelve la fila de teclado de «volver». */
+export function header(scene: Phaser.Scene, label: string, back: () => void): { row: { focus(v: boolean): void; enter(): void; hover: Phaser.GameObjects.GameObject } } {
+  const g = scene.add.graphics(); g.fillGradientStyle(0x0a0608, 0x0a0608, 0x0a0608, 0x0a0608, 0.85, 0.85, 0, 0); g.fillRect(-400, 0, 2100, 84);
+  g.lineStyle(1, 0x4a3a2c, 1); g.lineBetween(-400, 80, 1700, 80);
+  const box = scene.add.container(40, 42);
+  const arrow = text(scene, 0, 0, '←', 34, '#f3ebdd', { fontStyle: 'bold' }).setOrigin(0.5);
+  const ring = scene.add.graphics();
+  const z = scene.add.zone(0, 0, 60, 60).setInteractive({ useHandCursor: true }); z.on('pointerup', () => { audio.play('click'); back(); });
+  box.add([ring, arrow, z]);
+  (box as unknown as { label: unknown }).label = arrow;   // las pruebas táctiles localizan el botón por su rótulo
+  fit(text(scene, 84, 42, 'ARENA LEGENDS', 15, '#d9b45a', { fontFamily: 'Georgia, serif', fontStyle: 'bold' }).setOrigin(0, 0.5), 170);
+  scene.add.rectangle(262, 42, 1, 34, 0xffffff, 0.2);
+  fit(text(scene, 282, 42, label, 30, '#f3ebdd', { fontStyle: 'bold' }).setOrigin(0, 0.5), 600);
+  return { row: { focus: v => { ring.clear(); if (v) { ring.lineStyle(3, 0xffffff, 1); ring.strokeCircle(0, 0, 26); } arrow.setColor(v ? '#ffd166' : '#f3ebdd'); }, enter: () => back(), hover: z } };
 }

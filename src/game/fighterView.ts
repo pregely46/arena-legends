@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { settings } from './settings';
 import { ClassId, SlotId } from '../sim/config';
 import { Fighter, Match } from '../sim/match';
+import { dummyReady, artTexKey } from './dummyArt';
+import { dirIndex } from './dirs';
 import { OUT, Painter, TILT, V3, add3, lerp3, mul3, norm3, planeAxes, shade, v3 } from './rig';
 
 /** Lo mínimo que necesita la vista para dibujar a un luchador (la sim real o una vista previa de menú). */
@@ -75,17 +77,20 @@ export class FighterView {
   private turnLean = 0;
   /** Posición actual en pantalla de la cabeza, para interfaz y efectos. */
   headS = { x: 0, y: 0 };
+  /** v0.10 (pack 08): el muñeco de entrenamiento se dibuja con su arte de 8 vistas; los estados (aturdimiento…), el destello y la estela siguen siendo los de esta clase. */
+  private dummyImg: Phaser.GameObjects.Image | null = null;
 
   constructor(readonly scene: Phaser.Scene, readonly cls: ClassId, readonly side: number) {
+    if (cls === 'dummy' && dummyReady(scene)) this.dummyImg = scene.add.image(0, 0, artTexKey, 'dS').setOrigin(112 / 224, 192.64 / 224);
     this.shadow = scene.add.graphics();
     this.g = scene.add.graphics();
     this.glow = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     this.trail = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
   }
 
-  destroy(): void { this.shadow.destroy(); this.g.destroy(); this.glow.destroy(); this.trail.destroy(); }
+  destroy(): void { this.dummyImg?.destroy(); this.shadow.destroy(); this.g.destroy(); this.glow.destroy(); this.trail.destroy(); }
   setPreviewScale(k: number): void { this.scale = k * 1.3; }
-  setVisible(v: boolean): void { this.shadow.setVisible(v); this.g.setVisible(v); this.glow.setVisible(v); this.trail.setVisible(v); }
+  setVisible(v: boolean): void { this.dummyImg?.setVisible(v); this.shadow.setVisible(v); this.g.setVisible(v); this.glow.setVisible(v); this.trail.setVisible(v); }
 
   /** Un ataque o hechizo se resolvió: reproduce el golpe (el impacto visual coincide con el daño real). */
   triggerAction(slot: SlotId, dur: number): void { this.anim = { kind: slot, t: 0, dur }; this.tipHist.length = 0; }
@@ -146,7 +151,8 @@ export class FighterView {
     const P = new Painter(g, ox, oy - bob * k, yaw, pitch, crouch, sway);
     P.scale = k;
 
-    if (this.cls === 'dummy') this.drawDummy(P, s, hurt);
+    if (this.cls === 'dummy' && this.dummyImg) this.drawDummyArt(s, ox, oy, k, hurt, reduceFlash);
+    else if (this.cls === 'dummy') this.drawDummy(P, s, hurt);
     else if (this.cls === 'warrior') this.drawWarrior(P, s, dt, hurt);
     else this.drawMage(P, s, dt, hurt);
     P.flush();
@@ -468,6 +474,15 @@ export class FighterView {
       gl.lineStyle(2, 0xc9a4ff, 0.5); gl.strokeEllipse(pt.x, pt.y - 4 * k, 44 * k, 16 * k);
       gl.fillStyle(0xb08aff, 0.25); gl.fillCircle(pt.x, pt.y, 22 * k);
     }
+  }
+
+  /** Muñeco del pack 08: la vista (de 8) sale de hacia dónde mira; al recibir un golpe se balancea sobre su base. Sólo dibujo: no toca vida, hitbox ni daño. */
+  private drawDummyArt(s: ViewState, ox: number, oy: number, k: number, hurt: number, reduceFlash: boolean): void {
+    const im = this.dummyImg!;
+    const d = ['dN', 'dNE', 'dE', 'dSE', 'dS', 'dSW', 'dW', 'dNW'][dirIndex(s.face)];
+    im.setFrame(d).setPosition(ox, oy).setScale(k / 1.3).setDepth(oy + 0.1).setAngle(Math.sin(this.t * 14) * hurt * 7);
+    if (this.flashT > 0 && !reduceFlash) im.setTintFill(0xffffff); else im.clearTint();
+    this.headS = { x: ox, y: oy - 118 * (k / 1.3) };
   }
 
   private drawDummy(P: Painter, s: ViewState, hurt: number): void {

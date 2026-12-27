@@ -6,6 +6,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /**
  * Generador de sprites (herramienta de desarrollo, NO forma parte del juego).
@@ -29,6 +30,16 @@ function setup(cfg) {
   renderer.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene();
   R = { renderer, scene, W, H, SS, cfg };
+  // Studio reflections ONLY in the AL8 offline sprite baker. No texture in the game.
+  if (cfg.al8) {
+    const studio = new RoomEnvironment();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const reflection = pmrem.fromScene(studio, 0.08);
+    scene.environment = reflection.texture;
+    scene.environmentIntensity = 0.55;
+    studio.dispose(); pmrem.dispose();
+    R.reflection = reflection;
+  }
   // iluminación: hemisférica + luz principal (arriba-izquierda-delante) + relleno frío + luz de borde tenue
   const L = cfg.light || {};
   scene.add(new THREE.HemisphereLight(0xfff4e0, 0x6a6480, L.hemi ?? 1.5));
@@ -54,7 +65,7 @@ async function buildCharacter(job) {
     if (o.isMesh) {
       o.frustumCulled = false;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of ms) { if (m.metalness !== undefined) m.metalness = Math.min(m.metalness, job.metalness ?? 0.15); if (job.roughness !== undefined) m.roughness = job.roughness; m.side = THREE.DoubleSide; if (m.map) m.map.anisotropy = 4; }
+      for (const m of ms) { if (m.metalness !== undefined && !(R.cfg.al8 && m.metalnessMap)) m.metalness = Math.min(m.metalness, job.metalness ?? 0.15); if (job.roughness !== undefined) m.roughness = job.roughness; m.side = THREE.DoubleSide; if (m.map) m.map.anisotropy = 4; }
     }
   });
   // tinte (v0.5): desplaza el matiz de los píxeles de la textura cuyo matiz cae en [from,to] (grados), p. ej. sólo los verdes
@@ -102,7 +113,7 @@ async function buildCharacter(job) {
       if (myBones.some(b => !b)) throw new Error('hueso sin equivalente para ' + sm.name);
       const nm = new THREE.SkinnedMesh(sm.geometry, sm.material.clone());
       nm.name = sm.name; nm.frustumCulled = false;
-      nm.material.metalness = Math.min(nm.material.metalness ?? 0, 0.15); nm.material.side = THREE.DoubleSide;
+      if (!(R.cfg.al8 && nm.material.metalnessMap)) nm.material.metalness = Math.min(nm.material.metalness ?? 0, 0.15); nm.material.side = THREE.DoubleSide;
       root.add(nm); nm.bind(new THREE.Skeleton(myBones, sk.boneInverses), sm.bindMatrix);
       pieces[ex.part].push(nm);
     }
@@ -112,7 +123,7 @@ async function buildCharacter(job) {
   for (const a of job.attach || []) {
     const gl = await load(a.file);
     const obj = clone(gl.scene);
-    obj.traverse(o => { if (o.isMesh) { o.frustumCulled = false; const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { m.metalness = Math.min(m.metalness ?? 0, 0.15); m.side = THREE.DoubleSide; } } });
+    obj.traverse(o => { if (o.isMesh) { o.frustumCulled = false; const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { if (!(R.cfg.al8 && m.metalnessMap)) m.metalness = Math.min(m.metalness ?? 0, 0.15); m.side = THREE.DoubleSide; } } });
     const bone = bones[a.bone]; if (!bone) throw new Error('hueso no encontrado: ' + a.bone);
     if (a.rot) obj.rotation.set(...a.rot.map(v => v * Math.PI / 180));
     if (a.pos) obj.position.set(...a.pos);

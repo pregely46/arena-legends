@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FighterView } from './fighterView';
 import { CLASS_COL, hexPoints } from './ui';
+import { artTex } from './artpacks';
 
 /** Retratos redondos del HUD, dibujados con el mismo esqueleto 2.5D que los personajes. */
 export function makePortraits(scene: Phaser.Scene): void {
@@ -17,7 +18,12 @@ export function makePortraits(scene: Phaser.Scene): void {
     const top = cls === 'warrior' ? 0xb23a2c : cls === 'mage' ? 0x4d4ad8 : cls === 'dummy' ? 0x6a5a40 : CLASS_COL[cls].main, bot = cls === 'warrior' ? 0x2a0c0a : cls === 'mage' ? 0x120e44 : CLASS_COL[cls].dark;
     bg.fillGradientStyle(top, top, bot, bot, 1); bg.fillRect(0, 0, SIZE, SIZE);
     rt.draw(bg, 0, 0);
-    if (photo) {
+    const art = scene.textures.exists(artTex(`portrait:${cls}`)) ? artTex(`portrait:${cls}`) : null;
+    if (art) {
+      // retrato de arte externo (192×192, fondo del color de la clase): se reduce al tamaño del hexágono
+      const im = scene.add.image(0, 0, art).setOrigin(0.5, 0.5).setScale(SIZE / 192).setVisible(false);
+      rt.draw(im, C, C); im.destroy();
+    } else if (photo) {
       const im = scene.add.image(0, 0, photo).setOrigin(0.5, 0.5).setScale(SIZE / 192 * 1.12).setVisible(false);
       rt.draw(im, C, C + 4); im.destroy();
     } else {

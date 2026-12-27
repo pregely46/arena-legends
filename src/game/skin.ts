@@ -23,6 +23,8 @@ export interface CharacterSkin {
   triggerSwing(heavy: boolean, dur: number): void;
   triggerSpin(): void;
   triggerBlink(): void;
+  /** Piloto: variante del ataque básico (gesto). Opcional: las máscaras sin atlas no hacen nada. */
+  setBasicVariant?(v: 0 | 1 | 2 | null, dur?: number): void;
   flash(): void;
   tipWorld(): { x: number; y: number };
   handWorld(): { x: number; y: number };

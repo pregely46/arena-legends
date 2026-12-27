@@ -14,7 +14,7 @@ export class AchievementsScene extends Phaser.Scene {
   constructor() { super('achievements'); }
   init(d: { filter?: Filter }): void { this.filter = d?.filter ?? 'all'; }
   create(): void {
-    screen(this, t('acs.title'));
+    screen(this, t('acs.title'), undefined, 'dim', 'bg_hall_dim');
     const done = ACHIEVEMENTS.filter(a => progress.ach[a.id]).length;
     text(this, 640, 92, t('acs.count', { a: done, b: ACHIEVEMENTS.length }), 16, '#e9d6a6', { fontStyle: 'bold' }).setOrigin(0.5);
     (['all', 'done', 'todo'] as const).forEach((f, i) => {

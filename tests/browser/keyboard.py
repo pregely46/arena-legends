@@ -39,8 +39,7 @@ with sync_playwright() as p:
     check("ESC vuelve al menú", until(pg, SC+"==='menu'"))
     pg.wait_for_timeout(300)
     # ajustes: entrar, bajar, cambiar valor, salir
-    for _ in range(5): kb.press("ArrowDown")
-    kb.press("ArrowRight")            # cuadrícula 2×3: la última celda es CONFIGURACIÓN
+    for _ in range(3): kb.press("ArrowUp")   # v0.10: JUGAR → selector de modo → «Cambiar luchador» → engranaje (CONFIGURACIÓN)
     kb.press("Enter")
     check("CONFIGURACIÓN navegable", until(pg, SC+"==='settings'"))
     pg.wait_for_timeout(400)

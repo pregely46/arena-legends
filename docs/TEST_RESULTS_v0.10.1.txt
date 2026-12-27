@@ -1,0 +1,41 @@
+RESULTADOS DE PRUEBAS — ARENA LEGENDS v0.10.1 (candidata)
+Fecha: 2026-12-27 · Código: commit 2dda5b3 (build id v0.10.1-beta+2dda5b3) · Entorno: Chromium/Chrome headless con render por SOFTWARE, sin GPU, sin teléfono, sin audio audible.
+Toda la batería se ejecutó DESPUÉS del último cambio de código (la candidata se reconstruyó desde ese commit; los commits posteriores sólo tocan documentos).
+
+Suite                        Resultado
+typecheck (tsc)              limpio
+unitarias (npm test)         332 / 332
+keyboard                     31 / 31
+extremes                     24 / 24
+skin                         11 / 11
+hud_icons                    55 / 55
+touch                        62 / 62
+meta                         36 / 36
+shop                         46 / 46
+ranked                       23 / 23
+teams (arena=ruins)          46 / 46
+audio                        20 / 20
+ambience  (NUEVA)            23 / 23
+cast_label (NUEVA)           25 / 25
+memoria   (NUEVA)            6 / 6     (10 partidas seguidas; 18 partidas en docs/perf/memoria_v0101_18.json)
+online                       38 / 38
+webkit_online                12 / 12
+suavizado                    19 / 19
+sprites (build --dev)        53 / 53
+roster  (build --dev)        46 / 46
+pwa                          42 / 42
+pwa_pages                    25 / 25
+pwa_live (red, página real)  8 / 8
+webkit_shop (WebKit Linux)   9 / 9
+webkit_ios  (build --dev)    7 / 7     (el «Failed to start the audio device» es la limitación conocida de WebKit en Linux, sin dispositivo de audio)
+
+No ejecutadas en esta entrega (sin cambios en esas áreas; última corrida en 937c266 / v0.10.0): tests/db/run.sh (73), accounts.e2e (51), accounts.py (32), online_real.py. Motivo: la entrega no toca servidor, SQL, cuentas ni economía (git diff 937c266..HEAD de esas rutas: vacío).
+
+Pruebas modificadas
+- tests/browser/pwa.py: la espera de la pista de iPhone pasó de 6 s a 15 s. Reproducido en la BASE (937c266): fallaba 2 de 3 corridas por el aviso «sin conexión» (8 s, prioritario). Mismas comprobaciones, ninguna omitida.
+- tests/browser/teams.py: ya usaba arena=ruins desde la entrega anterior.
+Ninguna prueba se desactivó ni se omitió.
+
+Contrato (esta entrega contra 937c266): git diff vacío en src/sim, server, src/net, supabase, src/shop, src/meta, src/i18n, assets/, tests/db, scripts/pwa. Archivos de src/ tocados: audio.ts, hud.ts, scenes/menu.ts (sólo cadena de versión).
+Secretos: 0 coincidencias de sb_secret_/service_role en dist/index.html.
+Raíz de Pages verificada contra la página real: v0.9.0+66dbbfc, sha256 ea1128868b45… (sin cambios). Beta pública: v0.10.0-beta+937c266 (esta candidata NO está publicada).
