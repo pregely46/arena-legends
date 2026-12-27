@@ -86,6 +86,10 @@ export class Hud {
     const def = CLASSES[player];
     const total = SLOT_ORDER.length * SLOT + (SLOT_ORDER.length - 1) * GAP;
     const x0 = 640 - total / 2 + SLOT / 2, y = 672;
+    // v0.10: placa oscura translúcida bajo la barra: los íconos y las cuentas atrás se leen igual sobre cualquier arena (se dibuja una sola vez)
+    { const pw = total + 28, ph = SLOT + 20, px = 640 - pw / 2, py = y - ph / 2;
+      this.back.fillStyle(0x05070d, 0.5); this.back.fillRoundedRect(px, py, pw, ph, 16);
+      this.back.lineStyle(1.5, 0xd9b45a, 0.28); this.back.strokeRoundedRect(px + 0.5, py + 0.5, pw - 1, ph - 1, 16); }
     this.tipBg = scene.add.graphics();
     this.tipName = text(scene, 0, 0, '', 20, '#ffe9a0', { fontStyle: 'bold' });
     this.tipMeta = text(scene, 0, 0, '', 14, '#c8b890');
