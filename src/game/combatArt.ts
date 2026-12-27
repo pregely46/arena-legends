@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ArenaId } from '../sim/config';
 import { artEntry, artTex, ensureArt, hasArt } from './artpacks';
+import { dummyReady } from './dummyArt';
 import { PIECE_BY_RADIUS, SHARED_BY_ARENA, arenaKey, sharedKey } from './arenaPieces';
 export { PIECE_BY_RADIUS, arenaKey, sharedKey };
 
@@ -54,3 +55,18 @@ export function fxTex(scene: Phaser.Scene, name: string): { key: string; frame?:
 }
 /** ¿Falta cargar el atlas de VFX (y no se sabe que falle)? */
 export const fxNeedsLoad = (scene: Phaser.Scene): boolean => hasArt('fx') && !fxFailed && !fxReady(scene);
+
+// ------------------------------------------------------------------ muñeco de entrenamiento (pack 08)
+let dummyFailed = false;
+/** Atlas del muñeco (`art:dummy`, 8 vistas de 224 px: N, NE, E, SE, S, SW, W, NW; pivote en los pies). Sólo presentación. */
+export async function ensureDummy(scene: Phaser.Scene): Promise<boolean> {
+  const e = artEntry('dummy') as unknown as { frames?: Record<string, number[]> } | undefined;
+  if (!e?.frames || dummyFailed) return false;
+  const ok = await ensureArt(scene, 'dummy');
+  if (!ok) { dummyFailed = true; return false; }
+  const tx = scene.textures.get(artTex('dummy'));
+  for (const [n, [x, y, w, h]] of Object.entries(e.frames)) if (!tx.has('d' + n)) tx.add('d' + n, 0, x, y, w, h);
+  return true;
+}
+
+export const dummyNeedsLoad = (scene: Phaser.Scene): boolean => hasArt('dummy') && !dummyFailed && !dummyReady(scene);

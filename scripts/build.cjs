@@ -92,6 +92,7 @@ function artPacks() {
     }
     for (const [n, pm] of Object.entries(aj.shared)) add(`arena:shared:${n}`, A('arenas/shared', n + '.webp'), pm, false);
   }
+  const dj = readJ(A('dummy/dummy.json')); if (dj) add('dummy', A('dummy/dummy.webp'), dj, false);
   const fj = readJ(A('fx/fx.json')); if (fj) add('fx', A('fx/fx.webp'), fj, false);
   const hd = A('ui/combat');
   if (fs.existsSync(hd)) for (const f of fs.readdirSync(hd).sort()) if (f.endsWith('.webp')) add('hud:' + f.slice(0, -5), path.join(hd, f), {}, false);

@@ -25,7 +25,7 @@ export const artTex = (key: string): string => 'art:' + key;
 /** Clave de textura del fondo `bg:<id>`. */
 export const bgTex = (id: string): string => artTex('bg:' + id);
 
-const CAP: Record<string, number> = { bg: 3, hero: 5, item: 28, portrait: 8, arena: 16, fx: 2, hud: 8 };
+const CAP: Record<string, number> = { bg: 3, hero: 5, item: 28, portrait: 8, arena: 16, fx: 2, hud: 8, dummy: 1 };
 const kindOf = (key: string): string => key.split(':')[0];
 const refs = new Map<string, number>();     // texKey → escenas que lo usan ahora
 const lru: string[] = [];                   // texKey, el más reciente al final

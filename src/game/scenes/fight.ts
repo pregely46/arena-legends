@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ArenaId, ClassId, Difficulty, SlotId, useArena } from '../../sim/config';
 import { buildScenery } from '../arenaScene';
-import { arenaNeedsLoad, fxNeedsLoad } from '../combatArt';
+import { arenaNeedsLoad, dummyNeedsLoad, fxNeedsLoad } from '../combatArt';
 import { startWithPacks } from '../loader';
 import { bundledIds, packFor } from '../spritePacks';
 import { AiController } from '../../sim/ai';
@@ -96,7 +96,7 @@ export class FightScene extends Phaser.Scene {
     const training = d.mode === 'training';
     // cualquier camino que llegue aquí sin los atlas cargados (p. ej. un reinicio tras descargarlos) pasa antes por la carga a demanda
     if (!d.looks) d.looks = chooseLooks(d.player as never, training ? 'dummy' : d.rival as never);
-    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id)) || !looksReady(d.looks) || arenaNeedsLoad(this, d.arena ?? 'coliseum') || fxNeedsLoad(this)) {
+    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id)) || !looksReady(d.looks) || arenaNeedsLoad(this, d.arena ?? 'coliseum') || fxNeedsLoad(this) || (training && dummyNeedsLoad(this))) {
       startWithPacks(this, 'fight', this.data0, [d.player, d.rival]);
       return;
     }

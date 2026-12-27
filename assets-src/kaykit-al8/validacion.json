@@ -1,0 +1,108 @@
+[
+  {
+    "model": "Barbarian.glb",
+    "same_geometry_rig_bytes": true,
+    "materials": 3,
+    "sha256": "3866b850223c5ee8a7b8f4336f2149495a61649296f22a7593ccd33486e15b7f"
+  },
+  {
+    "model": "Knight.glb",
+    "same_geometry_rig_bytes": true,
+    "materials": 3,
+    "sha256": "f024be2bd6c44c8c5507f6cdf99a2bc8527d79a2e6a65f03cef2259480fdae58"
+  },
+  {
+    "model": "Mage.glb",
+    "same_geometry_rig_bytes": true,
+    "materials": 3,
+    "sha256": "8353af8f0b4b8c98d5f69cd7e66b34a298328e548aa414498ecfd3d9ec723d95"
+  },
+  {
+    "model": "Ranger.glb",
+    "same_geometry_rig_bytes": true,
+    "materials": 3,
+    "sha256": "81fd74fd202388e00a73be6fc3c2e9ee68129afbd103dc48e4f6312c61b2678d"
+  },
+  {
+    "model": "Rogue.glb",
+    "same_geometry_rig_bytes": true,
+    "materials": 3,
+    "sha256": "0e311c02216c006c56b49eaf476a6bb06e7028a8ec4e0d8275086808c4d2d620"
+  },
+  {
+    "model": "Rogue_Hooded.glb",
+    "same_geometry_rig_bytes": true,
+    "materials": 1,
+    "sha256": "989534f103f84a0926414f94a5ef5c758619aa28959b75ebf3e3372652c6ba3a"
+  },
+  {
+    "model": "axe_1handed.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "700d026e1262d8f4e85ebcfcb73a0677e9ddcbdf61159a64a948aed96a06fbfb"
+  },
+  {
+    "model": "axe_2handed.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "5233fe5bf268974cd4d5a2bc1f37ea260da5b08ba4494ed2a259271523ac9c58"
+  },
+  {
+    "model": "bow_withString.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "9f84379fdfc9744d111595321d6ad3aa916b438b347619e8a6490d86fe6d4edf"
+  },
+  {
+    "model": "crossbow_1handed.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "0be138e7d0eec57e14b0409e6da52e75d179bd8b204ba5660a8ce53b94054ca7"
+  },
+  {
+    "model": "dagger.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "d85b56bc56641f9f1a1b75a5a031c91784033ff61dd491cc8b8fc5330538503b"
+  },
+  {
+    "model": "shield_badge.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "28b35cbfbd33cd034d52e3c202d8044129dad36cd6bac7b599a4094e68cf970a"
+  },
+  {
+    "model": "shield_round.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "e157f12ba2c42537fbba6320742b2ea809227ef156fbab7938cdffc629780e58"
+  },
+  {
+    "model": "smokebomb.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "f0d6c19ff4b62745ad98ae59f84ce73190359b3af3c3d1d752d68ef91475a37a"
+  },
+  {
+    "model": "spellbook_closed.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "6d06783399ee6387df1e17b9caaa7a434e435e2afa7d482115a25973d5577019"
+  },
+  {
+    "model": "spellbook_open.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "7b426cca424895ed2ab120fcfcf42f13fd62fbb88e5f1340c1bc1057c1a11ebb"
+  },
+  {
+    "model": "staff.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "2b37ed8feac10f17a17d6c2740a7662ef544ad8d5d1665b283152f4029cd3b5a"
+  },
+  {
+    "model": "sword_1handed.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "2cdc99044a566719151be0b85ea613a2d6ff84a3263d913e2826c47a906ab39a"
+  },
+  {
+    "model": "sword_2handed.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "26367daccf572fbd6c03ce6b67d0ed312253f7b059b83d06b567a3241632f7ad"
+  },
+  {
+    "model": "wand.gltf",
+    "same_geometry_bytes": true,
+    "sha256": "17df50f0a171a1065aaf744945d859b76743fda815a79d69d132ec91a6aa76aa"
+  }
+]

@@ -17,6 +17,14 @@ from PIL import Image
 
 DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 KAY = 'assets-src/kaykit/'
+# AL8 opt-in: los archivos originales y las animaciones quedan intactos.
+AL8 = os.environ.get('ARENA_AL8') == '1'
+def asset_path(rel):
+    alt = 'assets-src/kaykit-al8/' + rel
+    if AL8 and rel.startswith(('characters/', 'weapons/')) and os.path.isfile(os.path.join(ROOT,alt)):
+        return alt
+    return KAY + rel
+
 
 def pack(frames, size=2048, pad=1):
     """Empaquetado por estantes. frames: lista de (key, Image). Devuelve (atlas Images, posiciones {key:(atlas,x,y)})."""
@@ -34,18 +42,18 @@ def pack(frames, size=2048, pad=1):
     return atlases, pos
 
 def attach_jobs(b, spec, ids=True):
-    return [dict(file=b.url(KAY + t['file']), bone=t['bone'], tip=t.get('tip', False), rot=t.get('rot'), pos=t.get('pos'), scale=t.get('scale'), id=(t.get('id') if ids else None)) for t in spec['attach']]
+    return [dict(file=b.url(asset_path(t['file'])), bone=t['bone'], tip=t.get('tip', False), rot=t.get('rot'), pos=t.get('pos'), scale=t.get('scale'), id=(t.get('id') if ids else None)) for t in spec['attach']]
 
 def layer_job(b, spec, lid):
     """Trabajo de horneado de una capa (v0.7): sólo sus piezas/arma visibles; el cuerpo queda como oclusor de profundidad."""
     L = spec['layers'][lid]; at = []
     if L.get('attach'):
-        t = L['attach']; at.append(dict(file=b.url(KAY + t['file']), bone=t['bone'], tip=False, rot=t.get('rot'), pos=t.get('pos'), scale=t.get('scale'), id='L'))
-    return dict(mode='layer', show=['L'] + L.get('parts', []), attach=at, parts=spec.get('parts'), tintPieces=L.get('tintPieces'), extra=[dict(e, model=b.url(KAY + e['model'])) for e in L.get('extra', [])])
+        t = L['attach']; at.append(dict(file=b.url(asset_path(t['file'])), bone=t['bone'], tip=False, rot=t.get('rot'), pos=t.get('pos'), scale=t.get('scale'), id='L'))
+    return dict(mode='layer', show=['L'] + L.get('parts', []), attach=at, parts=spec.get('parts'), tintPieces=L.get('tintPieces'), extra=[dict(e, model=b.url(asset_path(e['model']))) for e in L.get('extra', [])])
 
 def base_job(b, spec, **kw):
     R = spec['render']
-    j = dict(model=b.url(KAY + spec['model']), attach=attach_jobs(b, spec), animFiles=[b.url(f"{KAY}animations/Rig_Medium_{n}.glb") for n in spec['animFiles']], metalness=R.get('metalness', 0.15), tint=spec.get('tint'))
+    j = dict(model=b.url(asset_path(spec['model'])), attach=attach_jobs(b, spec), animFiles=[b.url(f"{KAY}animations/Rig_Medium_{n}.glb") for n in spec['animFiles']], metalness=R.get('metalness', 0.15), tint=spec.get('tint'))
     if 'layers' in spec: j['mode'] = 'body'; j['parts'] = spec.get('parts')
     j.update(kw); return j
 
@@ -55,7 +63,7 @@ def portrait(spec, a):
     P = spec['portrait']; b = Baker(); cell = P.get('cell', 192); ppu = P['pxPerUnit']
     import math
     up = P['headY'] * ppu * math.cos(math.radians(spec['render']['elevation']))
-    cfg = dict(cell=cell, supersample=2, elevation=spec['render']['elevation'], worldHeight=cell / ppu, anchorY=0.5 - up / cell, light=spec['render'].get('light'))
+    cfg = dict(al8=AL8, cell=cell, supersample=2, elevation=spec['render']['elevation'], worldHeight=cell / ppu, anchorY=0.5 - up / cell, light=spec['render'].get('light'))
     b.call('bakeInit', cfg)
     out = os.path.join(ROOT, a.out, spec['id']); os.makedirs(out, exist_ok=True)
     def shot(job):
@@ -152,7 +160,7 @@ def main():
     do_body = a.body or not (a.layers and layered) ; do_layers = layered and (a.layers != '' or not a.body)
     out = os.path.join(ROOT, a.out, spec['id'])
     cell = R['cell']; ppu = R['pxPerUnit']; anchor = (cell / 2, cell * (1 - R['anchorY']))
-    cfg = dict(cell=cell, supersample=R.get('supersample', 2), elevation=R['elevation'], worldHeight=cell / ppu, anchorY=R['anchorY'], light=R.get('light'))
+    cfg = dict(al8=AL8, cell=cell, supersample=R.get('supersample', 2), elevation=R['elevation'], worldHeight=cell / ppu, anchorY=R['anchorY'], light=R.get('light'))
     base = {'cell': cell, 'anchor': list(anchor), 'pxPerUnit': ppu, 'elevation': R['elevation'], 'dirs': DIRS}
     b = Baker(); b.call('bakeInit', cfg)
     if do_body:

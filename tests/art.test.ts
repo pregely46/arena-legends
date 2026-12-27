@@ -110,3 +110,14 @@ test('HUD de combate: marcos con las medidas del pack', () => {
     const s = webpSize(readFileSync(A('ui', 'combat', n + '.webp'))); assert.deepEqual([s.w, s.h], sz, n);
   }
 });
+
+// ---------------------------------------------------------------- muñeco de entrenamiento (pack 08)
+test('muñeco: atlas de 8 vistas de 224 px con el pivote del pack, liviano y sin PNG', () => {
+  const j = JSON.parse(readFileSync(join(__dirname, '..', 'assets/dummy/dummy.json'), 'utf8'));
+  assert.equal(j.cell, 224);
+  assert.deepEqual(j.anchor, [112, 192.64]);
+  assert.deepEqual(Object.keys(j.frames), ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']);
+  Object.values(j.frames as Record<string, number[]>).forEach(([x, y, w, h], i) => { assert.equal(x, i * 224); assert.equal(y, 0); assert.equal(w, 224); assert.equal(h, 224); });
+  const f = statSync(join(__dirname, '..', 'assets/dummy/dummy.webp'));
+  assert.ok(f.size < 80 * 1024, `muñeco ${f.size} B`);
+});
