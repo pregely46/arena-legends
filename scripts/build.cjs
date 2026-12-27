@@ -136,7 +136,7 @@ function onlineConfig() {
 const BUILD = (() => {
   let h = 'sin-git';
   try { h = require('child_process').execSync('git rev-parse --short HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* sin git */ }
-  return 'v0.10.0-beta+' + h;
+  return 'v0.10.1-beta+' + h;
 })();
 
 /** Resto de la carpeta publicable de la PWA: sprites como archivos, manifiesto, service worker, íconos y pantallas de inicio. */

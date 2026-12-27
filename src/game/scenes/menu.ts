@@ -211,7 +211,7 @@ export class MenuScene extends Phaser.Scene {
       const yes = button(this, 520, 176, t('tut.offerYes'), () => { done(); go('tutorial'); }, { w: 190, h: 30, size: 13, depth: 61 });
       const no = button(this, 760, 176, t('tut.offerNo'), () => { done(); g.destroy(); msg.destroy(); yes.destroy(); no.destroy(); }, { w: 190, h: 30, size: 13, depth: 61 });
     }
-    fit(text(this, 24, 702, `${t('lobby.beta')} · v0.10.0-beta · ${t('lobby.guest')}`, 12, '#b8a888').setOrigin(0, 1), 420);
+    fit(text(this, 24, 702, `${t('lobby.beta')} · v0.10.1-beta · ${t('lobby.guest')}`, 12, '#b8a888').setOrigin(0, 1), 420);
     for (const x of [230, 1050]) {
       const g = this.add.image(x, 470, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a2a).setScale(3).setAlpha(0.22).setDepth(-69);
       if (!settings.reduceEffects) this.tweens.add({ targets: g, alpha: { from: 0.15, to: 0.3 }, scale: { from: 2.8, to: 3.2 }, duration: 300, yoyo: true, repeat: -1 });

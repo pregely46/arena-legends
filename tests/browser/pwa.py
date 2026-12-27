@@ -143,7 +143,7 @@ with sync_playwright() as p:
     # --- 5. iPhone Safari: pista de «Compartir → Añadir a pantalla de inicio»
     ios = p.devices['iPhone 13']; ctx = br.new_context(**{**ios, 'locale': 'es-AR', 'viewport': {'width': 844, 'height': 390}, 'screen': {'width': 844, 'height': 390}, 'is_mobile': False, 'has_touch': True})
     pg = ctx.new_page(); pg.goto(BASE + '?profile=pwa3&debug=1'); until(pg, SC + "==='menu'", 60000)
-    check('iPhone Safari: aparece la pista de Compartir', until(pg, "!!document.getElementById('pwa-ios-ok') && window.__pwa.state().banner==='iosHint'", 6000))
+    check('iPhone Safari: aparece la pista de Compartir', until(pg, "!!document.getElementById('pwa-ios-ok') && window.__pwa.state().banner==='iosHint'", 15000))   # v0.10.1: el aviso «sin conexión» (prioritario) dura 8 s y el de iPhone entra después; 6 s era un margen de azar (falla también en 937c266, 2 de 3 corridas)
     check('la pista está en español', 'Compartir' in pg.evaluate("document.getElementById('pwa-toast').textContent"))
     pg.click('#pwa-ios-ok'); pg.reload(); until(pg, SC + "==='menu'", 60000); pg.wait_for_timeout(1500)
     check('tras «ENTENDIDO» no se vuelve a mostrar', pg.evaluate("document.getElementById('pwa-toast').hidden"))
