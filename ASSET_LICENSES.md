@@ -43,6 +43,14 @@ Atlas WebP de los seis luchadores (cuerpo + capas de apariencias/armas/equipamie
 - Un checkout público del repo compila igual **sin** esas cuatro pistas (la música de combate pasa a ser la sintetizada y el impacto de armadura se sustituye por muestras Kenney).
 - Procedimiento reproducible: `tools/audio/prepare_audio.py` (ffmpeg). Detalle y mapeo sonido→muestra: `docs/AUDIO.md`.
 
+## Piloto de música de combate (v0.10.1-piloto) — CANDIDATA, procedencia por confirmar
+| Recurso | Autor / procedencia | Licencia | Dónde está | Uso |
+|---|---|---|---|---|
+| `ARENA_LEGENDS_MUSICA_COLISEO_1.mp3` / `_2.wav` (misma pista, 25,6 s, 75 BPM) | **Adjunto de Mauro (dueño), generada fuera de este entorno; se declaró «composición original». Autoría y licencia NO verificadas por Claude** | **Por confirmar** | **No versionada.** Fuente en `assets-src/audio-private/pilot/` (ignorada por git); copia de bucle FLAC sólo dentro de `dist-piloto/` (compilación `--pilot`) | candidata a música de combate del Coliseo, sólo para escuchar y probar |
+
+- **No entra a `dist/`, `dist-pwa/` ni a Pages.** Antes de cualquier publicación: confirmar origen y licencia/distribución y que Mauro la apruebe. Procedimiento: `tools/audio/preparar_pista_piloto.py`; detalle en `docs/PILOTO_MUSICA_COMBATE.md`.
+- Los sonidos nuevos del piloto (armas, flechas, reacciones de voz) son **sintetizados en el motor** (ruido filtrado, tonos y formantes) y reutilizan las muestras CC0 ya registradas (Kenney); no hay recursos nuevos de terceros.
+
 ## v0.10 — derivados (sin recursos nuevos de terceros)
 | Recurso | Procedencia | Licencia | Dónde |
 |---|---|---|---|

@@ -4,7 +4,11 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-25 · Versión del juego: **v0.10.0-beta** (rediseño audiovisual; rama `claude/arena-legends-v0.8-online`, commits SIN subir hasta el cierre de la tarea y **sin fusionar**) · la raíz de Pages sigue en v0.9.0 (no se toca sin autorización expresa).
 
-## ✨ Pulido del combate v0.10.1 (2026-12-27) — lo MÁS reciente
+## 🎼 Piloto de música, animación y sonido de combate (2026-12-27) — lo MÁS reciente (NO publicado)
+Detalle: **`docs/PILOTO_MUSICA_COMBATE.md`**. Commit de partida `5845491`. Compilación aislada `node scripts/build.cjs --pilot` → `dist-piloto/index.html` (selector Original/Piloto; Guerrero vs Arquero, Coliseo). Pista candidata de Mauro (procedencia sin confirmar; fuente en `assets-src/audio-private/pilot/`, ignorada por git; regenerar la copia con `tools/audio/preparar_pista_piloto.py`). 3 variantes de ataque básico por luchador (gesto + sonido) y 3 reacciones de voz; todo es presentación sobre eventos existentes.
+- **Pendiente de una persona:** escuchar/jugar (altavoz del celular y auriculares) y decidir. **Hasta ese veredicto NO se extiende a Bárbaro, Pícaro, Mago ni Asesino**, y la publicación (raíz o beta pública) se decide por separado. Si se descarta: se quita `--pilot` sin tocar nada más.
+
+## ✨ Pulido del combate v0.10.1 (2026-12-27)
 Detalle: **`docs/MATRIZ_V0101.md`** (requisitos, estado y límites), `docs/HALLAZGOS_V0101.md`, `docs/AUDIO_V0101.md`, `docs/perf/COMPARACION_V0101.md`, `docs/GUIA_REVISION_V0101.md` (qué mirar y escuchar), `docs/INVENTARIO_ARTE_V0101.md`, `docs/ARQUITECTURA_FUTURA_V011.md` (sólo documento).
 - Hecho: ambiente sonoro por arena, texto de lanzamiento junto a la barra, pruebas/herramientas nuevas, versión visible v0.10.1. Arenas/VFX/personajes: revisados, sin cambios.
 - **Publicada SOLO en `beta/` (autorizado por Mauro, 2026-12-27):** `v0.10.1-beta+725fbc8`, rama pages `2070ecb`; raíz sin cambios (v0.9.0, sha `ea1128868b45`), `pwa_live` 8/8. Reversa de la beta: volver `beta/` al commit `19b83c2` de la rama pages.

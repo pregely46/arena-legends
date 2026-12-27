@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## v0.10.1-piloto — piloto de música, animación y sonido de combate (2026-12-27, SIN publicar) — ver `docs/PILOTO_MUSICA_COMBATE.md`
+- **Compilación aislada** `node scripts/build.cjs --pilot` → `dist-piloto/` (selector temporal **Original / Piloto**, mismo combate: Guerrero vs Arquero, Coliseo). Ninguna otra compilación incluye nada del piloto ni la pista candidata (0 apariciones en `dist/`).
+- **Música candidata** (adjunto de Mauro, procedencia por confirmar): copia de bucle FLAC (salto de unión 0,0303 → 0), `AudioBufferSourceNode` en bucle exacto, una sola instancia (revancha/menú), respeta Música/Efectos.
+- **Tres variantes (A/B/C) del ataque básico de Guerrero y Arquero:** gesto (poses ya horneadas del atlas + capa ligera de transformación del sprite + forma del tajo/fogonazo) y sonido propio; nunca repite la misma seguida; un sonido por evento confirmado; silbido de flecha en vuelo, impacto, guardia y choque con columna distintos; 3 reacciones de voz sintetizadas por luchador (20 %, ≥1,5 s).
+- **Sin cambios** en simulación, daño, tiempos, rango, IA, red, cuentas, economía ni datos (paridad: 534 eventos idénticos entre Original y Piloto). Nuevo: `src/game/pilot*.ts`, enganches mínimos en `fight.ts`/`audio.ts`/`atlasSkin.ts`/`vfx.ts`, `tests/pilot.test.ts` (9) y `tests/browser/piloto.py` (43), herramientas de clips/catálogo/gestos.
+
 ## v0.10.1 (beta) — pulido del combate con evidencia (2026-12-27) — ver `docs/MATRIZ_V0101.md`
 - **Ambiente sonoro por arena** (sintetizado, sin archivos): Coliseo (público lejano y brasas), Ruinas (viento y hojas), Santuario (aire frío). Bus propio que sigue el volumen de «efectos»; se corta al salir, con la pestaña oculta y con efectos en 0. Verificación instrumental (`tests/browser/ambience.py`, 23); **sin escucha humana**. `docs/AUDIO_V0101.md`.
 - **HUD:** el texto de la barra de lanzamiento («Bola de fuego 0.5s») va al costado de la barra y ya no tapa la etiqueta TÚ/IA (`tests/browser/cast_label.py`, 25; falla con el HUD anterior).

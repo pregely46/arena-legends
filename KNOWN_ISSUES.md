@@ -145,6 +145,12 @@
 - Guerrero espejo normal/difícil ≈33 s (< 40 s de referencia). Guerrero vs Mago fácil: el Guerrero gana 31 % contra 8 % de v0.3, pero el Mago fácil sigue dominando al Guerrero difícil en juego cruzado ("Guerrero normal vs Mago difícil" 35 %).
 - Mago contra Mago: IA difícil vs normal 66 %.
 
+## Piloto de música/sonido (v0.10.1-piloto, no publicado)
+- **Nada de esto fue escuchado por una persona** ni probado en celular real/auriculares: sólo mediciones y navegador sin GPU. Las reacciones de voz y el silbido son sintéticos y pueden sonar artificiales.
+- Los gestos reutilizan poses del atlas (`bash`, `heavy`, `snare`, `pierce`) más una capa de transformación: no son animaciones nuevas; con un atlas fijo ese es el límite.
+- La pista candidata tiene **procedencia/licencia sin confirmar**; no puede entrar a ninguna compilación pública.
+- El selector Original/Piloto es temporal y no existe en las compilaciones públicas. Sólo Guerrero y Arquero.
+
 ## Producto
 - El ranking es local y editable desde el almacenamiento del navegador (sin anti-trampa, a propósito). Los datos viven en `localStorage`.
 - El HTML pesa ≈8,3 MB (los atlas WebP van en base64).
