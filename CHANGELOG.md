@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v0.10.0 (beta) — renovación gráfica del combate: arenas, VFX y HUD (paquetes 06 y 07, 2026-12-27) — ver `docs/COMBATE_V010.md`
+- **Error corregido: los íconos de habilidad crecían al terminar la recarga.** Causa real: el «pop» de disponibilidad animaba `scale` hasta 1,0 mientras el tamaño de la ranura se fijaba con `setDisplaySize(56)` (escala ≈0,44 sobre un PNG de 128 px); al terminar quedaban a tamaño nativo. Ahora el tamaño se fija por cuadro (`ICON_PX × popFactor`, 1,25→1 en 0,26 s) y vuelve exactamente a 56 px; en táctil el ícono mide siempre `r×1,55`. Prueba `tests/browser/hud_icons.py` (55 comprobaciones, 6 luchadores, PC y móvil emulado, varias recargas a la vez); reproduce el error en la compilación anterior.
+- **Arenas con arte nuevo** (Coliseo, Ruinas, Santuario): base 1720×720, emblema, obstáculos dibujados con el radio físico, sombras, braseros/antorchas con llama animada, estandartes, capa de luz y partículas ambientales propias (polvo dorado / niebla y luciérnagas / nieve y destellos). Carga sólo la arena jugada; con calidad baja o «reducir efectos» se apaga la ambientación. Respaldo al escenario procedural. Geometría de la simulación intacta (prueba unitaria que cruza `ARENAS` con las piezas).
+- **VFX con el atlas del paquete 07:** bola de fuego, orbe arcano, nova de hielo, escudo, tormenta, teletransportación, flecha inmovilizadora, tajos, humo, brasas; estelas de chispas para flechas y dagas. Sin cambios en daño, alcance, velocidad ni recargas.
+- **HUD:** placa translúcida bajo la barra de habilidades. Los marcos `hud_*` del pack se convirtieron pero no se usan a propósito (evitar recargar de dorado).
+- Pipeline `tools/assets/prepare_combat_art.py` (26 archivos WebP ≈0,9 MB); `perf_combat.py` y comparación antes/después en `docs/perf/`.
+- Pruebas: 331 unitarias (+3 de arte de combate), `hud_icons.py` 55.
+- Sin cambios en simulación, servidor, protocolo, SQL, predicción, economía, controles ni cuentas.
+
 ## v0.10.0 (beta) — integración gráfica completa con los 5 packs de ChatGPT (2026-12-27)
 - **Pipeline** `tools/assets/prepare_art.py` (+`ids.json`): valida nombres, medidas y transparencias de los 149 recursos contra el código y escribe WebP optimizados (106 archivos, ≈5,4 MB; los PNG fuente NO se versionan). Informe: `tools/assets/prepare_report.json`.
 - **Cliente** `src/game/artpacks.ts`: carga diferida con caché LRU (fondos 3, héroes/apariencias 5, ítems 28, retratos 8) y conteo de uso por escena; íconos, rangos y retratos se cargan al arrancar. Todo es opcional: si falta o falla, queda el arte anterior (respaldo procedural/atlas).

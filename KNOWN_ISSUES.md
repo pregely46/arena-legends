@@ -8,6 +8,13 @@
 - Tienda: se conservó la columna de 9 categorías (no las 4 pestañas del mockup); Configuración y Perfil conservan su composición anterior con el nuevo marco; el precombate no tiene emblema «VS».
 - Perfil/ajustes no usan los renders grandes; el lobby y «Luchadores» usan el render sin capas salvo que haya una apariencia equipada (entonces el sprite animado en vivo).
 
+## Combate renovado (v0.10, paquetes 06 y 07, 2026-12-27)
+- El marco claro alrededor del suelo viene **pintado en las bases** de las arenas del pack; no es un dibujo del código ni cambia la física.
+- Capas frontales, azulejos, emblemas, tira de público y marcos `hud_*` del pack **no se usan** (razones en `docs/COMBATE_V010.md`).
+- Los estandartes y antorchas de la parte alta del Coliseo quedan parcialmente tapados por la barra superior del HUD (aceptado: el HUD manda).
+- Rendimiento medido sólo con renderizado por software (`docs/perf/RESUMEN.md`): sin GPU ni teléfono real no se afirma ningún FPS real. La memoria de texturas estimada sube ≈3–10 MB por el arte de arena y el atlas de VFX.
+- El respaldo `respaldo-antes-combate-v010` es una etiqueta **sólo local** (el entorno no deja subir etiquetas): la copia efectiva es el commit `5b48a67` y la beta publicada previa.
+
 ## Integración de arte externo (v0.10, 2026-12-27)
 - Las ilustraciones de héroes, apariencias y objetos son **interpretaciones artísticas**, no los sprites exactos del combate (los personajes animados de combate NO se reemplazaron; las arenas de combate tampoco). La tienda lo avisa y ofrece «En combate».
 - Los 5 títulos (`cs_ti_*`) no tienen ilustración: son sólo texto por diseño. `rank_unranked` está en el atlas pero ninguna pantalla lo usa todavía (siempre hay rango Bronce III).

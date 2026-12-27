@@ -4,6 +4,11 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-25 · Versión del juego: **v0.10.0-beta** (rediseño audiovisual; rama `claude/arena-legends-v0.8-online`, commits SIN subir hasta el cierre de la tarea y **sin fusionar**) · la raíz de Pages sigue en v0.9.0 (no se toca sin autorización expresa).
 
+## ⚔ Renovación gráfica del combate (2026-12-27) — lo MÁS reciente
+Paquetes 06 (arenas) y 07 (VFX + HUD) integrados. Detalle técnico, puntos de extensión para renovar modelos/armas/animaciones y arte no usado: **`docs/COMBATE_V010.md`**. Resumen: error de íconos que crecían corregido (`hud.ts`, `touch.ts`, prueba `hud_icons.py`); arenas por capas (`arenaLayers.ts`, `combatArt.ts`, `arenaPieces.ts`) sobre la física intacta; atlas de VFX en `vfx.ts` (`blast`, `trail`); placa bajo la barra de habilidades. Pipeline `tools/assets/prepare_combat_art.py`. Rendimiento antes/después: `docs/perf/RESUMEN.md`. Capturas comparativas: `docs/screenshots_v0.10c/`.
+- Respaldo previo a la tarea: commit `5b48a67` (la etiqueta `respaldo-antes-combate-v010` es sólo local) y beta anterior publicada. **Publicado SOLO en `beta/`**; la raíz sigue en v0.9.0.
+- Pendiente: probar en teléfono/GPU reales; decidir si algún día se usan los marcos `hud_*`; capas frontales/azulejos del pack 06 sin uso.
+
 ## 🖼 Integración gráfica completa (2026-12-27) — lo MÁS reciente
 Integrados los 5 packs de ChatGPT (fondos, íconos de habilidad, insignias, retratos, 6 héroes + 24 apariencias, 57 ítems de tienda) con `tools/assets/prepare_art.py` y `src/game/artpacks.ts`; ver CHANGELOG y KNOWN_ISSUES. Tienda rediseñada con ilustraciones y selector «Ilustración | En combate». Publicado SÓLO en `beta/`; la raíz sigue en v0.9.0. **Pendiente:** que el dueño pruebe en teléfono real; arenas y personajes de combate con arte nuevo (ChatGPT trabaja las arenas aparte); decidir si usar `rank_unranked`. Capturas: `docs/screenshots_v0.10b/`.
 
