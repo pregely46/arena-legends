@@ -53,7 +53,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   const rel = url.pathname.slice(new URL(self.registration.scope).pathname.length) + url.search;
-  if (rel.startsWith('assets/sprites/')) {
+  if (rel.startsWith('assets/sprites/') || rel.startsWith('art/')) {
     e.respondWith((async () => {
       const as = await caches.open(ASSET_CACHE);
       const hit = await as.match(req.url); if (hit) return hit;

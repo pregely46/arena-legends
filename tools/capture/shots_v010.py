@@ -27,7 +27,7 @@ with sync_playwright() as p:
         data = '{}'
         if ':' in sc: sc, data = sc.split(':', 1)
         pg.evaluate("(a)=>window.__game.scene.getScenes(true).forEach(s=>s.scene.start(a[0],JSON.parse(a[1])))", [sc, data])
-        until(pg, SC + "==='%s'" % sc, 20000); pg.wait_for_timeout(1500)
+        until(pg, SC + "==='%s'" % sc, 20000); pg.wait_for_timeout(int(os.environ.get('WAIT', '1500')))
         pg.screenshot(path=os.path.join(out, f"{sc}{os.environ.get('SUF','')}.png"))
         print('captura', sc)
     print('errores:', logs)

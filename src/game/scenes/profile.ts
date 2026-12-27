@@ -25,7 +25,7 @@ export class ProfileScene extends Phaser.Scene {
   init(d: { tab?: Tab; kind?: CosKind }): void { this.tab = d?.tab ?? 'summary'; this.kind = d?.kind ?? 'avatar'; }
 
   create(): void {
-    screen(this, t('pf.title'));
+    screen(this, t('pf.title'), undefined, 'dim', 'bg_hall_dim');
     (['summary', 'custom'] as const).forEach((k, i) => {
       const b = button(this, 540 + i * 200, 100, t(`pf.tab.${k}` as 'pf.tab.summary'), () => this.scene.restart({ tab: k }), { w: 190, h: 36, size: 14, primary: k === this.tab });
       b.setSelected(k === this.tab);

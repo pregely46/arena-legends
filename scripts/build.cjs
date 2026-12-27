@@ -52,16 +52,35 @@ function heroes() {
   for (const id of Object.keys(meta)) out[id] = { uri: 'data:image/webp;base64,' + fs.readFileSync(path.join(dir, id + '.webp')).toString('base64'), w: meta[id].w, h: meta[id].h, ax: meta[id].ax, ay: meta[id].ay };
   return out;
 }
-// v0.10 (arte externo): fondos de pantalla `assets/ui/bg/<id>.webp` (1720×720), embebidos en base64 en ambos builds. Si falta el archivo se usa el fondo procedural.
-function backgrounds() {
-  const dir = path.join(root, 'assets/ui/bg'), out = {};
-  if (!fs.existsSync(dir)) return out;
-  for (const f of fs.readdirSync(dir).sort()) {
-    if (!f.endsWith('.webp')) continue;
-    const buf = fs.readFileSync(path.join(dir, f));
-    // WebP con cabecera VP8 /VP8L/VP8X: el tamaño se lee del manifiesto implícito (1720×720 por contrato; lo valida tests/backgrounds.test.ts)
-    out[f.slice(0, -5)] = { uri: 'data:image/webp;base64,' + buf.toString('base64') };
-  }
+// v0.10 (arte externo, paquetes de ChatGPT preparados por tools/assets/prepare_art.py): fondos, íconos, insignias, retratos, héroes/apariencias e ítems de tienda.
+// HTML único: base64 dentro del HTML. PWA: archivos `art/…?v=hash` (el HTML no engorda y el service worker los cachea por archivo).
+// Claves: bg:<id>, icons, ranks, portrait:<clase>, hero:<id> (hero_<clase> / look_<id>), item:<id>. Si falta un archivo el juego usa su arte procedural.
+const ART_CORE = new Set(['icons', 'ranks', 'bg:bg_lobby', 'bg:bg_hall_dim', 'bg:bg_loading']);
+function artPacks() {
+  const out = {}, A = (...p) => path.join(root, 'assets', ...p);
+  const src = (file) => {
+    if (!pwa) return 'data:image/webp;base64,' + fs.readFileSync(file).toString('base64');
+    const rel = 'art/' + path.relative(A(), file).split(path.sep).join('/').replace(/^(ui|heroes|shop)\//, (m) => m);
+    const h = crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex').slice(0, 8);
+    return { rel, url: `${rel}?v=${h}`, file };
+  };
+  const add = (key, file, meta = {}, core = false) => {
+    if (!fs.existsSync(file)) return;
+    const s = src(file);
+    if (typeof s === 'string') out[key] = { src: s, ...meta };
+    else { out[key] = { src: s.url, ...meta }; pwaAssets.push({ url: s.url, file: s.file, rel: s.rel, core, art: true }); }
+  };
+  const readJ = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
+  const bgd = A('ui/bg');
+  if (fs.existsSync(bgd)) for (const f of fs.readdirSync(bgd).sort()) if (f.endsWith('.webp')) add('bg:' + f.slice(0, -5), path.join(bgd, f), {}, ART_CORE.has('bg:' + f.slice(0, -5)));
+  const ij = readJ(A('ui/icons/icons.json')); if (ij) add('icons', A('ui/icons/icons.webp'), ij, true);
+  const rj = readJ(A('ui/ranks/ranks.json')); if (rj) add('ranks', A('ui/ranks/ranks.webp'), rj, true);
+  const pd = A('ui/portraits');
+  if (fs.existsSync(pd)) for (const f of fs.readdirSync(pd).sort()) if (f.endsWith('.webp')) add('portrait:' + f.slice(0, -5), path.join(pd, f), {}, true);
+  const hj = readJ(A('heroes/art/art.json'));
+  if (hj) for (const [id, m] of Object.entries(hj)) add('hero:' + id, A('heroes/art', id + '.webp'), m, id.startsWith('hero_'));
+  const sj = readJ(A('shop/shop.json'));
+  if (sj) for (const [id, m] of Object.entries(sj)) add('item:' + id, A('shop', id + '.webp'), m, false);
   return out;
 }
 // audio (v0.5.2): efectos WAV (Kenney CC0 en assets/audio/sfx + impacto de armadura en assets-src/audio-private) y música MP3 (Pixabay, sólo en audio-private,
@@ -133,6 +152,7 @@ function writePwa(dir, splash) {
   console.log(`${path.relative(root, dir)}: ${pwaAssets.length} sprites (${(total / 1048576).toFixed(1)} MB) + manifiesto + sw.js + ${shell.length - 2} íconos + ${splash.length} pantallas de inicio`);
 }
 const SPRITES = spritePacks();
+const ART = artPacks();
 esbuild.build({
   entryPoints: [path.resolve(root, entry)],
   bundle: true,
@@ -143,7 +163,7 @@ esbuild.build({
   sourcemap: false,
   legalComments: 'none',
   alias: { phaser: path.join(root, 'node_modules/phaser/dist/phaser.min.js') },
-  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(SPRITES), __PWA__: pwa ? 'true' : 'false', __AUDIO_PACKS__: JSON.stringify(audioPacks()), __HEROES__: JSON.stringify(heroes()), __BACKGROUNDS__: JSON.stringify(backgrounds()), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
+  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(SPRITES), __PWA__: pwa ? 'true' : 'false', __AUDIO_PACKS__: JSON.stringify(audioPacks()), __HEROES__: JSON.stringify(heroes()), __ART__: JSON.stringify(ART), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
   logLevel: 'warning',
 }).then(res => {
   const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

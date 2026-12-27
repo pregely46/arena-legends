@@ -79,7 +79,7 @@ export class AccountScene extends Phaser.Scene {
 
   create(): void {
     applyViewport(this); audio.music('menu'); this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.72);
+    menuBackdrop(this, 0.72, 'dim', 'bg_hall_dim');
     title(this, 640, 40, t('acc.title'), 40);
     panel(this, 640, 372, 1040, 560, 0.8);
     this.cls = (settings.playerClass as Playable) ?? 'warrior'; this.lbCls = this.cls;

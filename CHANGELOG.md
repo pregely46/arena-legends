@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## v0.10.0 (beta) — integración gráfica completa con los 5 packs de ChatGPT (2026-12-27)
+- **Pipeline** `tools/assets/prepare_art.py` (+`ids.json`): valida nombres, medidas y transparencias de los 149 recursos contra el código y escribe WebP optimizados (106 archivos, ≈5,4 MB; los PNG fuente NO se versionan). Informe: `tools/assets/prepare_report.json`.
+- **Cliente** `src/game/artpacks.ts`: carga diferida con caché LRU (fondos 3, héroes/apariencias 5, ítems 28, retratos 8) y conteo de uso por escena; íconos, rangos y retratos se cargan al arrancar. Todo es opcional: si falta o falla, queda el arte anterior (respaldo procedural/atlas).
+- **Build:** HTML único +≈7 MB (arte embebido en base64); la PWA lo saca a archivos `art/**?v=hash` (HTML 11,7 MB, SW cache-first, núcleo precacheado). `backgrounds.ts` queda reemplazado por `artpacks.ts`.
+- **Fondos** por pantalla (lobby, luchadores, misiones, competición, tienda, perfil/ajustes/logros/tutorial/cuenta, versus, online, resultados victoria/derrota, carga) con velo más liviano cuando hay arte.
+- **Íconos de habilidad (37), insignias de rango (7 + sin clasificar) y retratos (6 + muñeco)** reemplazan a los procedurales en HUD, selección, clasificación y perfil.
+- **Lobby y «Luchadores»:** ilustración del héroe (clásico o con la apariencia equipada); con piezas sueltas equipadas se mantiene el sprite vivo para no engañar. Lobby: selector ‹ › entre apariencias ya compradas (usa el mismo `equip` de la tienda). Selección de combate: ilustración de ambos luchadores.
+- **Tienda rediseñada con arte:** tarjetas más altas con ilustración y brillo de rareza; panel de detalle con selector «Ilustración | En combate» (la vista real del juego sigue disponible); respaldo a las tarjetas anteriores. Precios, economía y lógica de compra sin cambios.
+- Pruebas: `tests/art.test.ts` (nombres, medidas, pesos, sin PNG), `shop.py` y `sprites.py` adaptadas sin bajar criterios (cuentan ilustraciones/caché de arte aparte). 328 unitarias.
+- Sin cambios en simulación, servidor, protocolo, SQL, predicción, economía, controles ni cuentas.
+
 ## v0.10.0 (beta) — piloto de arte externo (2026-12-26)
 - Fondo del lobby de arte original (`assets/ui/bg/bg_lobby.webp`, 1720×720, 153 KB) con carga bajo demanda y respaldo procedural; héroe apoyado en el suelo del arte.
 

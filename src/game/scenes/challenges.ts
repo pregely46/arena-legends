@@ -16,7 +16,7 @@ export class ChallengesScene extends Phaser.Scene {
   constructor() { super('challenges'); }
   init(d?: { tab?: 'daily' | 'weekly' }): void { this.tab = d?.tab ?? 'daily'; this.dyn = []; }
   create(): void {
-    const hd = screen(this, t('lobby.nav.missions'));
+    const hd = screen(this, t('lobby.nav.missions'), undefined, 'hall', 'bg_missions');
     // ilustración ambiental: sólo lo que existe en el sistema (progreso de XP); sin cofres ni premios inventados
     const gl = this.add.image(250, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setAlpha(0.3).setScale(5);
     void gl;

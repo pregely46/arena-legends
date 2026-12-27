@@ -19,7 +19,7 @@ export class TutorialScene extends Phaser.Scene {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.78);
+    menuBackdrop(this, 0.78, 'dim', 'bg_hall_dim');
     const touch = settings.touch === 'on' || (settings.touch === 'auto' && (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
     const K = settings.keys, kl = (a: Action): string => keyLabel(K[a]);
     const n = GLY.length, p = this.page;

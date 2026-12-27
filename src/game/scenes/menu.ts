@@ -4,7 +4,11 @@ import { audio } from '../audio';
 import { ViewState } from '../fighterView';
 import { CharacterSkin, createSkin } from '../skin';
 import { GridNav, Row, btnRow } from '../nav';
-import { profile, progress, settings, shop, storageKey, takeStaleNotice } from '../settings';
+import { profile, progress, saveShopNow, settings, shop, shopSvc, storageKey, takeStaleNotice } from '../settings';
+import { CATALOG } from '../../shop/catalog';
+import { owns } from '../../shop/economy';
+import { itemName } from '../../i18n/shop';
+import type { ClassId } from '../../meta/profile';
 import { TOK, button, fit, menuBackdrop, text, title } from '../ui';
 import { FIGHTER_IDS } from '../../sim/config';
 import { t } from '../../i18n';
@@ -15,7 +19,8 @@ import { unseenCount } from '../../meta/progress';
 import { saveProgressNow } from '../settings';
 import { avatar, glyph, rankBadge } from '../widgets';
 import { glyphKey } from '../glyphs';
-import { ensureHero, heroData, heroImage, heroMatchesEquipped } from '../heroes';
+import { ensureHero, heroArtImage, heroArtKey, heroData, heroImage, heroMatchesEquipped } from '../heroes';
+import { ensureArt } from '../artpacks';
 import { applyViewport } from '../layout';
 
 export const idleState = (x: number, y: number, face: number): ViewState => ({
@@ -70,24 +75,55 @@ export class MenuScene extends Phaser.Scene {
 
     // ---- luchador protagonista: grande, ligeramente a la izquierda del centro, con sombra de contacto y luz cálida
     {
-      const x = 570, y = 582;   // los pies apoyan sobre el suelo del fondo de arte (la unión muro-suelo está en y≈565)
+      const x = 570, y = 582, HERO_H = 400;   // los pies apoyan sobre el suelo del fondo de arte (la unión muro-suelo está en y≈565)
       const sh = this.add.ellipse(x, y + 4, 250, 46, 0x000000, 0.45).setDepth(-5);
       void sh;
       this.add.image(x, 400, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setAlpha(0.22).setScale(5.2).setDepth(-6);
-      const useHero = !!heroData(cls) && heroMatchesEquipped(cls as never);
-      if (useHero) {
-        // render de presentación en alta resolución (con su equipo original); aparece en cuanto decodifica (unos ms)
+      // presentación: ilustración de arte (héroe clásico o apariencia completa) → render anterior → sprite vivo (equipo real). Ver heroes.ts
+      const live = (): void => {
+        const old = !!heroData(cls) && heroMatchesEquipped(cls as never);
+        if (old) {
+          this.view = null;
+          void ensureHero(this, cls).then(ok => { if (!ok || !this.sys.isActive()) return; const im = heroImage(this, cls, x, y, 350); if (im) { im.setAlpha(0); this.tweens.add({ targets: im, alpha: 1, duration: 220 }); this.tweens.add({ targets: im, scaleY: im.scaleY * 1.012, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); } });
+        } else {
+          const v = createSkin(this, cls as never, 0); v.setPreviewScale(2.35);
+          this.view = { v, x, y, aim: Math.PI / 2 + 0.55, cls };
+        }
+      };
+      const artKey = heroArtKey(cls as never);
+      if (artKey) {
         this.view = null;
-        void ensureHero(this, cls).then(ok => { if (!ok || !this.sys.isActive()) return; const im = heroImage(this, cls, x, y, 350); if (im) { im.setAlpha(0); this.tweens.add({ targets: im, alpha: 1, duration: 220 }); this.tweens.add({ targets: im, scaleY: im.scaleY * 1.012, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); } });
-      } else {
-        const v = createSkin(this, cls as never, 0); v.setPreviewScale(2.35);
-        this.view = { v, x, y, aim: Math.PI / 2 + 0.55, cls };
-      }
-      const nm = text(this, x, 624, className(cls as never).toUpperCase(), 28, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 5 }).setOrigin(0.5);
+        void ensureArt(this, artKey).then(ok => {
+          if (this.sys.settings.status >= Phaser.Scenes.SHUTDOWN) return;
+          const im = ok ? heroArtImage(this, artKey, x, y, HERO_H) : null;
+          if (!im) { live(); return; }
+          im.setAlpha(0); this.tweens.add({ targets: im, alpha: 1, duration: 260 });
+          // respiración muy leve (sólo con efectos normales): escala vertical anclada en los pies
+          if (!settings.reduceEffects) this.tweens.add({ targets: im, scaleY: im.scaleY * 1.01, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        });
+      } else live();
+      const nm = text(this, x, 612, className(cls as never).toUpperCase(), 28, TOK.cream, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 5 }).setOrigin(0.5);
       void nm;
-      this.add.rectangle(x - 150, 624, 80, 2, TOK.amber, 0.8); this.add.rectangle(x + 150, 624, 80, 2, TOK.amber, 0.8);
+      this.add.rectangle(x - 150, 612, 80, 2, TOK.amber, 0.8); this.add.rectangle(x + 150, 612, 80, 2, TOK.amber, 0.8);
+      // selector de apariencia (sólo las que ya son tuyas; usa el mismo servicio de equipamiento que la tienda): ‹ nombre ›
+      const looks = CATALOG.filter(i => i.category === 'appearance' && i.cls === cls && owns(shop, i.id));
+      const cur = Math.max(0, looks.findIndex(i => shop.equip[cls as ClassId]?.look === i.id));
+      if (looks.length) {
+        const lbl = fit(text(this, x, 640, itemName(looks[cur]), 15, '#e9d6a6', { fontStyle: 'italic', stroke: '#0a0608', strokeThickness: 3 }).setOrigin(0.5), 190);
+        if (looks.length > 1) {
+          const step = (d: number): void => {
+            const n = looks[(cur + d + looks.length) % looks.length];
+            if (shopSvc.equip(cls as ClassId, n.id).ok) { audio.play('click'); saveShopNow(); this.scene.restart(); }
+          };
+          for (const [dx, ch, d] of [[-112, '‹', -1], [112, '›', 1]] as const) {
+            const ar = text(this, x + dx, 639, ch, 30, '#ffc84a', { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 4 }).setOrigin(0.5);
+            const z = this.add.zone(x + dx, 640, 48, 40).setInteractive({ useHandCursor: true }); z.on('pointerup', () => step(d)); void ar;
+          }
+        }
+        void lbl;
+      }
     }
-    const change = button(this, 570, 664, t('lobby.change'), () => go('characters', { ret: 'menu' }), { w: 250, h: 38, size: 16 });
+    const change = button(this, 570, 684, t('lobby.change'), () => go('characters', { ret: 'menu' }), { w: 250, h: 38, size: 16 });
 
     // ---- marca (el nombre del juego no se traduce) y tarjeta de perfil compacta
     title(this, 190, 40, 'ARENA LEGENDS', 34);

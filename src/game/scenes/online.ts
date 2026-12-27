@@ -79,7 +79,7 @@ export class OnlineScene extends Phaser.Scene {
 
   create(): void {
     applyViewport(this); audio.music('menu'); this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.72);
+    menuBackdrop(this, 0.72, 'hall', 'bg_online');
     title(this, 640, 46, t('online.title'), 44);
     this.cls = (settings.playerClass as Playable) ?? 'warrior';
     panel(this, 640, 372, 800, 600, 0.78);
@@ -263,7 +263,7 @@ export class RoomScene extends Phaser.Scene {
 
   create(): void {
     applyViewport(this); audio.music('menu'); this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.72);
+    menuBackdrop(this, 0.72, 'hall', 'bg_online');
     if (!online.room) { this.scene.start('online'); return; }
     title(this, 640, 40, t('room.title'), 40);
     this.cls = (settings.playerClass as Playable) ?? 'warrior';
@@ -379,7 +379,7 @@ export class OnlineResultScene extends Phaser.Scene {
 
   create(): void {
     applyViewport(this); audio.music('menu'); this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.78);
+    menuBackdrop(this, 0.78, 'hall', 'bg_online');
     const e = online.end;
     if (!e) { title(this, 640, 300, t('res.online.noResult'), 34); button(this, 640, 420, t('online.offline'), () => this.scene.start('menu'), { w: 320 }); return; }
     const me = e.players[this.side], foe = e.players[1 - this.side], w = e.result.winner;

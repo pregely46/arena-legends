@@ -54,3 +54,4 @@ No se descargó nada nuevo en v0.10. Las imágenes de referencia del paquete de 
 
 ## Sin otros recursos
 Tipografías: las del sistema. Efectos y música sintetizados con Web Audio: propios (respaldo y capa base). Arenas (Coliseo, Ruinas del Reino, Santuario de Hielo), obstáculos, banderas, antorchas, iconos de las 30 habilidades, flechas, trampas, humo, insignias de rango y partículas: dibujados por código.
+| Packs gráficos 01–05 (`assets/ui/bg/*`, `assets/ui/icons`, `assets/ui/ranks`, `assets/ui/portraits`, `assets/heroes/art`, `assets/shop`): fondos, 37 íconos de habilidad, insignias de rango, retratos, 6 héroes, 24 apariencias y 57 objetos de tienda | arte original generado con ChatGPT ImageGen (entregados por el dueño el 2026-12-26/27) a partir de la dirección artística propia; WebP optimizados con `tools/assets/prepare_art.py`; los PNG fuente no se versionan. Sin elementos de marcas ni personajes de terceros; sin garantía de exclusividad. |

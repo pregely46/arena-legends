@@ -1,0 +1,182 @@
+{
+ "hero_archer": {
+  "w": 511,
+  "h": 698,
+  "ax": 256,
+  "ay": 699
+ },
+ "hero_assassin": {
+  "w": 540,
+  "h": 697,
+  "ax": 270,
+  "ay": 698
+ },
+ "hero_barbarian": {
+  "w": 628,
+  "h": 696,
+  "ax": 314,
+  "ay": 698
+ },
+ "hero_mage": {
+  "w": 512,
+  "h": 698,
+  "ax": 256,
+  "ay": 699
+ },
+ "hero_rogue": {
+  "w": 439,
+  "h": 698,
+  "ax": 219,
+  "ay": 699
+ },
+ "hero_warrior": {
+  "w": 555,
+  "h": 698,
+  "ax": 278,
+  "ay": 699
+ },
+ "look_archer_champion": {
+  "w": 513,
+  "h": 693,
+  "ax": 257,
+  "ay": 696
+ },
+ "look_archer_imperial": {
+  "w": 509,
+  "h": 694,
+  "ax": 255,
+  "ay": 697
+ },
+ "look_archer_ranger": {
+  "w": 513,
+  "h": 693,
+  "ax": 257,
+  "ay": 697
+ },
+ "look_archer_winter": {
+  "w": 514,
+  "h": 694,
+  "ax": 258,
+  "ay": 697
+ },
+ "look_assassin_champion": {
+  "w": 556,
+  "h": 693,
+  "ax": 278,
+  "ay": 696
+ },
+ "look_assassin_crimson": {
+  "w": 552,
+  "h": 693,
+  "ax": 276,
+  "ay": 696
+ },
+ "look_assassin_night": {
+  "w": 551,
+  "h": 693,
+  "ax": 276,
+  "ay": 697
+ },
+ "look_assassin_spectral": {
+  "w": 556,
+  "h": 693,
+  "ax": 279,
+  "ay": 696
+ },
+ "look_barbarian_champion": {
+  "w": 605,
+  "h": 693,
+  "ax": 303,
+  "ay": 696
+ },
+ "look_barbarian_iron": {
+  "w": 612,
+  "h": 694,
+  "ax": 306,
+  "ay": 697
+ },
+ "look_barbarian_north": {
+  "w": 607,
+  "h": 693,
+  "ax": 304,
+  "ay": 696
+ },
+ "look_barbarian_warlord": {
+  "w": 714,
+  "h": 693,
+  "ax": 357,
+  "ay": 697
+ },
+ "look_mage_archmage": {
+  "w": 562,
+  "h": 694,
+  "ax": 281,
+  "ay": 697
+ },
+ "look_mage_champion": {
+  "w": 556,
+  "h": 694,
+  "ax": 278,
+  "ay": 697
+ },
+ "look_mage_glacial": {
+  "w": 516,
+  "h": 693,
+  "ax": 259,
+  "ay": 696
+ },
+ "look_mage_pyro": {
+  "w": 517,
+  "h": 693,
+  "ax": 258,
+  "ay": 696
+ },
+ "look_rogue_champion": {
+  "w": 438,
+  "h": 693,
+  "ax": 219,
+  "ay": 697
+ },
+ "look_rogue_desert": {
+  "w": 440,
+  "h": 692,
+  "ax": 220,
+  "ay": 696
+ },
+ "look_rogue_trickster": {
+  "w": 438,
+  "h": 692,
+  "ax": 219,
+  "ay": 696
+ },
+ "look_rogue_venom": {
+  "w": 442,
+  "h": 693,
+  "ax": 222,
+  "ay": 696
+ },
+ "look_warrior_champion": {
+  "w": 572,
+  "h": 694,
+  "ax": 286,
+  "ay": 697
+ },
+ "look_warrior_dark": {
+  "w": 587,
+  "h": 694,
+  "ax": 294,
+  "ay": 697
+ },
+ "look_warrior_golden": {
+  "w": 583,
+  "h": 694,
+  "ax": 291,
+  "ay": 697
+ },
+ "look_warrior_royal": {
+  "w": 566,
+  "h": 694,
+  "ax": 284,
+  "ay": 697
+ }
+}

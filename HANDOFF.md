@@ -4,6 +4,9 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-25 · Versión del juego: **v0.10.0-beta** (rediseño audiovisual; rama `claude/arena-legends-v0.8-online`, commits SIN subir hasta el cierre de la tarea y **sin fusionar**) · la raíz de Pages sigue en v0.9.0 (no se toca sin autorización expresa).
 
+## 🖼 Integración gráfica completa (2026-12-27) — lo MÁS reciente
+Integrados los 5 packs de ChatGPT (fondos, íconos de habilidad, insignias, retratos, 6 héroes + 24 apariencias, 57 ítems de tienda) con `tools/assets/prepare_art.py` y `src/game/artpacks.ts`; ver CHANGELOG y KNOWN_ISSUES. Tienda rediseñada con ilustraciones y selector «Ilustración | En combate». Publicado SÓLO en `beta/`; la raíz sigue en v0.9.0. **Pendiente:** que el dueño pruebe en teléfono real; arenas y personajes de combate con arte nuevo (ChatGPT trabaja las arenas aparte); decidir si usar `rank_unranked`. Capturas: `docs/screenshots_v0.10b/`.
+
 ## 🎨 Piloto de arte externo: fondo del lobby (2026-12-26) — lo MÁS reciente
 - Llegó `ARENA_LEGENDS_PILOTO_LOBBY.zip` (ChatGPT): un solo archivo, `bg_lobby.png` 1720×720. Integrado: WebP q85 (153 KB) en `assets/ui/bg/bg_lobby.webp`, embebido por `scripts/build.cjs` (`__BACKGROUNDS__`), cargado por `src/game/backgrounds.ts` y usado por `menuBackdrop(..., 'hall', 'bg_lobby')` en el lobby. **Respaldo:** si falta el archivo o falla la decodificación se ve el fondo procedural de siempre. Sin estirar: franja central 1280 + bandas de 220 px (se ven en pantallas alargadas).
 - Ajuste mínimo en `menu.ts`: pies del héroe a y=582 (antes 556) para apoyarlos en el suelo del arte; el rótulo del luchador bajó a y=624. Nada de controles/estadísticas.

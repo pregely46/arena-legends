@@ -3,6 +3,7 @@ import { generateArt } from '../art';
 import { makePortraits } from '../portraits';
 import { makeBadges } from '../badges';
 import { loadBundledPacks } from '../spritePacks';
+import { loadCoreArt } from '../artpacks';
 import { startWithPacks } from '../loader';
 import { ArenaId } from '../../sim/config';
 
@@ -12,7 +13,8 @@ export class BootScene extends Phaser.Scene {
     generateArt(this);
     makeBadges(this);
     // los retratos usan el busto renderizado del modelo 3D, por eso se generan después de cargar los paquetes de sprites
-    loadBundledPacks(this).catch(e => console.warn('sprites', e)).finally(() => { makePortraits(this); this.next(); });
+    // v0.10 (arte externo): íconos, insignias y retratos nuevos reemplazan a los procedurales si cargan; si algo falla se queda lo anterior
+    Promise.all([loadBundledPacks(this).catch(e => console.warn('sprites', e)), loadCoreArt(this).catch(e => console.warn('arte', e))]).finally(() => { makePortraits(this); this.next(); });
   }
   private next(): void {
     document.getElementById('boot')?.remove();

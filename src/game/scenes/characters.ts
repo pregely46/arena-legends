@@ -7,7 +7,8 @@ import { GridNav, Row, btnRow } from '../nav';
 import { settings, saveSettings } from '../settings';
 import { button, menuBackdrop, panel, text, CLASS_COL, fit } from '../ui';
 import { header, wallet } from '../widgets';
-import { ensureHero, heroData, heroImage, heroMatchesEquipped } from '../heroes';
+import { ensureHero, heroArtImage, heroArtKey, heroData, heroImage, heroMatchesEquipped } from '../heroes';
+import { ensureArt } from '../artpacks';
 import { idleState } from './menu';
 import { applyViewport } from '../layout';
 import { classPanel, ClassPanel } from '../classPanel';
@@ -37,7 +38,7 @@ export class CharactersScene extends Phaser.Scene {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.35, 'armory');
+    menuBackdrop(this, 0.35, 'armory', 'bg_roster');
     const back = (): void => { this.scene.start(this.ret?.scene ?? 'menu', this.ret?.data); };
     const hd = header(this, t('lobby.nav.fighters'), back);
     wallet(this, 1190, 42, () => this.scene.start('shop', { mode: 'store' }));
@@ -86,15 +87,26 @@ export class CharactersScene extends Phaser.Scene {
     add(this.add.image(360, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(cc.main).setAlpha(0.28).setScale(5.6).setDepth(-1));
     add(this.add.ellipse(360, 566, 280, 50, 0x000000, 0.45));
     const my = ++this.tok;
-    const useHero = !!heroData(id) && heroMatchesEquipped(id);
-    if (useHero) {
-      void ensureHero(this, id).then(ok => { if (!ok || !this.sys.isActive() || my !== this.tok) return; const im = heroImage(this, id, 360, 566, 430); if (im) add(im); });
-    } else {
-      void ensurePacks(this, [id]).catch(() => false).then(() => {
+    // ilustración de arte (clásico o apariencia equipada) → render anterior → sprite vivo con el equipo real (ver heroes.ts)
+    const live = (): void => {
+      if (!!heroData(id) && heroMatchesEquipped(id)) {
+        void ensureHero(this, id).then(ok => { if (!ok || !this.sys.isActive() || my !== this.tok) return; const im = heroImage(this, id, 360, 566, 430); if (im) add(im); });
+      } else {
+        void ensurePacks(this, [id]).catch(() => false).then(() => {
+          if (!this.sys.isActive() || my !== this.tok) return;
+          const v = createSkin(this, id, 0); v.setPreviewScale(2.1); this.view = v;
+        });
+      }
+    };
+    const artKey = heroArtKey(id);
+    if (artKey) {
+      void ensureArt(this, artKey).then(ok => {
         if (!this.sys.isActive() || my !== this.tok) return;
-        const v = createSkin(this, id, 0); v.setPreviewScale(2.1); this.view = v;
+        const im = ok ? heroArtImage(this, artKey, 360, 566, 500) : null;
+        if (!im) { live(); return; }
+        add(im); im.setAlpha(0); this.tweens.add({ targets: im, alpha: 1, duration: 200 });
       });
-    }
+    } else live();
     add(fit(text(this, 360, 604, tk(`cls.${id}.tag`), 16, '#e9d6a6', { fontStyle: 'italic', stroke: '#0a0608', strokeThickness: 3 }).setOrigin(0.5), 360));
     if (this.tipsOpen) {
       const g = add(this.add.graphics().setDepth(20)); g.fillStyle(0x0a0608, 0.9); g.fillRoundedRect(30, 110, 420, 400, 12); g.lineStyle(1.5, 0xf5af2e, 1); g.strokeRoundedRect(30, 110, 420, 400, 12);

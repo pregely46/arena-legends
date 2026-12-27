@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { audio } from './audio';
 import { settings } from './settings';
-import { BG_H, BG_W, ensureBackground, hasBackground } from './backgrounds';
+import { BG_H, BG_W, bgTex, ensureArt, hasArt } from './artpacks';
 
 export const FONT_UI = 'Trebuchet MS, Verdana, sans-serif';
 export const FONT_TITLE = 'Georgia, "Times New Roman", serif';
@@ -128,11 +128,17 @@ export function menuBackdrop(scene: Phaser.Scene, dim = 0.5, variant: 'hall' | '
   const key = variant === 'armory' ? 'hall_armory' : variant === 'dim' ? 'hall_dim' : 'hall';
   const base = scene.add.image(640, 360, scene.textures.exists(key) ? key : 'arena').setDepth(-100);
   // arte externo (1720×720, sin estirar: la franja central de 1280 px queda al centro y las bandas se ven en pantallas alargadas); el procedural es el respaldo
-  if (art && hasBackground(art)) {
-    const put = (): void => { if (!scene.sys.isActive()) return; scene.add.image(640, 360, art).setDepth(-99).setDisplaySize(BG_W, BG_H); base.setVisible(false); };
-    if (scene.textures.exists(art)) put(); else void ensureBackground(scene, art).then(ok => { if (ok) put(); });
+  if (art && hasArt('bg:' + art)) {
+    const put = (fade: boolean): void => {
+      if (scene.sys.settings.status >= Phaser.Scenes.SHUTDOWN) return;   // (durante create() el estado aún no es RUNNING)
+      const im = scene.add.image(640, 360, bgTex(art)).setDepth(-99).setDisplaySize(BG_W, BG_H); base.setVisible(false);
+      if (fade) { im.setAlpha(0); scene.tweens.add({ targets: im, alpha: 1, duration: 220 }); }
+    };
+    if (scene.textures.exists(bgTex(art))) { void ensureArt(scene, 'bg:' + art); put(false); }
+    else { base.setTint(0x1a1210); void ensureArt(scene, 'bg:' + art).then(ok => { if (ok) put(true); else base.clearTint(); }); }
   }
-  if (dim > 0) scene.add.rectangle(640, 360, 2400, 720, 0x0a0608, Math.min(0.85, dim * 0.62)).setDepth(-90);
+  // con arte externo el velo es más liviano (el fondo ya está compuesto para dejar zonas calmas)
+  if (dim > 0) scene.add.rectangle(640, 360, 2400, 720, 0x0a0608, Math.min(0.85, dim * (art && hasArt('bg:' + art) ? 0.42 : 0.62))).setDepth(-90);
   // franja de legibilidad a la izquierda (menús con lista) y base más oscura
   const g = scene.add.graphics().setDepth(-89);
   g.fillGradientStyle(0x08060a, 0x08060a, 0x08060a, 0x08060a, 0.7, 0, 0.7, 0); g.fillRect(-300, 0, 760, 720);

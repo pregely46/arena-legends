@@ -53,9 +53,10 @@ with sync_playwright() as p:
     check("la tienda ofrece las categorías pedidas", cats == ['featured','appearance','weapon','equipment','effect','celebration','avatar','frame','title'], str(cats))
     mouse.click(100, 168); pg.wait_for_timeout(500)
     check("categoría Apariencias: tarjetas con la clase elegida", pg.evaluate(SHOP + ".cat") == 'appearance' and pg.evaluate(SHOP + ".cards.length") >= 4)
-    n_art = lambda: pg.evaluate(SHOP + ".cardTex.size")
-    until(pg, SHOP + ".cardTex.size>=4", 15000)
-    check("cada tarjeta muestra el luchador vestido (imagen real generada de los atlas)", n_art() >= 4, str(n_art()))
+    # v0.10: la tarjeta muestra la ilustración de arte externo del luchador vestido (art:hero:*); si no cargara, el arte anterior generado de los atlas (cardTex)
+    n_art = lambda: pg.evaluate("(()=>{const s=" + SHOP + ";const a=s.cards.filter(cd=>cd.c.list.some(o=>o.texture&&String(o.texture.key).startsWith('art:hero:'))).length;return Math.max(a,s.cardTex.size)})()")
+    until(pg, "(()=>{const s=" + SHOP + ";return Math.max(s.cards.filter(cd=>cd.c.list.some(o=>o.texture&&String(o.texture.key).startsWith('art:hero:'))).length,s.cardTex.size)>=4})()", 15000)
+    check("cada tarjeta muestra el luchador vestido (ilustración de arte, o imagen generada de los atlas como respaldo)", n_art() >= 4, str(n_art()))
 
     # ---------- fondos insuficientes
     select(pg, 'look_warrior_royal')

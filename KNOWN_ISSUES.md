@@ -8,6 +8,14 @@
 - Tienda: se conservó la columna de 9 categorías (no las 4 pestañas del mockup); Configuración y Perfil conservan su composición anterior con el nuevo marco; el precombate no tiene emblema «VS».
 - Perfil/ajustes no usan los renders grandes; el lobby y «Luchadores» usan el render sin capas salvo que haya una apariencia equipada (entonces el sprite animado en vivo).
 
+## Integración de arte externo (v0.10, 2026-12-27)
+- Las ilustraciones de héroes, apariencias y objetos son **interpretaciones artísticas**, no los sprites exactos del combate (los personajes animados de combate NO se reemplazaron; las arenas de combate tampoco). La tienda lo avisa y ofrece «En combate».
+- Los 5 títulos (`cs_ti_*`) no tienen ilustración: son sólo texto por diseño. `rank_unranked` está en el atlas pero ninguna pantalla lo usa todavía (siempre hay rango Bronce III).
+- Primera visita a cada pantalla: el fondo aparece con un fundido corto tras decodificarse (con renderizado por software tarda ≈1–3 s; en un teléfono real no medido). Sin GPU ni teléfono real: sin FPS ni memoria reales; la caché LRU limita las texturas de arte (≈25 MB como máximo estimado).
+- HTML único (`dist/`) ≈42,6 MB por el arte embebido; la versión publicada es la PWA (≈11,7 MB + arte en archivos, ≈5,7 MB).
+- No hay garantía de exclusividad del arte generado con ChatGPT; ver `ASSET_LICENSES.md`.
+- Sigue sin probarse en teléfono/iPhone reales; el selector de apariencias del lobby sólo aparece con 2 o más apariencias propias.
+
 ## Heredado de la v0.9
 
 ## PWA / instalación móvil (v0.9)

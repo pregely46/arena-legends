@@ -50,8 +50,8 @@ export class ResultsScene extends Phaser.Scene {
     applyViewport(this);
     this.time.delayedCall(2800, () => audio.music('menu')); // la música del menú vuelve con fundido después del jingle de victoria/derrota
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.74);
     const win = d.winner === 0, draw = d.winner === -1, rep = d.report, ab = d.reason === 'abandon';
+    menuBackdrop(this, 0.74, 'hall', win ? 'bg_results_win' : 'bg_results_lose');
     const head = ab ? t('res.abandon') : draw ? t('res.draw') : win ? t('res.victory') : t('res.defeat');
     // efecto de victoria equipado (cosmético, sin efecto en el juego); se omite con «efectos reducidos»
     if (win && !ab) {

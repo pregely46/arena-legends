@@ -1,0 +1,344 @@
+{
+ "cs_av_bolt": {
+  "w": 263,
+  "h": 326,
+  "ox": 0.5,
+  "oy": 0.0
+ },
+ "cs_av_gem": {
+  "w": 325,
+  "h": 326,
+  "ox": 0.5,
+  "oy": 0.0
+ },
+ "cs_av_tower": {
+  "w": 260,
+  "h": 329,
+  "ox": 0.0,
+  "oy": 0.5
+ },
+ "cs_av_trophy": {
+  "w": 343,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "cs_fr_emerald": {
+  "w": 297,
+  "h": 328,
+  "ox": 0.5,
+  "oy": 0.0
+ },
+ "cs_fr_obsidian": {
+  "w": 301,
+  "h": 327,
+  "ox": -0.5,
+  "oy": -0.5
+ },
+ "cs_fr_rose": {
+  "w": 299,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "cs_fr_sun": {
+  "w": 307,
+  "h": 327,
+  "ox": -0.5,
+  "oy": -0.5
+ },
+ "cs_fx_confetti": {
+  "w": 349,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "cs_fx_fireworks": {
+  "w": 335,
+  "h": 328,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "cs_fx_gold": {
+  "w": 269,
+  "h": 330,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "cs_rg_frost": {
+  "w": 355,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "cs_rg_sun": {
+  "w": 321,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "cs_rg_thorns": {
+  "w": 370,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "eq_archer_cape_black": {
+  "w": 246,
+  "h": 327,
+  "ox": 0.0,
+  "oy": -0.5
+ },
+ "eq_archer_cape_green": {
+  "w": 241,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "eq_archer_quiver_dark": {
+  "w": 260,
+  "h": 327,
+  "ox": 0.0,
+  "oy": -0.5
+ },
+ "eq_assassin_cape_black": {
+  "w": 228,
+  "h": 327,
+  "ox": 0.0,
+  "oy": -0.5
+ },
+ "eq_assassin_cape_crimson": {
+  "w": 225,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "eq_assassin_cape_white": {
+  "w": 220,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "eq_barbarian_cape_black": {
+  "w": 247,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "eq_barbarian_cape_gold": {
+  "w": 273,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "eq_barbarian_cape_red": {
+  "w": 247,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "eq_mage_book_open": {
+  "w": 394,
+  "h": 325,
+  "ox": 0.0,
+  "oy": 0.5
+ },
+ "eq_mage_cape_ice": {
+  "w": 257,
+  "h": 328,
+  "ox": -0.5,
+  "oy": -1.0
+ },
+ "eq_mage_cape_white": {
+  "w": 266,
+  "h": 328,
+  "ox": 0.0,
+  "oy": -1.0
+ },
+ "eq_rogue_cape_black": {
+  "w": 258,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "eq_rogue_cape_sand": {
+  "w": 249,
+  "h": 327,
+  "ox": -0.5,
+  "oy": -0.5
+ },
+ "eq_rogue_cape_violet": {
+  "w": 252,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "eq_warrior_cape_black": {
+  "w": 267,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "eq_warrior_cape_gold": {
+  "w": 266,
+  "h": 326,
+  "ox": -1.0,
+  "oy": 0.0
+ },
+ "eq_warrior_cape_violet": {
+  "w": 272,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "eq_warrior_round": {
+  "w": 320,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "wp_archer_gold": {
+  "w": 315,
+  "h": 328,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "wp_archer_ice": {
+  "w": 306,
+  "h": 328,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "wp_archer_mastery": {
+  "w": 345,
+  "h": 327,
+  "ox": -0.5,
+  "oy": 0.5
+ },
+ "wp_archer_xbow": {
+  "w": 349,
+  "h": 327,
+  "ox": 0.5,
+  "oy": 0.5
+ },
+ "wp_assassin_gold": {
+  "w": 292,
+  "h": 328,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "wp_assassin_ice": {
+  "w": 295,
+  "h": 326,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "wp_assassin_mastery": {
+  "w": 284,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "wp_assassin_sword": {
+  "w": 287,
+  "h": 328,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "wp_barbarian_axe_dark": {
+  "w": 292,
+  "h": 327,
+  "ox": 0.0,
+  "oy": -0.5
+ },
+ "wp_barbarian_axe_gold": {
+  "w": 277,
+  "h": 327,
+  "ox": -0.5,
+  "oy": 0.5
+ },
+ "wp_barbarian_greatsword": {
+  "w": 294,
+  "h": 328,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "wp_barbarian_mastery": {
+  "w": 265,
+  "h": 329,
+  "ox": -0.5,
+  "oy": -0.5
+ },
+ "wp_mage_ember": {
+  "w": 299,
+  "h": 328,
+  "ox": 0.5,
+  "oy": 0.0
+ },
+ "wp_mage_ice": {
+  "w": 321,
+  "h": 328,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "wp_mage_mastery": {
+  "w": 295,
+  "h": 327,
+  "ox": -0.5,
+  "oy": -0.5
+ },
+ "wp_mage_wand": {
+  "w": 303,
+  "h": 328,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "wp_rogue_gold": {
+  "w": 263,
+  "h": 327,
+  "ox": -0.5,
+  "oy": -0.5
+ },
+ "wp_rogue_jade": {
+  "w": 287,
+  "h": 328,
+  "ox": -0.5,
+  "oy": 0.0
+ },
+ "wp_rogue_mastery": {
+  "w": 282,
+  "h": 328,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "wp_rogue_sword": {
+  "w": 338,
+  "h": 326,
+  "ox": 0.0,
+  "oy": 0.0
+ },
+ "wp_warrior_axe": {
+  "w": 319,
+  "h": 327,
+  "ox": -0.5,
+  "oy": -0.5
+ },
+ "wp_warrior_gold": {
+  "w": 312,
+  "h": 327,
+  "ox": 0.0,
+  "oy": 0.5
+ },
+ "wp_warrior_mastery": {
+  "w": 298,
+  "h": 327,
+  "ox": -1.0,
+  "oy": 0.5
+ },
+ "wp_warrior_night": {
+  "w": 301,
+  "h": 327,
+  "ox": -0.5,
+  "oy": -0.5
+ }
+}

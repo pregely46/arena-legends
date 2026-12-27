@@ -33,6 +33,9 @@ export const LOBBY_UI = rows({
   'rk.scope.local': ['Contra IA · local', 'Vs AI · local', 'Contra a IA · local', 'Contre l’IA · local', 'Contro l’IA · locale', 'Gegen KI · lokal'],
   'rk.you': ['TÚ', 'YOU', 'VOCÊ', 'TOI', 'TU', 'DU'],
   'shop.how': ['Cómo ganar monedas', 'How to earn coins', 'Como ganhar moedas', 'Comment gagner des pièces', 'Come guadagnare monete', 'So verdienst du Münzen'],
+  'shop.viewArt': ['Ilustración', 'Artwork', 'Ilustração', 'Illustration', 'Illustrazione', 'Artwork'],
+  'shop.viewLive': ['En combate', 'In combat', 'Em combate', 'En combat', 'In combattimento', 'Im Kampf'],
+  'shop.artNote': ['Ilustración de referencia. En combate se ve con el sprite del juego.', 'Reference artwork. In combat it appears as the in-game sprite.', 'Ilustração de referência. Em combate aparece com o sprite do jogo.', 'Illustration de référence. En combat, elle apparaît avec le sprite du jeu.', 'Illustrazione di riferimento. In combattimento appare con lo sprite del gioco.', 'Referenzillustration. Im Kampf erscheint es als Spiel-Sprite.'],
   'shop.toColl': ['Mi colección', 'My collection', 'Minha coleção', 'Ma collection', 'La mia collezione', 'Meine Sammlung'],
   'shop.toStore': ['Ir a la tienda', 'Go to the shop', 'Ir à loja', 'Aller à la boutique', 'Vai al negozio', 'Zum Shop'],
 });

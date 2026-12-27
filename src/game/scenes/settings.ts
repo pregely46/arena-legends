@@ -31,7 +31,7 @@ export class SettingsScene extends Phaser.Scene {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.5, 'dim');   // v0.10: coliseo desenfocado para que el foco esté en las opciones
+    menuBackdrop(this, 0.5, 'dim', 'bg_hall_dim');   // v0.10: coliseo desenfocado para que el foco esté en las opciones
     screenHeader(this, t('set.title'), () => this.leave());
     // pestañas de categoría
     const tabW = 188, tx0 = 640 - (CATS.length * tabW) / 2 + tabW / 2;

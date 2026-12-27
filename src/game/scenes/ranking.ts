@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { hasArt } from '../artpacks';
 import { ARENA_IDS, ClassId, Difficulty, FIGHTER_IDS } from '../../sim/config';
 import { profile, progress } from '../settings';
 import { TOK, button, fit, text, CLASS_COL } from '../ui';
@@ -26,7 +27,7 @@ export class RankingScene extends Phaser.Scene {
   init(d: { tab?: Tab; mode?: 'all' | 'casual' | 'ranked'; cls?: 'all' | ClassId }): void { this.tab = d?.tab ?? 'ranks'; this.fMode = d?.mode ?? 'all'; this.fClass = d?.cls ?? 'all'; }
 
   create(): void {
-    const hd = screen(this, t('lobby.nav.compete'));
+    const hd = screen(this, t('lobby.nav.compete'), undefined, 'hall', 'bg_ranking');
     // contexto persistente: esto es la clasificación LOCAL contra la IA (la competición online vive en su propia pantalla)
     const ctx = this.add.graphics(); ctx.fillStyle(0x1d2028, 0.9); ctx.fillRoundedRect(24, 94, 250, 28, 14); ctx.lineStyle(1.5, TOK.amber, 1); ctx.strokeRoundedRect(24, 94, 250, 28, 14);
     fit(text(this, 149, 108, t('rk.scope.local'), 13, TOK.amberLCss, { fontStyle: 'bold' }).setOrigin(0.5), 230);
@@ -53,10 +54,13 @@ export class RankingScene extends Phaser.Scene {
     const ri = rankInfo(profile.points);
     // pedestal con la insignia grande y los puntos de división
     const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35); g.fillEllipse(300, 488, 300, 46);
-    g.fillGradientStyle(0x6a5654, 0x6a5654, 0x2a1e22, 0x2a1e22, 1); g.fillRoundedRect(180, 440, 240, 52, 8);
-    g.fillGradientStyle(0x7a6664, 0x7a6664, 0x3a2a2e, 0x3a2a2e, 1); g.fillRoundedRect(210, 414, 180, 30, 8);
-    g.fillStyle(0xa82430, 1); g.fillRect(268, 440, 64, 52);
+    // con el fondo de arte (trae su propio podio de trofeos) el pedestal dibujado por código sobraría: queda como respaldo del fondo procedural
+    if (!hasArt('bg:bg_ranking')) {
+      g.fillStyle(0x000000, 0.35); g.fillEllipse(300, 488, 300, 46);
+      g.fillGradientStyle(0x6a5654, 0x6a5654, 0x2a1e22, 0x2a1e22, 1); g.fillRoundedRect(180, 440, 240, 52, 8);
+      g.fillGradientStyle(0x7a6664, 0x7a6664, 0x3a2a2e, 0x3a2a2e, 1); g.fillRoundedRect(210, 414, 180, 30, 8);
+      g.fillStyle(0xa82430, 1); g.fillRect(268, 440, 64, 52);
+    }
     this.add.image(300, 290, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(ri.rank.color).setAlpha(0.3).setScale(5.5);
     rankBadge(this, 300, 290, 200, profile.points);
     fit(text(this, 300, 524, rankLabel(ri.rank.id, ri.division).toUpperCase(), 40, ri.rank.css, { fontStyle: 'bold', stroke: '#0a0608', strokeThickness: 7 }).setOrigin(0.5), 380);
