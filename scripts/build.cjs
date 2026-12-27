@@ -8,6 +8,8 @@ const dev = process.argv.includes('--dev');
 const entry = process.argv.find(a => a.startsWith('--entry='))?.slice(8) ?? 'src/main.ts';
 // --pwa (v0.9): salida en dist-pwa/ (carpeta publicable): los sprites van como ARCHIVOS (cacheables por archivo), no en base64 dentro del HTML
 const pwa = process.argv.includes('--pwa');
+// --pilot (piloto de música/animación/sonido): compilación AISLADA (dist-piloto/) que incluye la pista candidata y el selector Original/Piloto. Nunca se usa para dist/, dist-pwa/ ni Pages.
+const pilot = process.argv.includes('--pilot');
 const crypto = require('crypto');
 // --channel=beta: la copia de prueba se instala con otro nombre («ARENA LEGENDS β») para no confundirla con la pública (misma marca, mismo código)
 const beta = process.argv.includes('--channel=beta');
@@ -113,7 +115,14 @@ function audioPacks() {
   }
   return out;
 }
-const outName = process.argv.find(a => a.startsWith('--out='))?.slice(6) ?? (pwa ? 'dist-pwa/index.html' : 'dist/index.html');
+const outName = process.argv.find(a => a.startsWith('--out='))?.slice(6) ?? (pilot ? 'dist-piloto/index.html' : pwa ? 'dist-pwa/index.html' : 'dist/index.html');
+/** Pista candidata del piloto (copia de bucle en FLAC, sin pérdida); vive en assets-src/audio-private/pilot (no versionado). */
+function pilotPack() {
+  if (!pilot) return null;
+  const f = path.join(root, 'assets-src/audio-private/pilot/coliseo_bucle.flac');
+  if (!fs.existsSync(f)) { console.error('ERROR: falta ' + f + ' (python3 -I tools/audio/preparar_pista_piloto.py)'); process.exit(1); }
+  return { track: `data:audio/flac;base64,` + fs.readFileSync(f).toString('base64'), mime: 'audio/flac' };
+}
 
 /** Configuración pública del modo online (v0.8): sólo valores no secretos. La compilación se detiene si aparece una clave privada. */
 function onlineConfig() {
@@ -136,7 +145,7 @@ function onlineConfig() {
 const BUILD = (() => {
   let h = 'sin-git';
   try { h = require('child_process').execSync('git rev-parse --short HEAD', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* sin git */ }
-  return 'v0.10.1-beta+' + h;
+  return (pilot ? 'v0.10.1-piloto+' : 'v0.10.1-beta+') + h;
 })();
 
 /** Resto de la carpeta publicable de la PWA: sprites como archivos, manifiesto, service worker, íconos y pantallas de inicio. */
@@ -178,7 +187,7 @@ esbuild.build({
   sourcemap: false,
   legalComments: 'none',
   alias: { phaser: path.join(root, 'node_modules/phaser/dist/phaser.min.js') },
-  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(SPRITES), __PWA__: pwa ? 'true' : 'false', __AUDIO_PACKS__: JSON.stringify(audioPacks()), __HEROES__: JSON.stringify(heroes()), __ART__: JSON.stringify(ART), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
+  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"', __SPRITE_PACKS__: JSON.stringify(SPRITES), __PWA__: pwa ? 'true' : 'false', __PILOT__: pilot ? 'true' : 'false', __PILOT_PACK__: JSON.stringify(pilotPack()), __AUDIO_PACKS__: JSON.stringify(audioPacks()), __HEROES__: JSON.stringify(heroes()), __ART__: JSON.stringify(ART), __ONLINE_CONFIG__: JSON.stringify(onlineConfig()) },
   logLevel: 'warning',
 }).then(res => {
   const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

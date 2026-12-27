@@ -6,6 +6,7 @@ import type { CharacterSkin } from './skin';
 import { LoadedPack, frameName, layerOf } from './spritePacks';
 import { ResolvedLook, TINTS, resolveLook } from '../shop/looks';
 import { teamPipeline } from './teams';
+import { GESTURE_ANIM, gestureCurve, isPilotClass, type Variant } from './pilotCore';
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -64,7 +65,10 @@ export class AtlasSkin implements CharacterSkin {
   private dashSlotT = 0;
   headS = { x: 0, y: 0 };
   /** Estado visible para las pruebas de navegador. */
-  debug = { anim: 'idle', frame: 0, dir: 4 };
+  debug: { anim: string; frame: number; dir: number; pv?: number; gt?: number } = { anim: 'idle', frame: 0, dir: 4 };
+  /** Piloto (v0.10.1-piloto): animación del atlas que hace de gesto del ataque básico y deformación ligera del sprite. Sólo presentación. */
+  private pilotAnim: string | null = null;
+  private gest: { v: Variant; t: number; dur: number } | null = null;
 
   constructor(readonly scene: Phaser.Scene, readonly cls: ClassId, readonly side: number, private pack: LoadedPack, look?: ResolvedLook | null) {
     this.slotAnim = SLOT_ANIM[cls] ?? {};
@@ -117,10 +121,17 @@ export class AtlasSkin implements CharacterSkin {
   triggerSpin(): void { /* el giro está en la propia animación de la furia */ }
   triggerSwing(heavy: boolean, dur: number): void { this.start(heavy ? 'a1' : 'basic', dur); }
   triggerAction(slot: SlotId, dur: number): void { this.start(slot, dur); }
+  /** Piloto: elige la variante del ataque básico (null = la de siempre). Se llama al empezar el lanzamiento, antes de que se dibuje. */
+  setBasicVariant(v: Variant | null, dur = 0.42): void {
+    if (v === null || !isPilotClass(this.cls)) { this.pilotAnim = null; this.gest = null; return; }
+    const a = GESTURE_ANIM[this.cls][v];
+    this.pilotAnim = this.pack.m.anims[a] ? a : null; this.gest = { v, t: 0, dur };
+  }
+  private animOf(slot: SlotId): string | undefined { return slot === 'basic' && this.pilotAnim ? this.pilotAnim : this.slotAnim[slot]; }
   triggerBlink(): void { this.blinkT = 0; if (this.pack.m.anims.blink) this.one = { anim: 'blink', t: 0, dur: 0.32, from: 0 }; }
 
   private start(slot: SlotId, dur: number): void {
-    const a = this.slotAnim[slot]; const def = a ? this.pack.m.anims[a] : undefined;
+    const a = this.animOf(slot); const def = a ? this.pack.m.anims[a] : undefined;
     if (!a || !def || a === 'guard') return;
     // continúa justo después del cuadro de impacto (si el lanzamiento tuvo preparación) o desde el principio
     const hit = def.hitFrame ?? 0;
@@ -164,8 +175,8 @@ export class AtlasSkin implements CharacterSkin {
       // ráfaga (Danza de las sombras): la animación se repite mientras dura la canalización
       anim = this.slotAnim[s.channelSlot]!; frame = Math.floor((this.time * nf(anim)) / Math.max(0.3, A[anim].dur * 0.5)) % nf(anim); this.one = null;
     }
-    else if (s.castSlot && this.slotAnim[s.castSlot] && A[this.slotAnim[s.castSlot]!]) {
-      anim = this.slotAnim[s.castSlot]!; const d = A[anim]; const hit = d.hitFrame ?? d.frames - 1;
+    else if (s.castSlot && this.animOf(s.castSlot) && A[this.animOf(s.castSlot)!]) {
+      anim = this.animOf(s.castSlot)!; const d = A[anim]; const hit = d.hitFrame ?? d.frames - 1;
       frame = clamp(Math.round(s.castProgress * hit), 0, hit); this.lastCastAnim = anim; this.one = null;
     } else if (this.one) {
       anim = this.one.anim; const d = A[anim]; const span = d.frames - 1 - this.one.from;
@@ -200,6 +211,16 @@ export class AtlasSkin implements CharacterSkin {
     this.spr.setScale(sc).setOrigin((P.ax - fr[5]) / fr[3], (P.ay - fr[6]) / fr[4]);
     this.flashT = Math.max(0, this.flashT - dt);
     const flash = this.flashT > 0 && !reduceFlash;
+    // gesto del piloto: desplazamiento, elevación, inclinación y estiramiento SÓLO del dibujo (la posición simulada no cambia)
+    let gx = 0, gy = 0, grot = 0, gsy = 1;
+    if (this.gest) {
+      this.gest.t += dt;
+      if (this.gest.t >= this.gest.dur) this.gest = null;
+      else if (isPilotClass(this.cls)) {
+        const c = gestureCurve(this.cls, this.gest.v, this.gest.t / this.gest.dur), fx = Math.cos(s.face), fy = Math.sin(s.face);
+        gx = fx * c.lunge * this.scaleK; gy = (fy * 0.5 * c.lunge - c.lift) * this.scaleK; grot = c.tilt * (fx >= 0 ? 1 : -1); gsy = 1 + c.stretch;
+      }
+    }
     const alpha = (this.blinkT < 0.16 ? 0.25 + this.blinkT * 4 : 1) * (this.cls === 'assassin' && s.guard ? 0.55 : 1);
     const back = this.dir === 0 || this.dir === 1 || this.dir === 7;
     for (const l of this.layerSprs) {
@@ -207,15 +228,17 @@ export class AtlasSkin implements CharacterSkin {
       if (!lm || !f) { l.img.setVisible(false); continue; }
       l.img.setVisible(this.vis).setTexture(lm.texKeys[f[0]], name).setScale(sc).setOrigin((P.ax - f[5]) / f[3], (P.ay - f[6]) / f[4]);
       if (flash) l.img.setTintFill(0xffffff); else l.img.clearTint();
-      l.img.setAlpha(alpha).setPosition(s.x, s.y).setDepth(s.y + 0.1 + (back ? l.backOrder : l.order) * 0.0005);
+      l.img.setScale(sc, sc * gsy).setRotation(grot);
+      l.img.setAlpha(alpha).setPosition(s.x + gx, s.y + gy).setDepth(s.y + 0.1 + (back ? l.backOrder : l.order) * 0.0005);
     }
     if (flash) this.spr.setTintFill(0xffffff); else this.spr.clearTint();
     this.spr.setAlpha(alpha);
-    this.spr.setPosition(s.x, s.y).setDepth(s.y + 0.1);
+    this.spr.setScale(sc, sc * gsy).setRotation(grot);
+    this.spr.setPosition(s.x + gx, s.y + gy).setDepth(s.y + 0.1);
     this.shadow.setPosition(s.x, s.y + 2).setScale(sc * P.m.scale).setDepth(70).setAlpha(s.dead ? 0.25 : 1).setVisible(this.vis && settings.shadows);
     this.fx.setPosition(0, 0).setDepth(s.y + 0.2);
     this.headS = { x: s.x, y: s.y - 2.55 * P.m.pxPerUnit * P.m.scale * sc };
-    this.debug = { anim, frame, dir: this.dir };
+    this.debug = { anim, frame, dir: this.dir, pv: this.gest ? this.gest.v : undefined, gt: this.gest ? this.gest.t / this.gest.dur : undefined };
     this.updateTrail(s, anim, frame);
     if (play) this.drawAuras(s);
   }

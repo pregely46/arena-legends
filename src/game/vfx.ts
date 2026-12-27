@@ -87,8 +87,15 @@ export class Vfx {
     const im = p.obj.setVisible(true).setPosition(x, y).setTint(color).setAlpha(alpha).setScale(0.05);
     this.scene.tweens.add({ targets: im, scale: (radius * 2) / 256 * 1.1, alpha: 0, duration: dur * 1000, ease: 'Cubic.easeOut', onComplete: () => { im.setVisible(false); p.busy = false; } });
   }
-  slash(x: number, y: number, angle: number, radius: number, color: number, dur = 0.22): void {
+  /** `shape` (piloto): `sy` = grosor relativo (negativo = arco invertido) y `rot` = giro extra en radianes; sin él, el comportamiento de siempre. */
+  slash(x: number, y: number, angle: number, radius: number, color: number, dur = 0.22, shape?: { sy?: number; rot?: number }): void {
     const p = this.take(this.slashes); if (!p) return;
+    if (shape) {
+      const sy = shape.sy ?? 1, k0 = radius / 100 * 0.7, k1 = radius / 100 * 1.05;
+      const im = p.obj.setVisible(true).setPosition(x, y).setRotation(angle + (shape.rot ?? 0)).setTint(color).setAlpha(0.95).setScale(k0, k0 * sy);
+      this.scene.tweens.add({ targets: im, scaleX: k1, scaleY: k1 * sy, alpha: 0, duration: dur * 1000, ease: 'Quad.easeOut', onComplete: () => { im.setVisible(false); p.busy = false; } });
+      return;
+    }
     const im = p.obj.setVisible(true).setPosition(x, y).setRotation(angle).setTint(color).setAlpha(0.95).setScale(radius / 100 * 0.7);
     this.scene.tweens.add({ targets: im, scale: radius / 100 * 1.05, alpha: 0, duration: dur * 1000, ease: 'Quad.easeOut', onComplete: () => { im.setVisible(false); p.busy = false; } });
   }

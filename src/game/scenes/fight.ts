@@ -31,6 +31,8 @@ import { applyViewport, view } from '../layout';
 import { TouchControls } from '../touch';
 import { OnlineRunner } from '../onlineRunner';
 import type { NetClient } from '../../net/client';
+import { PILOT_BUILD, PilotFx, isPilot } from '../pilot';
+import type { Variant } from '../pilotCore';
 import type { Predictor } from '../../net/predict';
 import type { MatchStartInfo } from '../../net/protocol';
 import { PeerViewFilter, SMOOTH_LABEL, peerMode, SMOOTH_T, SmoothMode, parseSmoothMode, effectiveSmooth, autoT } from '../../net/viewfilter';
@@ -45,6 +47,16 @@ const NETDEBUG = typeof location !== 'undefined' && /[?&]netdebug/.test(location
 const LEGACY_SLOTS: Record<string, SlotId> = { Digit1: 'a1', Digit2: 'a2', Digit3: 'a3', Digit4: 'a4', Numpad1: 'a1', Numpad2: 'a2', Numpad3: 'a3', Numpad4: 'a4' };
 /** Color del tajo según la clase (ligero / pesado). */
 const SLASH_COL: Record<string, number> = { warrior: 0xdce8ff, assassin: 0xd9c4ff, barbarian: 0xffc890, rogue: 0xc8ff9a };
+/** Piloto: forma del tajo del Guerrero por variante (A corte horizontal largo y fino · B revés corto e invertido · C diagonal ancho y cálido). */
+const PILOT_SLASH: Record<Variant, { len: number; sy: number; rot: number; col: number; dur: number }> = {
+  0: { len: 1.18, sy: 0.75, rot: 0, col: 0xeaf4ff, dur: 0.22 },
+  1: { len: 0.78, sy: -0.8, rot: 0.32, col: 0xffffff, dur: 0.16 },
+  2: { len: 1.22, sy: 1.3, rot: -0.55, col: 0xffd9a0, dur: 0.3 },
+};
+/** Piloto: fogonazo de la suelta del Cazador por variante (C añade astillas de madera). */
+const PILOT_MUZZLE: Record<Variant, { size: number; col: number; chips: boolean }> = {
+  0: { size: 42, col: 0xfff0c0, chips: false }, 1: { size: 30, col: 0xe8f6ff, chips: false }, 2: { size: 48, col: 0xffd9a0, chips: true },
+};
 const SLASH_STRONG: Record<string, number> = { warrior: 0xff9a3a, assassin: 0xb06aff, barbarian: 0xff5a1a, rogue: 0x6aff3a };
 const SLOT_ACTIONS: Partial<Record<Action, SlotId>> = { a1: 'a1', a2: 'a2', a3: 'a3', a4: 'a4', ult: 'ult', dodge: 'dodge' };
 
@@ -54,6 +66,8 @@ export class FightScene extends Phaser.Scene {
   runner!: MatchRunner;
   views: CharacterSkin[] = [];
   vfx!: Vfx;
+  /** Piloto de música, animación y sonido (sólo en la compilación --pilot y con el modo Piloto elegido; presentación pura). */
+  pilotFx: PilotFx | null = null;
   private hud!: Hud;
   touch!: TouchControls;
   private held = new Set<string>();
@@ -128,6 +142,10 @@ export class FightScene extends Phaser.Scene {
       this.runner = new MatchRunner(this.match, 0, [null, training ? null : new AiController(1, d.difficulty, seed)]);
     }
     this.views = [createSkin(this, d.player, 0, d.looks[0] ?? null), createSkin(this, training ? 'dummy' : d.rival, 1, d.looks[1] ?? null)];
+    if (PILOT_BUILD && isPilot() && !d.online && !training) {
+      const ps = Number(new URLSearchParams(location.search).get('pseed'));
+      this.pilotFx = new PilotFx([d.player, d.rival], this.views, ps > 0 ? ps : Math.floor(Math.random() * 1e9) + 1, () => this.match.time);
+    }
     // identificación de equipos: jugador azul / rival rojo, también en espejo (ver teams.ts)
     this.marks = [0, 1].map(i => {
       const tm = teamOf(i), cls = i === 0 ? d.player : training ? 'dummy' : d.rival;
@@ -186,7 +204,7 @@ export class FightScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', onVis);
     this.game.events.on(Phaser.Core.Events.BLUR, () => { dropInput(); this.autoPause(); });
     this.cleanup.push(() => { document.removeEventListener('visibilitychange', onVis); this.game.events.off(Phaser.Core.Events.BLUR); });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); this.marks.forEach(m => m.destroy()); });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const c of this.cleanup) c(); this.pilotFx?.stop(); audio.music(null); this.input.setDefaultCursor('default'); this.vfx.clear(); this.hud.destroy(); this.marks.forEach(m => m.destroy()); });
 
     audio.unlock(); audio.applyVolumes(); audio.setSurface(arenaId); audio.music('combat', arenaId);
     if (new URLSearchParams(location.search).has('debug')) { (window as unknown as { __arena: FightScene }).__arena = this; (window as unknown as { __netReport: () => unknown }).__netReport = () => this.orun ? { ...this.orun.net.metrics.report(), rtt: this.orun.net.rtt, replays: this.orun.pred.stats } : null; }
@@ -473,6 +491,7 @@ export class FightScene extends Phaser.Scene {
         case 'countdown': this.announce(String(e.n), 0.9); audio.play(e.n === 1 ? 'tickLast' : 'tick'); break;
         case 'start': if (this.data0.ranked && this.match.mode !== 'training') { this.rankedLive = true; markRankedStarted({ id: this.data0.matchId!, player: this.data0.player as Fid, rival: this.data0.rival as Fid, diff: this.data0.difficulty, startedAt: Date.now() }); } this.announce(t('fight.go'), 1.1, 64); audio.play('go'); V.flashScreen(0xffe9a0, 0.15, 260); break;
         case 'cast': {
+          this.pilotFx?.cast(e);
           const snd: Record<string, string> = { fire: 'fireCharge', fury: 'furyCharge', arrowPierce: 'bowDraw', arrowSnare: 'bowDraw', rain: 'bowDraw', devastate: 'axeCharge', frenzy: 'frenzyCharge', roar: 'roarCharge', dance: 'shadowCharge', ambush: 'ambushCharge', stab: 'stabCharge', trap: 'trapSet' };
           if (e.fx && snd[e.fx]) audio.play(snd[e.fx]);
           if (e.fx === 'frenzy' || e.fx === 'roar') V.flare(who?.x ?? 0, (who?.y ?? 0) - 40, 150, 0xff5a2a, 0.5);
@@ -482,15 +501,19 @@ export class FightScene extends Phaser.Scene {
           const v = this.views[e.who!];
           const cid = who?.cls.id ?? 'warrior';
           const heavy = e.fx === 'heavy' || e.fx === 'devastate', bash = e.fx === 'bash', stab = e.fx === 'stab';
+          const pv = this.pilotFx ? this.pilotFx.take(e) : -1;   // piloto: variante A/B/C del ataque básico (-1 = no aplica)
           v.triggerAction(e.slot!, heavy ? (e.fx === 'devastate' ? 0.4 : 0.34) : bash ? 0.3 : stab ? 0.3 : 0.24);
           const a = e.angle!, r = e.radius!;
           const landed = e.n === 1;
           const col = heavy ? (SLASH_STRONG[cid] ?? 0xff9a3a) : bash ? 0xffe680 : stab ? 0xff7a9a : (SLASH_COL[cid] ?? 0xdce8ff);
           // al aire: el tajo es más tenue y corto, sin chispas, y suena a "whoosh"; si acierta, se ve y suena distinto (ver onHit)
-          V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * (heavy ? 1.25 : stab ? 0.9 : 1.05) * (landed ? 1 : 0.85), col, landed ? (heavy ? 0.3 : 0.22) : 0.16);
+          if (pv >= 0) { const P = PILOT_SLASH[pv as Variant]; V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * P.len * (landed ? 1 : 0.85), P.col, landed ? P.dur : P.dur * 0.75, { sy: P.sy, rot: P.rot }); }
+          else V.slash(e.x! + Math.cos(a) * r * 0.45, e.y! - 22 + Math.sin(a) * r * 0.3, a, r * (heavy ? 1.25 : stab ? 0.9 : 1.05) * (landed ? 1 : 0.85), col, landed ? (heavy ? 0.3 : 0.22) : 0.16);
           if (e.fx === 'devastate' && landed) { V.shake(0.004, 140); V.burst('dust', e.x! + Math.cos(a) * r * 0.8, e.y! + 10 + Math.sin(a) * r * 0.5, 8); }
           const snd = cid === 'barbarian' ? (heavy ? 'axeHeavy' : 'axeSwing') : (cid === 'assassin' || cid === 'rogue') ? (stab ? 'stab' : 'daggerSwing') : heavy ? 'heavy' : 'swing';
-          if (!landed) { V.burst('dust', e.x! + Math.cos(a) * r * 0.7, e.y! + 8 + Math.sin(a) * r * 0.4, 3); audio.play(snd === 'swing' ? 'whoosh' : snd === 'heavy' ? 'heavyMiss' : snd, 0.5); }
+          if (!landed) V.burst('dust', e.x! + Math.cos(a) * r * 0.7, e.y! + 8 + Math.sin(a) * r * 0.4, 3);
+          if (pv >= 0) this.pilotFx!.swing(e, pv as Variant, landed);
+          else if (!landed) audio.play(snd === 'swing' ? 'whoosh' : snd === 'heavy' ? 'heavyMiss' : snd, 0.5);
           else audio.play(snd);
           break;
         }
@@ -501,17 +524,21 @@ export class FightScene extends Phaser.Scene {
         case 'projectile': {
           this.views[e.who!].triggerAction(e.slot!, e.fx === 'fire' ? 0.42 : 0.28);
           const fx = e.fx ?? '';
-          if (fx === 'fire') audio.play('fireLaunch');
+          const apv = this.pilotFx && fx === 'arrow' ? this.pilotFx.take(e) : -1;   // piloto: flecha básica con variante A/B/C
+          if (apv >= 0) this.pilotFx!.shot(e, apv as Variant);
+          else if (fx === 'fire') audio.play('fireLaunch');
           else if (fx.startsWith('arrow')) audio.play(fx === 'arrowPierce' ? 'bowHeavy' : fx === 'arrowSnare' ? 'bowSnare' : 'bowShot');
           else if (fx === 'dagger') audio.play('daggerThrow');
           else audio.play('arcane');
           const fc = fx === 'fire' ? 0xff8a2a : fx === 'arrowPierce' ? 0xffd040 : fx === 'arrowSnare' ? 0x9ce4ff : fx === 'dagger' ? 0x9aff6a : fx.startsWith('arrow') ? 0xfff0c0 : 0x8fd6ff;
-          V.flare(e.x!, e.y! - 34, fx === 'fire' ? 64 : 40, fc, 0.2);
+          if (apv >= 0) { const P = PILOT_MUZZLE[apv as Variant]; V.flare(e.x!, e.y! - 34, P.size, P.col, 0.2); if (P.chips) V.burst('dust', e.x!, e.y! - 30, 3, undefined, 360, 0xc89a60); }
+          else V.flare(e.x!, e.y! - 34, fx === 'fire' ? 64 : 40, fc, 0.2);
           break;
         }
         case 'projHit': {
           e.y = e.y! - 30;
           const fx = e.fx ?? '';
+          if (fx === 'arrow') this.pilotFx?.flightEnd(e.n);
           if (fx === 'fire') {
             V.burst('fire', e.x!, e.y!, 18); V.burst('sparks', e.x!, e.y!, 14); V.burst('smoke', e.x!, e.y!, 5);
             V.shockwave(e.x!, e.y!, 80, 0xff8a2a, 0.4); V.flare(e.x!, e.y!, 150, 0xffb050, 0.3); V.blast('fireball', e.x!, e.y!, 170, 0.42); audio.play('explosion');
@@ -525,6 +552,7 @@ export class FightScene extends Phaser.Scene {
         case 'projBlock': {
           e.y = e.y! - 30;
           const fx = e.fx ?? '';
+          if (fx === 'arrow' && this.pilotFx) { this.pilotFx.flightEnd(e.n); if (e.text === 'column' || e.text === 'wall') { V.burst('sparks', e.x!, e.y!, 8, undefined, 360, [0xfff0c0, 0xd8c8a0]); V.burst('dust', e.x!, e.y!, 3); this.pilotFx.arrowStone(e); break; } if (e.text === 'expired') break; }
           if (e.text === 'smoke') { V.burst('smoke', e.x!, e.y!, 6); V.burst('dust', e.x!, e.y!, 4); audio.play('smokeHit', 0.5); break; }
           if (e.text === 'expired') { V.burst(fx === 'fire' ? 'fire' : 'arcane', e.x!, e.y!, 6); break; }
           V.burst('sparks', e.x!, e.y!, 8, undefined, 360, fx === 'fire' ? [0xffb040, 0xff6a14] : fx.startsWith('arrow') || fx === 'dagger' ? [0xfff0c0, 0xd8c8a0] : [0xbfe0ff, 0xa99cff]);
@@ -650,7 +678,7 @@ export class FightScene extends Phaser.Scene {
         case 'rage': break;
         case 'shield': if (who) { V.blast('ring', who.x, who.y - 20, 150, 0.6, undefined, 30); V.shockwave(who.x, who.y, 66, 0xa488ff, 0.45); V.burst('arcane', who.x, who.y, 10); } audio.play('shield'); break;
         case 'shieldBreak': if (tgt || e.who !== undefined) { const f = m.fighters[e.who ?? 0]; if (e.text === 'broken') { V.burst('arcane', f.x, f.y, 16, undefined, 360, [0xd8ccff, 0xffffff]); V.shockwave(f.x, f.y, 70, 0xd8ccff, 0.3); V.floatText(f.x, f.y - 56, 'Barrera rota', '#d8ccff', 18); audio.play('shieldBreak'); } } break;
-        case 'interrupted': this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, t('fx.interrupt'), '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
+        case 'interrupted': this.pilotFx?.interrupted(e); this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, t('fx.interrupt'), '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
         case 'ccResist': V.floatText(e.x!, e.y! - 50, t('fx.resist'), '#aab0bb', 16); break;
         case 'denied': if (e.who === 0) { this.hud.denied(e.slot!); audio.play('deny'); } break;
         case 'ready': if (e.who === 0 && e.slot !== 'basic') audio.play('ready'); break;
@@ -668,16 +696,17 @@ export class FightScene extends Phaser.Scene {
     const x = e.x!, y = e.y! - 30;
     view.flash();
     const fx = e.fx ?? '';
+    const pHandled = this.pilotFx ? this.pilotFx.hit(e) : false;   // piloto: sonido propio del impacto (y reacción de voz); true = reemplaza al original
     const magic = fx === 'fire' || fx === 'arcane' || fx === 'storm' || fx === 'nova';
     const n = Math.min(16, 4 + amount / 10);
     if (fx === 'nova') { /* el efecto de la nova ya se dibujó */ }
     else if (fx === 'arcane') V.burst('arcane', x, y, 8);
     else if (fx !== 'fire' && fx !== 'storm') V.burst('sparks', x, y, n, undefined, 360, fx === 'bash' ? [0xfff0a0, 0xffe680] : undefined);
     if (fx === 'bash') { V.shockwave(x, y, 54, 0xffe680, 0.3); V.burst('sparks', x, y, 10, undefined, 360, [0xfff0a0]); }
-    if (e.mitigated && e.mitigated > 0) { V.burst('sparks', x, y, 8, undefined, 360, [0xdfe8ff, 0xffffff]); V.flare(x, y, 80, 0xcfe0ff, 0.2); audio.play('guard', 0.4); audio.play('metal'); }
+    if (e.mitigated && e.mitigated > 0) { V.burst('sparks', x, y, 8, undefined, 360, [0xdfe8ff, 0xffffff]); V.flare(x, y, 80, 0xcfe0ff, 0.2); if (!pHandled) { audio.play('guard', 0.4); audio.play('metal'); } }
     if (e.absorbed && e.absorbed > 0) { V.shockwave(tgt.x, tgt.y, 56, 0xa488ff, 0.3); V.burst('arcane', x, y, 6, undefined, 360, [0xd8ccff]); }
     V.damageNumber(tgt.x, tgt.y - 8, amount, e.mitigated ?? 0, e.absorbed ?? 0);
-    if (fx === 'bash') audio.play('bash'); else audio.play(amount >= 100 ? 'bigHit' : magic ? 'magicHit' : 'hit', amount / 80);
+    if (pHandled) { /* sonido de impacto del piloto ya reproducido */ } else if (fx === 'bash') audio.play('bash'); else audio.play(amount >= 100 ? 'bigHit' : magic ? 'magicHit' : 'hit', amount / 80);
     if (amount >= 100) { V.shake(0.0055, 170); V.hitPause(75); V.flashScreen(0xffffff, 0.1, 120); }
     else if (amount >= 60) { V.shake(0.0035, 120); V.hitPause(50); }
     else if (amount >= 40) V.hitPause(30);

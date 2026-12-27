@@ -23,6 +23,7 @@ import { ShopScene } from './game/scenes/shop';
 import { OnlineScene, RoomScene, OnlineResultScene } from './game/scenes/online';
 import { AccountScene } from './game/scenes/account';
 import { initPwa } from './game/pwa';
+import { PilotScene, initPilotChip } from './game/pilot';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -34,10 +35,11 @@ const game = new Phaser.Game({
   render: { antialias: true, roundPixels: false, powerPreference: 'high-performance' },
   input: { mouse: { preventDefaultWheel: true }, touch: true, activePointers: 5 },
   disableContextMenu: true,
-  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, CharactersScene, ProfileScene, RankingScene, ChallengesScene, AchievementsScene, TutorialScene, ShopScene, OnlineScene, RoomScene, OnlineResultScene, AccountScene],
+  scene: [BootScene, MenuScene, SelectScene, FightScene, ResultsScene, SettingsScene, CharactersScene, ProfileScene, RankingScene, ChallengesScene, AchievementsScene, TutorialScene, ShopScene, OnlineScene, RoomScene, OnlineResultScene, AccountScene, PilotScene],
 });
 (window as unknown as { __game: Phaser.Game }).__game = game;
-initPwa(game);   // PWA (v0.9): sólo hace algo en la compilación --pwa
+initPwa(game);
+initPilotChip(game);   // piloto: sólo hace algo en la compilación --pilot   // PWA (v0.9): sólo hace algo en la compilación --pwa
 if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __audio: unknown }).__audio = audio;
 window.addEventListener('resize', () => refit(game));
 window.addEventListener('orientationchange', () => setTimeout(() => refit(game), 200));

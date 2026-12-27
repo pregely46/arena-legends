@@ -1,7 +1,10 @@
 import { settings } from './settings';
 import { LAYERS, SURFACE_STEP, dataUriBytes, groupSamples, pickVariant } from './audioPlan';
+import { PilotSound } from './pilotSounds';
 
 declare const __AUDIO_PACKS__: { music: Record<string, string>; sfx: Record<string, string> } | undefined;
+/** Pista candidata del piloto (sólo existe en la compilación `--pilot`; en las demás es null y no viaja nada). */
+declare const __PILOT_PACK__: { track: string; mime: string } | null;
 export type MusicTrack = 'menu' | 'combat';
 interface TrackState { el: HTMLAudioElement; gain: GainNode; url: string }
 
@@ -15,6 +18,9 @@ interface TrackState { el: HTMLAudioElement; gain: GainNode; url: string }
  */
 class AudioEngine {
   private ctx: AudioContext | null = null;
+  /** Compresor de salida; se expone para medir el nivel final con ?debug=1. */
+  get outNode(): AudioNode { return this.comp; }
+  private comp!: DynamicsCompressorNode;
   private master!: GainNode; private sfxBus!: GainNode; private musicBus!: GainNode;
   private noiseBuf!: AudioBuffer;
   private musicTimer: number | null = null;
@@ -38,6 +44,11 @@ class AudioEngine {
   private amb: { id: string; srcs: AudioScheduledSourceNode[]; out: GainNode } | null = null;
   /** Contadores para pruebas/diagnóstico (se exponen con ?debug=1). */
   readonly stats = { samplePlays: 0, sampleKeys: 0, tracksCreated: [] as string[], ducks: 0, ambStarts: 0, ambLive: 0 };
+  // --- piloto (sólo con la compilación --pilot y el modo «Piloto» elegido)
+  private pilotOn = false; private pilotBuf: AudioBuffer | null = null; private pilotDecoding = false; private pilotReqAt = 0;
+  private pilotTr: { src: AudioBufferSourceNode; gain: GainNode; stopTimer: number } | null = null;
+  private pilotSnd: PilotSound | null = null;
+  readonly pilotStats = { starts: 0, live: 0, maxLive: 0, decodeMs: -1, startMs: -1, frames: 0, rate: 0, loopEnd: 0, failed: false };
   private step = 0;
   private nextTime = 0;
   musicOn = false;
@@ -53,7 +64,7 @@ class AudioEngine {
       this.master = this.ctx.createGain(); this.master.gain.value = 0.9;
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14; comp.ratio.value = 6;
-      this.master.connect(comp); comp.connect(this.ctx.destination);
+      this.master.connect(comp); comp.connect(this.ctx.destination); this.comp = comp;
       this.sfxBus = this.ctx.createGain(); this.sfxBus.connect(this.master);
       this.musicBus = this.ctx.createGain(); this.musicBus.connect(this.master);
       this.ambBus = this.ctx.createGain(); this.ambBus.connect(this.master);   // ambiente de la arena (v0.10.1): sigue el volumen de efectos
@@ -72,6 +83,7 @@ class AudioEngine {
     // en iOS el estado puede ser 'interrupted' (llamada, bloqueo): también hay que reanudar
     if (this.ctx.state !== 'running') void this.ctx.resume();
     this.loadSamples();
+    if (AudioEngine.PILOT_AVAILABLE) this.decodePilot();   // piloto: la pista se decodifica con el primer toque (en el selector), no al entrar al combate
     if (needs) { this.applyMusic(); this.primeCombat(); }
   }
 
@@ -85,7 +97,7 @@ class AudioEngine {
     this.primed = true;
     const tr = this.makeTrack('combat'); if (!tr) return;
     const pr = tr.el.play();
-    if (pr) pr.then(() => { if (this.want !== 'combat') tr.el.pause(); }).catch(() => { this.primed = false; });
+    if (pr) pr.then(() => { if (this.want !== 'combat' || this.pilotOn) tr.el.pause(); }).catch(() => { this.primed = false; });
   }
   applyVolumes(): void {
     if (!this.ctx) return;
@@ -252,12 +264,12 @@ class AudioEngine {
     void Promise.all([worker(), worker(), worker()]).then(() => { this.groups = groupSamples([...this.samples.keys()]); this.stats.sampleKeys = this.samples.size; });
   }
 
-  private sample(key: string, gain: number, rate?: [number, number]): void {
+  private sample(key: string, gain: number, rate?: [number, number], dest?: AudioNode): void {
     const buf = this.samples.get(key); if (!buf) return;
     const c = this.ctx!; const src = c.createBufferSource(); src.buffer = buf;
     src.playbackRate.value = rate ? rate[0] + Math.random() * (rate[1] - rate[0]) : 1 + (Math.random() - 0.5) * 0.08;
     const g = c.createGain(); g.gain.value = gain * (0.9 + Math.random() * 0.2);
-    src.connect(g); g.connect(this.sfxBus); src.start();
+    src.connect(g); g.connect(dest ?? this.sfxBus); src.start();
     this.stats.samplePlays++;
   }
 
@@ -288,6 +300,67 @@ class AudioEngine {
     const g = this.duckGain.gain;
     g.cancelScheduledValues(now); g.setTargetAtTime(1 - depth, now, 0.02); g.setTargetAtTime(1, now + 0.2, 0.25);
   }
+
+  // ---------------------------------------------------------------- piloto de música y sonido de combate
+  /** ¿Esta compilación incluye el piloto? */
+  static readonly PILOT_AVAILABLE = typeof __PILOT_PACK__ !== 'undefined' && !!__PILOT_PACK__;
+  get pilotMode(): boolean { return this.pilotOn; }
+  /** Activa/desactiva el modo «Piloto» (música candidata + sonidos nuevos). Sólo cambia la presentación; «Original» deja todo como estaba. */
+  setPilot(on: boolean): void {
+    this.pilotOn = on && AudioEngine.PILOT_AVAILABLE;
+    if (this.pilotOn) this.decodePilot(); else { this.pilotSnd?.stopAll(); }
+    this.applyMusic();
+  }
+  /** Decodifica la pista una sola vez (FLAC → AudioBuffer). Al terminar vuelve a aplicar la música si el combate ya la pidió. */
+  decodePilot(): void {
+    if (this.pilotBuf || this.pilotDecoding || !this.ctx || typeof __PILOT_PACK__ === 'undefined' || !__PILOT_PACK__) return;
+    this.pilotDecoding = true; const ctx = this.ctx, t0 = performance.now();
+    const bytes = dataUriBytes(__PILOT_PACK__.track).buffer as ArrayBuffer;
+    const ok = (b: AudioBuffer): void => {
+      this.pilotBuf = b; this.pilotDecoding = false; this.pilotStats.decodeMs = Math.round(performance.now() - t0);
+      this.pilotStats.frames = b.length; this.pilotStats.rate = b.sampleRate; this.applyMusic();
+    };
+    const bad = (): void => { this.pilotDecoding = false; this.pilotStats.failed = true; };
+    try { const r = ctx.decodeAudioData(bytes, ok, bad); if (r && typeof r.then === 'function') r.then(ok, bad); } catch { bad(); }
+  }
+  private startPilotTrack(): void {
+    const c = this.ctx; if (!c) return;
+    const lvl = 1.0, now = c.currentTime;
+    if (this.pilotTr) {   // ya hay una instancia (p. ej. revancha mientras se apagaba): se reutiliza, nunca se crea una segunda
+      window.clearTimeout(this.pilotTr.stopTimer);
+      this.pilotTr.gain.gain.cancelScheduledValues(now); this.pilotTr.gain.gain.setTargetAtTime(lvl, now, 0.3); return;
+    }
+    if (!this.pilotBuf) { this.decodePilot(); return; }
+    const src = c.createBufferSource(); src.buffer = this.pilotBuf; src.loop = true; src.loopStart = 0; src.loopEnd = this.pilotBuf.duration;
+    const gain = c.createGain(); gain.gain.value = 0; src.connect(gain); gain.connect(this.trackIn);
+    src.start(); gain.gain.setTargetAtTime(lvl, now, 0.4);
+    this.pilotTr = { src, gain, stopTimer: 0 };
+    const S = this.pilotStats; S.starts++; S.live++; S.maxLive = Math.max(S.maxLive, S.live); S.loopEnd = src.loopEnd;
+    S.startMs = this.pilotReqAt ? Math.round(performance.now() - this.pilotReqAt) : -1;
+  }
+  private stopPilotTrack(): void {
+    const tr = this.pilotTr, c = this.ctx; if (!tr || !c) return;
+    window.clearTimeout(tr.stopTimer);
+    tr.gain.gain.cancelScheduledValues(c.currentTime); tr.gain.gain.setTargetAtTime(0, c.currentTime, 0.15);
+    tr.stopTimer = window.setTimeout(() => {
+      if (this.pilotTr !== tr) return; this.pilotTr = null;
+      try { tr.src.stop(); } catch { /* ya parada */ } tr.src.disconnect(); tr.gain.disconnect(); this.pilotStats.live--;
+    }, 700);
+  }
+  /** Sonidos del piloto (null si el modo Piloto no está activo o el audio aún no se desbloqueó). */
+  pilot(): PilotSound | null {
+    if (!this.pilotOn || !this.ctx || this.ctx.state !== 'running') return null;
+    if (!this.pilotSnd) this.pilotSnd = new PilotSound({ ctx: this.ctx, out: this.sfxBus, noise: this.noiseBuf, group: (p, g, r, d) => this.playGroup(p, g, r, d) });
+    return this.pilotSnd;
+  }
+  /** Reproduce una muestra del grupo (plateM, woodL…) con variante, tono y volumen aleatorios. */
+  playGroup(prefix: string, gain: number, rate?: [number, number], dest?: AudioNode): void {
+    const keys = this.groups.get(prefix); if (!keys || !this.ctx) return;
+    const key = pickVariant(keys, this.lastPick.get(prefix), Math.random()); if (!key) return;
+    this.lastPick.set(prefix, key); this.sample(key, gain, rate, dest);
+  }
+  /** Baja la música un instante (los golpes del piloto usan el mismo ducking que el resto). */
+  duckMusic(depth: number): void { if (this.ctx) this.duck(depth); }
 
   // ---------------------------------------------------------------- ambiente de la arena (v0.10.1)
   /**
@@ -362,6 +435,7 @@ class AudioEngine {
    */
   music(track: MusicTrack | null, fallbackTheme = 'coliseum'): void {
     this.want = track; this.wantTheme = fallbackTheme;
+    if (track === 'combat') this.pilotReqAt = performance.now();
     this.applyMusic();
   }
 
@@ -391,12 +465,16 @@ class AudioEngine {
 
   private applyMusic(): void {
     if (!this.ctx) return;
-    const want = this.want; const real = want !== null && this.hasTrack(want);
+    const want = this.want; const pilotWant = this.pilotOn && want === 'combat'; const real = want !== null && !pilotWant && this.hasTrack(want);
     for (const t of ['menu', 'combat'] as MusicTrack[]) {
       if (t === want && real) this.fadeIn(t); else this.fadeOut(t);
     }
-    // sin pista real: la música de combate sigue siendo la sintetizada de v0.5; el menú, silencio
-    if (want === 'combat' && !real) this.startMusic(this.wantTheme); else this.stopMusic();
+    if (pilotWant) { this.stopMusic(); this.tracks.combat?.el.pause(); this.startPilotTrack(); }   // piloto: la pista candidata sustituye a la de combate (una sola instancia)
+    else {
+      this.stopPilotTrack();
+      // sin pista real: la música de combate sigue siendo la sintetizada de v0.5; el menú, silencio
+      if (want === 'combat' && !real) this.startMusic(this.wantTheme); else this.stopMusic();
+    }
     this.applyAmbience();
   }
 
@@ -421,7 +499,7 @@ class AudioEngine {
   /** Al volver a la pestaña/app (iOS suspende el audio en segundo plano) se reanuda lo que corresponda. */
   onVisibility(): void {
     if (!this.ctx) return;
-    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); this.applyAmbience(); return; }
+    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); this.stopPilotTrack(); this.applyAmbience(); return; }
     if (this.ctx.state !== 'running') void this.ctx.resume();
     this.applyMusic();
   }
