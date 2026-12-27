@@ -121,6 +121,11 @@ export interface SimEvent {
 export type MatchState = 'countdown' | 'fighting' | 'ended';
 export interface MatchResult { winner: number; reason: 'ko' | 'time' | 'draw' | 'double-ko' }
 export type MatchMode = 'duel' | 'training';
+/** Estado serializable de una partida (v0.8, red). */
+export interface MatchSnapshot {
+  tick: number; time: number; state: MatchState; cdn: number; nid: number; lcs: number; result: MatchResult | null;
+  f: Omit<Fighter, 'cls' | 'stats'>[]; p: (Projectile & { ds?: SlotId })[]; z: Zone[]; tr: (Trap & { ds?: SlotId })[]; sm: (Smoke & { ds?: SlotId })[];
+}
 
 export interface MatchOptions { a: ClassId; b: ClassId; mode?: MatchMode; roundTime?: number; arena?: ArenaId }
 
@@ -139,6 +144,8 @@ export class Match {
   tick = 0;
   roundTime: number;
   result: MatchResult | null = null;
+  /** v0.8: réplica de un cliente en línea. No decide el final (lo dicta el servidor autoritativo). */
+  passive = false;
   private events: SimEvent[] = [];
   private nextId = 1;
   private lastCountdownShown = 99;
@@ -171,6 +178,66 @@ export class Match {
     };
   }
 
+  /**
+   * v0.8: estado completo y serializable de la partida (sin estadísticas ni referencias a definiciones), para que el servidor
+   * autoritativo corrija a los clientes. `prec` redondea los decimales (menos bytes; 3 = milésimas; negativo = exacto).
+   * La simulación no tiene azar: con el mismo estado y las mismas entradas, todos los pasos siguientes son iguales.
+   */
+  exportState(prec = 3): MatchSnapshot {
+    const k = Math.pow(10, prec);
+    const r = (v: number): number => (prec < 0 ? v : Math.round(v * k) / k);
+    const clone = (o: unknown): unknown => {
+      if (typeof o === 'number') return prec < 0 || Number.isInteger(o) ? o : r(o);
+      if (Array.isArray(o)) return o.map(clone);
+      if (o && typeof o === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [key, v] of Object.entries(o as Record<string, unknown>)) {
+          if (key === 'def' || key === 'cls' || key === 'stats') continue;
+          out[key] = clone(v);
+        }
+        return out;
+      }
+      return o;
+    };
+    const slotOf = (owner: number, def: AbilityDef | undefined): SlotId | undefined => {
+      if (!def) return undefined;
+      const ab = this.fighters[owner].cls.abilities;
+      for (const s of SLOTS) if (ab[s] === def) return s;
+      return undefined;
+    };
+    return {
+      tick: this.tick, time: r(this.time), state: this.state, cdn: r(this.countdownLeft), nid: this.nextId, lcs: this.lastCountdownShown,
+      result: this.result ? { ...this.result } : null,
+      f: this.fighters.map(f => clone(f) as MatchSnapshot['f'][0]),
+      p: this.projectiles.map(p => ({ ...(clone(p) as Projectile), ds: slotOf(p.owner, p.def) })),
+      z: this.zones.map(z => clone(z) as Zone),
+      tr: this.traps.map(t => ({ ...(clone(t) as Trap), ds: slotOf(t.owner, t.def) })),
+      sm: this.smokes.map(m => ({ ...(clone(m) as Smoke), ds: slotOf(m.owner, m.def) })),
+    } as MatchSnapshot;
+  }
+
+  /** Reemplaza el estado por uno exportado (conserva la clase de cada luchador y las referencias a habilidades). */
+  importState(s: MatchSnapshot): void {
+    useArena(this.arena);
+    this.tick = s.tick; this.time = s.time; this.state = s.state; this.countdownLeft = s.cdn; this.nextId = s.nid; this.lastCountdownShown = s.lcs;
+    this.result = s.result ? { ...s.result } : null;
+    for (let i = 0; i < 2; i++) {
+      const f = this.fighters[i], src = s.f[i] as unknown as Record<string, unknown>;
+      const keep = { cls: f.cls, stats: f.stats };
+      for (const key of Object.keys(src)) (f as unknown as Record<string, unknown>)[key] = structuredClone(src[key]);
+      Object.assign(f, keep);
+      if (f.cast) f.cast.def = f.cls.abilities[f.cast.slot]!;
+      if (f.channel) f.channel.def = f.cls.abilities[f.channel.slot]!;
+      for (const k of f.strikes) k.def = f.cls.abilities[k.slot]!;
+    }
+    const def = (owner: number, ds?: SlotId): AbilityDef | undefined => (ds ? this.fighters[owner].cls.abilities[ds] : undefined);
+    this.projectiles.length = 0; for (const p of s.p) { const { ds, ...rest } = p as Projectile & { ds?: SlotId }; this.projectiles.push({ ...structuredClone(rest), def: def(p.owner, ds) }); }
+    this.zones.length = 0; for (const z of s.z) this.zones.push(structuredClone(z));
+    this.traps.length = 0; for (const t of s.tr) { const { ds, ...rest } = t as Trap & { ds?: SlotId }; this.traps.push({ ...structuredClone(rest), def: def(t.owner, ds)! }); }
+    this.smokes.length = 0; for (const m of s.sm) { const { ds, ...rest } = m as Smoke & { ds?: SlotId }; this.smokes.push({ ...structuredClone(rest), def: def(m.owner, ds)! }); }
+    this.events = [];
+  }
+
   /** Entrega y vacía los eventos acumulados (para efectos y sonido). */
   drain(): SimEvent[] {
     const e = this.events;
@@ -184,6 +251,7 @@ export class Match {
   /** Un paso fijo de simulación (1/60 s). */
   step(inputs: [Input, Input]): void {
     const dt = this.dt;
+    useArena(this.arena);
     this.tick++;
     for (const f of this.fighters) { f.px = f.x; f.py = f.y; }
     if (this.state === 'countdown') {
@@ -942,7 +1010,7 @@ export class Match {
   // ------------------------------------------------------------------ fin de partida
 
   private checkEnd(): void {
-    if (this.mode === 'training') return;
+    if (this.mode === 'training' || this.passive) return;
     const [a, b] = this.fighters;
     let res: MatchResult | null = null;
     if (a.hp <= 0 && b.hp <= 0) res = { winner: -1, reason: 'double-ko' };

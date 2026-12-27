@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { ARENA_IDS, ArenaId, CLASSES, ClassId, Difficulty, FIGHTER_IDS } from '../../sim/config';
 import { ensurePacks } from '../spritePacks';
+import { ensureArt, hasArt } from '../artpacks';
+import { heroArtImage, heroArtKey } from '../heroes';
 import { startWithPacks } from '../loader';
 import { audio } from '../audio';
 import { CharacterSkin, createSkin } from '../skin';
@@ -27,6 +29,7 @@ export class SelectScene extends Phaser.Scene {
   private arena: ArenaId = 'coliseum';
   private tok = [0, 0];
   private views: (CharacterSkin | null)[] = [null, null];
+  private arts: (Phaser.GameObjects.Image | null)[] = [null, null];
   private panels: (ClassPanel | null)[] = [null, null];
   private diffDesc!: Phaser.GameObjects.Text;
   private note!: Phaser.GameObjects.Text;
@@ -34,13 +37,13 @@ export class SelectScene extends Phaser.Scene {
   private arenaIdx = 0;
   constructor() { super('select'); }
 
-  init(d: { mode?: PlayMode }): void { this.mode = d?.mode ?? 'casual'; this.views = [null, null]; this.panels = [null, null]; this.valueTexts = []; this.tok = [0, 0]; }
+  init(d: { mode?: PlayMode }): void { this.mode = d?.mode ?? 'casual'; this.views = [null, null]; this.arts = [null, null]; this.panels = [null, null]; this.valueTexts = []; this.tok = [0, 0]; }
 
   create(): void {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.7);
+    menuBackdrop(this, 0.7, 'hall', 'bg_versus');
     const training = this.mode === 'training', ranked = this.mode === 'ranked';
     this.pick = [settings.playerClass as Playable, settings.rivalClass as Playable];
     this.diff = ranked ? recommendedDiff(profile.points) : settings.difficulty;
@@ -133,17 +136,28 @@ export class SelectScene extends Phaser.Scene {
 
   private fillSide(side: number): void {
     this.panels[side]?.destroy(); this.panels[side] = null;
-    this.views[side]?.destroy(); this.views[side] = null;
+    this.views[side]?.destroy(); this.views[side] = null; this.arts[side]?.destroy(); this.arts[side] = null;
     const training = this.mode === 'training';
     const id: ClassId = side === 1 && training ? 'dummy' : this.pick[side];
     const cx = SIDE_X[side];
     // el sprite animado se crea cuando el paquete está cargado (los no residentes se cargan a demanda)
     const my = ++this.tok[side];
-    void ensurePacks(this, [this.pick[0], this.pick[1]]).catch(() => false).then(() => {
-      if (!this.sys.isActive() || my !== this.tok[side]) return;
-      const v = createSkin(this, id, side, side === 0 ? undefined : null); v.setPreviewScale(0.95);
-      this.views[side] = v;
-    });
+    const live = (): void => {
+      void ensurePacks(this, [this.pick[0], this.pick[1]]).catch(() => false).then(() => {
+        if (!this.sys.isActive() || my !== this.tok[side]) return;
+        const v = createSkin(this, id, side, side === 0 ? undefined : null); v.setPreviewScale(0.95);
+        this.views[side] = v;
+      });
+    };
+    // v0.10 (arte externo): ilustración del luchador (el jugador, con su apariencia equipada; el rival, clásico); respaldo: sprite vivo
+    const artKey = id === 'dummy' ? null : side === 0 ? heroArtKey(id) : (hasArt(`hero:hero_${id}`) ? `hero:hero_${id}` : null);
+    if (artKey) {
+      void ensureArt(this, artKey).then(ok => {
+        if (!this.sys.isActive() || my !== this.tok[side]) return;
+        const im = ok ? heroArtImage(this, artKey, cx, 272, 146, side === 1) : null;
+        if (im) this.arts[side] = im; else live();
+      });
+    } else live();
     const cc = CLASS_COL[id] ?? CLASS_COL.dummy;
     const pn = classPanel(this, cx, 298, id, { showKeys: side === 0 });
     pn.objs.push(this.add.image(cx, 250, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(cc.main).setAlpha(0.5).setScale(2.4).setDepth(-1));

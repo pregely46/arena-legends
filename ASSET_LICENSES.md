@@ -43,5 +43,15 @@ Atlas WebP de los seis luchadores (cuerpo + capas de apariencias/armas/equipamie
 - Un checkout público del repo compila igual **sin** esas cuatro pistas (la música de combate pasa a ser la sintetizada y el impacto de armadura se sustituye por muestras Kenney).
 - Procedimiento reproducible: `tools/audio/prepare_audio.py` (ffmpeg). Detalle y mapeo sonido→muestra: `docs/AUDIO.md`.
 
+## v0.10 — derivados (sin recursos nuevos de terceros)
+| Recurso | Procedencia | Licencia | Dónde |
+|---|---|---|---|
+| Muestras `drum_*`, `gong_0`, `whoosh_*`, `fire_*`, `frost_*`, `arcane_*`, `tap_*`, `seal_0`, `coin_0`, `fanfare_0`, `lament_0`, `chime_0` | **derivadas** por `tools/audio/derive_v010.py` (numpy + ffmpeg, semilla fija) de las muestras Kenney CC0 ya incluidas + ruido filtrado propio | CC0 (origen) / propio | `assets/audio/sfx/` |
+| Renders de luchador `assets/heroes/*.webp` | modelos KayKit (CC0, ya registrados) renderizados por el pipeline propio (`tools/sprites/extract_heroes.py`) | CC0 / propio | `assets/heroes/` |
+| Fondo de lobby `assets/ui/bg/bg_lobby.webp` (1720×720, WebP q85 recomprimido del PNG fuente) | arte original generado con ChatGPT ImageGen el 2026-12-26 a partir de la dirección artística original aprobada por el dueño (piloto de la metodología de arte externo; sin recursos de juegos ajenos) | uso según los términos aplicables de la herramienta; no se garantiza exclusividad; el PNG fuente NO se versiona | `assets/ui/bg/` |
+| Fondo «coliseo» y brasas | dibujo propio por código (`src/game/hallArt.ts`) | propio | sólo en el código |
+No se descargó nada nuevo en v0.10. Las imágenes de referencia del paquete de rediseño **no** forman parte del juego ni del repositorio.
+
 ## Sin otros recursos
 Tipografías: las del sistema. Efectos y música sintetizados con Web Audio: propios (respaldo y capa base). Arenas (Coliseo, Ruinas del Reino, Santuario de Hielo), obstáculos, banderas, antorchas, iconos de las 30 habilidades, flechas, trampas, humo, insignias de rango y partículas: dibujados por código.
+| Packs gráficos 01–05 (`assets/ui/bg/*`, `assets/ui/icons`, `assets/ui/ranks`, `assets/ui/portraits`, `assets/heroes/art`, `assets/shop`): fondos, 37 íconos de habilidad, insignias de rango, retratos, 6 héroes, 24 apariencias y 57 objetos de tienda | arte original generado con ChatGPT ImageGen (entregados por el dueño el 2026-12-26/27) a partir de la dirección artística propia; WebP optimizados con `tools/assets/prepare_art.py`; los PNG fuente no se versionan. Sin elementos de marcas ni personajes de terceros; sin garantía de exclusividad. |

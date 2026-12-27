@@ -7,16 +7,22 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "tsx --test tests/*.test.ts",
     "build": "node scripts/build.cjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "build:pwa": "node scripts/build.cjs --pwa",
+    "check": "npm run typecheck && npm test && npm run build",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=server/dist/index.cjs --external:bufferutil --external:utf-8-validate --legal-comments=none",
+    "start:server": "node server/dist/index.cjs",
+    "dev:server": "tsx server/index.ts"
   },
   "dependencies": {
-    "phaser": "3.90.0"
+    "phaser": "3.90.0",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@capacitor/android": "^7.6.11",
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@types/node": "26.6.12",
+    "@types/ws": "^8.18.2",
     "esbuild": "0.28.2",
     "three": "^0.170.0",
     "tsx": "4.23.16",

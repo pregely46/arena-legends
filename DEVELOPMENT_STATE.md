@@ -1,5 +1,19 @@
 # DEVELOPMENT_STATE — ARENA LEGENDS
 
+## v0.8 — Multijugador online y competición real (2026-12-16)
+**Estado:** implementada y verificada **en local** (servidor real + PostgreSQL local + doble del protocolo de Supabase); sin Render/Supabase reales ni celulares físicos. Rama `claude/arena-legends-v0.8-online`, PR hacia la rama v0.7 (**sin fusionar**). Detalle: `HANDOFF.md`, `docs/ONLINE_V08.md`, `docs/TEST_RESULTS_v0.8.txt`.
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| F1 | Auditoría y arquitectura (`docs/ONLINE_V08.md`) | Hecha |
+| F2 | Servidor autoritativo, salas privadas, predicción, revancha, reconexión | Hecha; dos clientes de navegador reales (`online.py`, `webkit_online.py`) |
+| F3 | Render: `render.yaml`, `/health`, variables, apagado ordenado, carga 2/4/10/20 y latencia 50–250 ms | Hecha en local; Render real sin probar |
+| F4 | Supabase: migraciones, RLS, Auth, perfil | Hecha; probada contra PostgreSQL local y un doble de Supabase |
+| F5 | Economía online (regalo, tienda, equipamiento) separada de la local | Hecha (local) |
+| F6 | Cola casual, clasificatoria Elo, ranking (mundial/país/amigos/personaje), historial | Hecha (local) |
+| F7 | Amigos, invitaciones, presencia | Hecha (local); sin chat/voz/gremios (a propósito) |
+| F8 | Seguridad, i18n 6 idiomas, regresión v0.7, docs, PR | Hecha; Pages no actualizada (sin servidor verificado) |
+
 ## v0.6 — Progresión, competitividad e internacionalización (2026-12-15)
 **Estado:** implementada y verificada en el entorno de desarrollo (ver `docs/TEST_RESULTS_v0.6.txt`). Rama `claude/arena-legends-v0.6-progression`, PR hacia `claude/arena-legends-v0.5-expansion` (**sin fusionar**); nada se tocó en `main`. Detalle de diseño: `docs/PROGRESION_V06.md`, `docs/INTERNACIONALIZACION.md`; costo: `docs/V05_VS_V06.md`.
 

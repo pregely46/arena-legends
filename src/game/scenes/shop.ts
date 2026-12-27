@@ -19,9 +19,11 @@ import { ensureLayers, ensurePacks, packFor } from '../spritePacks';
 import { CharacterSkin, createSkin } from '../skin';
 import { AtlasSkin } from '../atlasSkin';
 import { progress, saveProgressNow, saveShopNow, settings, shop, shopSvc } from '../settings';
-import { CLASS_COL, GOLD, button, fit, menuBackdrop, panel, text, title, Button } from '../ui';
-import { avatar, dialog, glyph, scrollArea, Scroll, toast } from '../widgets';
+import { CLASS_COL, GOLD, button, fit, menuBackdrop, panel, text, Button } from '../ui';
+import { avatar, dialog, glyph, header, scrollArea, Scroll, toast } from '../widgets';
 import { idleState } from './menu';
+import { artEntry, artTex, ensureArt, hasArt } from '../artpacks';
+import { heroArtImage } from '../heroes';
 import { ViewState } from '../fighterView';
 
 /** Colores de rareza (sólo prestigio). Además del color, cada rareza lleva su número de rombos y un adorno de esquina distinto. */
@@ -34,7 +36,7 @@ type Filter = 'all' | 'owned' | 'equipped';
 type Anim = 'idle' | 'run' | 'attack' | 'victory';
 const CATS_STORE: Cat[] = ['featured', 'appearance', 'weapon', 'equipment', 'effect', 'celebration', 'avatar', 'frame', 'title'];
 const CATS_INV: Cat[] = ['appearance', 'weapon', 'equipment', 'effect', 'celebration', 'avatar', 'frame', 'title'];
-const COLS = 3, CW = 184, CH = 226, GAP = 10, GX = 196, GY = 148, GW = 596, GH = 530;
+const COLS = 3, CW = 184, CH = 240, GAP = 10, GX = 196, GY = 148, GW = 596, GH = 530;
 const PX = 1036; // centro del panel de detalle
 
 export interface ShopData { mode?: 'store' | 'inventory'; cls?: ClassId; cat?: Cat; item?: string }
@@ -58,6 +60,8 @@ export class ShopScene extends Phaser.Scene {
   private view: CharacterSkin | null = null; private viewTok = 0; private viewCls: ClassId | '' = '';
   private anim: Anim = 'idle'; private face = Math.PI / 2 + 0.55; private animT = 0;
   private busy = false;
+  /** Vista previa: false = ilustración de arte (si existe), true = vista real del juego (sprite vivo / widgets). */
+  private pvLive = false; private artFailed = new Set<string>();
   private cardTex = new Set<string>();
   private artQueue: (() => Promise<void>)[] = []; private artRun = false;
   private fxObjs: Phaser.GameObjects.GameObject[] = [];
@@ -70,15 +74,15 @@ export class ShopScene extends Phaser.Scene {
     this.sel = d?.item ? ITEM_BY_ID[d.item] ?? null : null;
     this.cards = []; this.dyn = []; this.tabs = []; this.chips = []; this.filters = []; this.view = null; this.viewCls = ''; this.viewTok = 0;
     this.anim = 'idle'; this.busy = false; this.cardTex = new Set(); this.artQueue = []; this.artRun = false; this.fxObjs = [];
+    this.pvLive = false; this.artFailed = new Set();
   }
 
   create(): void {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.74);
-    fit(title(this, 640, 44, this.mode === 'store' ? t('shop.title') : t('wd.title'), 42), 560);
-    button(this, 100, 40, '◀ ' + t('common.back'), () => this.scene.start('menu'), { w: 170, h: 38, size: 14 });
+    menuBackdrop(this, 0.5, 'armory', 'bg_armory');
+    header(this, this.mode === 'store' ? t('shop.title') : t('wd.title'), () => this.scene.start('menu'));
     this.currencyChips();
     // categorías (columna izquierda)
     const cats = this.mode === 'store' ? CATS_STORE : CATS_INV;
@@ -86,6 +90,9 @@ export class ShopScene extends Phaser.Scene {
       const b = button(this, 100, 112 + i * 56, categoryName(c), () => this.setCat(c), { w: 176, h: 48, size: 15 });
       b.setData('cat', c); this.tabs.push(b);
     });
+    // accesos secundarios bajo las categorías: cómo se ganan las monedas y cambio tienda ↔ colección
+    button(this, 100, 112 + cats.length * 56 + 6, t('shop.how'), () => dialog(this, { title: t('shop.how'), msg: `${t('shop.earn')}\n\n${t('shop.earnGems')}`, yes: t('common.back'), info: true, onYes: () => undefined }), { w: 176, h: 38, size: 13 });
+    button(this, 100, 112 + cats.length * 56 + 52, t(this.mode === 'store' ? 'shop.toColl' : 'shop.toStore'), () => this.scene.start('shop', { mode: this.mode === 'store' ? 'inventory' : 'store', cls: this.cls }), { w: 176, h: 38, size: 13 });
     // clase (fichas con retrato) y filtro
     panel(this, GX + GW / 2, 100, GW + 10, 64, 0.7);
     FIGHTER_IDS.forEach((id, i) => {
@@ -188,11 +195,11 @@ export class ShopScene extends Phaser.Scene {
     // adorno de esquina: tantos «clavos» como rango de rareza (señal no basada sólo en el color)
     g.fillStyle(rc, 1); for (let k = 0; k <= RARITIES.indexOf(it.rarity); k++) g.fillCircle(-CW / 2 + 12 + k * 9, -CH / 2 + 12, 3);
     // zona de arte
-    g.fillStyle(0x000000, 0.35); g.fillRoundedRect(-CW / 2 + 8, -CH / 2 + 22, CW - 16, 124, 10);
+    g.fillStyle(0x000000, 0.35); g.fillRoundedRect(-CW / 2 + 8, -CH / 2 + 22, CW - 16, 138, 10);
     c.add(g);
-    this.cardArt(c, it, -CH / 2 + 84);
-    const nm = fit(text(this, 0, 50, itemName(it), 14, '#fff6df', { fontStyle: 'bold', align: 'center' }).setOrigin(0.5), CW - 16);
-    const rt = text(this, 0, 68, `${pips(it.rarity)} ${rarityName(it.rarity)}`, 11, RARITY_CSS[it.rarity], { fontStyle: 'bold' }).setOrigin(0.5);
+    this.cardArt(c, it, -CH / 2 + 91);
+    const nm = fit(text(this, 0, 58, itemName(it), 14, '#fff6df', { fontStyle: 'bold', align: 'center' }).setOrigin(0.5), CW - 16);
+    const rt = text(this, 0, 77, `${pips(it.rarity)} ${rarityName(it.rarity)}`, 11, RARITY_CSS[it.rarity], { fontStyle: 'bold' }).setOrigin(0.5);
     fit(rt, CW - 14);
     c.add([nm, rt]);
     // pie: precio / estado
@@ -220,8 +227,32 @@ export class ShopScene extends Phaser.Scene {
     c.add(fit(text(this, 6, y, label, 12, css, { fontStyle: 'bold' }).setOrigin(0.5), CW - 70));
   }
 
-  /** Arte de la tarjeta: el luchador vestido (objetos de clase) o el emblema (avatar, marco, título, anillo, celebración). */
+  /** Clave del arte externo del producto: ilustración del héroe con la apariencia (apariencias) o de la pieza (resto). Null si no hay o falló. */
+  private artKeyFor(it: Item): string | null {
+    const k = it.category === 'appearance' ? (it.id === `look_${it.cls}_classic` ? `hero:hero_${it.cls}` : `hero:${it.id}`) : `item:${it.id}`;
+    return hasArt(k) && !this.artFailed.has(k) ? k : null;
+  }
+  /** Coloca la ilustración `key` centrada en (x,y) dentro de una caja w×h (héroes: pies abajo). Devuelve la imagen o null. */
+  private placeArt(key: string, x: number, y: number, w: number, h: number): Phaser.GameObjects.Image | null {
+    const e = artEntry(key); if (!e?.w || !e.h || !this.textures.exists(artTex(key))) return null;
+    if (key.startsWith('hero:')) return heroArtImage(this, key, x, y + h / 2, h * 1.02);
+    return this.add.image(x, y, artTex(key)).setScale(Math.min(w / e.w, h / e.h, 1.15));
+  }
+  /** Arte de la tarjeta con ilustración de arte externo; si no carga se usa el arte anterior (`cardArtLegacy`). */
   private cardArt(c: Phaser.GameObjects.Container, it: Item, cy: number): void {
+    const key = this.artKeyFor(it);
+    if (!key) { this.cardArtLegacy(c, it, cy); return; }
+    const glow = this.add.image(0, cy + 6, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(RARITY_COL[it.rarity]).setAlpha(0.3).setScale(1.25); c.add(glow);
+    void ensureArt(this, key).then(ok => {
+      if (!c.active) return;
+      const im = ok ? this.placeArt(key, 0, cy, 164, 128) : null;
+      if (!im) { this.artFailed.add(key); glow.destroy(); this.cardArtLegacy(c, it, cy); return; }
+      c.add(im); im.setAlpha(0); this.tweens.add({ targets: im, alpha: 1, duration: 160 });
+    });
+  }
+
+  /** Arte anterior de la tarjeta: el luchador vestido (objetos de clase) o el emblema (avatar, marco, título, anillo, celebración). */
+  private cardArtLegacy(c: Phaser.GameObjects.Container, it: Item, cy: number): void {
     if (it.cls) {
       const key = `card_${it.cls}_${it.id}`;
       const ph = this.add.image(0, cy, 'glow').setTint(CLASS_COL[it.cls].main).setAlpha(0.18).setScale(1.1); c.add(ph);
@@ -301,7 +332,26 @@ export class ShopScene extends Phaser.Scene {
     const g = this.add.graphics(); this.keep(g);
     g.fillStyle(0x000000, 0.35); g.fillRoundedRect(PX - 215, 174, 430, 228, 14); g.lineStyle(2, RARITY_COL[it.rarity], 0.9); g.strokeRoundedRect(PX - 215, 174, 430, 228, 14);
     const gl = this.add.image(PX, 300, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(RARITY_COL[it.rarity]).setAlpha(0.28).setScale(3).setDepth(-1); this.keep(gl);
-    if (it.cls || (it.cos && COS_BY_ID[it.cos]?.kind === 'ring')) {
+    // v0.10 (arte externo): ilustración de la apariencia/pieza; el selector «Ilustración | En combate» permite ver la vista real del juego
+    const aKey = this.artKeyFor(it), showArt = !!aKey && !this.pvLive;
+    if (aKey) {
+      const tg = (label: string, x: number, live: boolean): void => {
+        const b = button(this, x, 190, label, () => { if (this.pvLive !== live) { audio.play('click'); this.pvLive = live; this.detail(false); } }, { w: 98, h: 26, size: 11 });
+        b.setSelected(this.pvLive === live); b.setDepth(6); this.keep(b);
+      };
+      tg(t('shop.viewArt'), PX - 215 + 58, false); tg(t('shop.viewLive'), PX - 215 + 162, true);
+    }
+    if (showArt) {
+      this.setView(null);
+      const k = aKey!;
+      void ensureArt(this, k).then(ok => {
+        if (this.sys.settings.status >= Phaser.Scenes.SHUTDOWN || this.sel !== it) return;
+        const im = ok ? this.placeArt(k, PX, k.startsWith('hero:') ? 292 : 296, k.startsWith('hero:') ? 226 : 380, k.startsWith('hero:') ? 226 : 196) : null;
+        if (!im) { this.artFailed.add(k); this.detail(false); return; }
+        this.keep(im); im.setAlpha(0); this.tweens.add({ targets: im, alpha: 1, duration: 180 });
+      });
+      this.keep(fit(text(this, PX, 420, t('shop.artNote'), 11, '#a89878', { fontStyle: 'italic', align: 'center' }).setOrigin(0.5), 430));
+    } else if (it.cls || (it.cos && COS_BY_ID[it.cos]?.kind === 'ring')) {
       fighter = true;
       this.setView(this.cls, this.trialEquip(it), classChanged);
       if (it.cos && COS_BY_ID[it.cos].kind === 'ring') { const rg = this.add.graphics({ x: PX, y: 352 }).setDepth(-0.5); const a = COS_BY_ID[it.cos].art; this.ringSample(rg, a.c1 ?? 0xffffff, a.c2 ?? 0xffffff, a.style); this.keep(rg); }
@@ -406,7 +456,7 @@ export class ShopScene extends Phaser.Scene {
       toast(this, r.error === 'storage' ? t('shop.errStorage') : r.error === 'owned' ? t('shop.errOwned') : r.error === 'funds' ? t('shop.need', { n: r.missing ?? 0, cur: '' }) : t('shop.errGeneric'), 'lock', 0xe88a7a, 100);
       this.refreshCurrency(); return;
     }
-    saveProgressNow(); this.refreshCurrency(); audio.play('unlock');
+    saveProgressNow(); this.refreshCurrency(); audio.play('buy');
     // animación de adquisición: destello y estallido en el panel de detalle
     const fl = this.add.image(PX, 330, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(RARITY_COL[it.rarity]).setScale(1).setAlpha(1).setDepth(70);
     this.tweens.add({ targets: fl, scale: 9, alpha: 0, duration: 700, onComplete: () => fl.destroy() });

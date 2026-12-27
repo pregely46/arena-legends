@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import { audio } from '../audio';
 import { Nav, Row } from '../nav';
 import { ACTIONS, Action, DEFAULT_KEYS, RESERVED_KEYS, currentBackup, findConflict, keyLabel, progress, replaceAll, resetProfile, restoreKeys, saveSettings, setPlayerName, settings } from '../settings';
-import { Button, button, fit, menuBackdrop, panel, text, title } from '../ui';
+import { Button, button, fit, menuBackdrop, panel, text } from '../ui';
 import { applyViewport } from '../layout';
+import { header as screenHeader } from '../widgets';
 import { downloadText, pickTextFile } from '../backupIO';
 import { dialog } from '../widgets';
 import { LANGS, Lang, isLang, setLang, t, tk } from '../../i18n';
@@ -30,9 +31,8 @@ export class SettingsScene extends Phaser.Scene {
     audio.music('menu');
     applyViewport(this);
     this.input.setDefaultCursor('default');
-    menuBackdrop(this, 0.72);
-    title(this, 640, 50, t('set.title'), 46);
-    button(this, 100, 40, '◀ ' + t('common.back'), () => this.leave(), { w: 170, h: 38, size: 14 });
+    menuBackdrop(this, 0.5, 'dim', 'bg_hall_dim');   // v0.10: coliseo desenfocado para que el foco esté en las opciones
+    screenHeader(this, t('set.title'), () => this.leave());
     // pestañas de categoría
     const tabW = 188, tx0 = 640 - (CATS.length * tabW) / 2 + tabW / 2;
     const tabBtns: Button[] = [];

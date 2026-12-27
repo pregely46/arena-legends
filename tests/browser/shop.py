@@ -45,7 +45,7 @@ with sync_playwright() as p:
     s0 = S(pg)
     check("regalo inicial: 500 monedas y 0 gemas, nada en el inventario", s0['coins'] == 500 and s0['gems'] == 0 and s0['owned'] == [], f"{s0['coins']}/{s0['gems']}")
     check("la tienda y el guardarropa están en el menú (se llega con el ratón)", True)
-    mouse.click(624, 554)
+    mouse.click(170, 494)   # v0.10: «Tienda» en la navegación lateral del lobby
     check("«Tienda» del menú abre la tienda", until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))
     pg.wait_for_timeout(800)
     check("el saldo mostrado coincide con el estado", pg.evaluate(SHOP + ".coinTx.text") == '500' and pg.evaluate(SHOP + ".gemTx.text") == '0')
@@ -53,9 +53,10 @@ with sync_playwright() as p:
     check("la tienda ofrece las categorías pedidas", cats == ['featured','appearance','weapon','equipment','effect','celebration','avatar','frame','title'], str(cats))
     mouse.click(100, 168); pg.wait_for_timeout(500)
     check("categoría Apariencias: tarjetas con la clase elegida", pg.evaluate(SHOP + ".cat") == 'appearance' and pg.evaluate(SHOP + ".cards.length") >= 4)
-    n_art = lambda: pg.evaluate(SHOP + ".cardTex.size")
-    until(pg, SHOP + ".cardTex.size>=4", 15000)
-    check("cada tarjeta muestra el luchador vestido (imagen real generada de los atlas)", n_art() >= 4, str(n_art()))
+    # v0.10: la tarjeta muestra la ilustración de arte externo del luchador vestido (art:hero:*); si no cargara, el arte anterior generado de los atlas (cardTex)
+    n_art = lambda: pg.evaluate("(()=>{const s=" + SHOP + ";const a=s.cards.filter(cd=>cd.c.list.some(o=>o.texture&&String(o.texture.key).startsWith('art:hero:'))).length;return Math.max(a,s.cardTex.size)})()")
+    until(pg, "(()=>{const s=" + SHOP + ";return Math.max(s.cards.filter(cd=>cd.c.list.some(o=>o.texture&&String(o.texture.key).startsWith('art:hero:'))).length,s.cardTex.size)>=4})()", 15000)
+    check("cada tarjeta muestra el luchador vestido (ilustración de arte, o imagen generada de los atlas como respaldo)", n_art() >= 4, str(n_art()))
 
     # ---------- fondos insuficientes
     select(pg, 'look_warrior_royal')
@@ -101,7 +102,7 @@ with sync_playwright() as p:
     check("el regalo inicial no se entrega otra vez", s4['coins'] < 3000 and s4['starterDone'])
 
     # ---------- guardarropa: equipar un arma distinta y volver a la original
-    check("el guardarropa abre desde el menú", (mouse.click(816, 554), until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))[1])
+    check("el guardarropa abre desde el menú (Colección)", (mouse.click(170, 296), until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))[1])
     check("el guardarropa empieza filtrando lo que tienes", pg.evaluate(SHOP + ".mode") == 'inventory' and pg.evaluate(SHOP + ".filter") == 'owned')
     select(pg, 'wp_warrior_axe'); pg.wait_for_timeout(300)
     pg.evaluate(SHOP + ".primary()"); pg.wait_for_timeout(500)
@@ -163,7 +164,8 @@ with sync_playwright() as p:
 
     # ---------- teclado
     open_menu(pg, "?profile=sh_kb&debug=1")
-    for _ in range(6): kb.press("ArrowDown"); pg.wait_for_timeout(120)
+    kb.press("ArrowLeft"); pg.wait_for_timeout(120)       # v0.10: el foco inicial está en JUGAR; ← pasa a la navegación lateral
+    for _ in range(2): kb.press("ArrowDown"); pg.wait_for_timeout(120)   # Competición → Misiones → Tienda
     kb.press("Enter")
     check("teclado: del menú a la tienda con las flechas y ENTER", until(pg, SC + "==='shop' && " + SHOP + ".cards.length>0", 20000))
     pg.wait_for_timeout(600)

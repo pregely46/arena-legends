@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { ARENA } from '../sim/config';
 import { makeRng } from '../sim/geometry';
-import { Ctx, circle, linear, make, radial, rrect } from './canvasUtil';
+import { Ctx, add, canvas, circle, linear, make, radial, rrect } from './canvasUtil';
+import { drawHall, drawHallDim } from './hallArt';
 import { NEW_ICON_IDS, drawNewIcon } from './icons';
 import { drawArena, drawBanner, drawColumn, drawRays, drawTorch, drawVignette } from './arenaArt';
 
@@ -106,6 +107,11 @@ function drawIcon(g: Ctx, w: number, id: string): void {
 export function generateArt(scene: Phaser.Scene): void {
   make(scene, 'arena', ARENA.w, ARENA.h, g => drawArena(g));
   make(scene, 'vignette', ARENA.w, ARENA.h, drawVignette);
+  { // v0.10: fondo común de los menús (patio, armería y versión borrosa para ajustes)
+    const [c, g] = canvas(1280, 720); drawHall(g); add(scene, 'hall', c);
+    const [c2, g2] = canvas(1280, 720); drawHall(g2, 'armory'); add(scene, 'hall_armory', c2);
+    const [c3, g3] = canvas(1280, 720); drawHallDim(g3, c); add(scene, 'hall_dim', c3);
+  }
   make(scene, 'rays', ARENA.w, ARENA.h, drawRays);
   make(scene, 'column', 140, 190, drawColumn);
   make(scene, 'banner_red', 44, 74, (g, w, h) => drawBanner(g, w, h, '#b8221c', '#5e0e0c', 'sword'));

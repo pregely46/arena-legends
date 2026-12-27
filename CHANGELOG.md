@@ -1,5 +1,120 @@
 # CHANGELOG
 
+## v0.10.0 (beta) — integración gráfica completa con los 5 packs de ChatGPT (2026-12-27)
+- **Pipeline** `tools/assets/prepare_art.py` (+`ids.json`): valida nombres, medidas y transparencias de los 149 recursos contra el código y escribe WebP optimizados (106 archivos, ≈5,4 MB; los PNG fuente NO se versionan). Informe: `tools/assets/prepare_report.json`.
+- **Cliente** `src/game/artpacks.ts`: carga diferida con caché LRU (fondos 3, héroes/apariencias 5, ítems 28, retratos 8) y conteo de uso por escena; íconos, rangos y retratos se cargan al arrancar. Todo es opcional: si falta o falla, queda el arte anterior (respaldo procedural/atlas).
+- **Build:** HTML único +≈7 MB (arte embebido en base64); la PWA lo saca a archivos `art/**?v=hash` (HTML 11,7 MB, SW cache-first, núcleo precacheado). `backgrounds.ts` queda reemplazado por `artpacks.ts`.
+- **Fondos** por pantalla (lobby, luchadores, misiones, competición, tienda, perfil/ajustes/logros/tutorial/cuenta, versus, online, resultados victoria/derrota, carga) con velo más liviano cuando hay arte.
+- **Íconos de habilidad (37), insignias de rango (7 + sin clasificar) y retratos (6 + muñeco)** reemplazan a los procedurales en HUD, selección, clasificación y perfil.
+- **Lobby y «Luchadores»:** ilustración del héroe (clásico o con la apariencia equipada); con piezas sueltas equipadas se mantiene el sprite vivo para no engañar. Lobby: selector ‹ › entre apariencias ya compradas (usa el mismo `equip` de la tienda). Selección de combate: ilustración de ambos luchadores.
+- **Tienda rediseñada con arte:** tarjetas más altas con ilustración y brillo de rareza; panel de detalle con selector «Ilustración | En combate» (la vista real del juego sigue disponible); respaldo a las tarjetas anteriores. Precios, economía y lógica de compra sin cambios.
+- Pruebas: `tests/art.test.ts` (nombres, medidas, pesos, sin PNG), `shop.py` y `sprites.py` adaptadas sin bajar criterios (cuentan ilustraciones/caché de arte aparte). 328 unitarias.
+- Sin cambios en simulación, servidor, protocolo, SQL, predicción, economía, controles ni cuentas.
+
+## v0.10.0 (beta) — piloto de arte externo (2026-12-26)
+- Fondo del lobby de arte original (`assets/ui/bg/bg_lobby.webp`, 1720×720, 153 KB) con carga bajo demanda y respaldo procedural; héroe apoyado en el suelo del arte.
+
+## v0.10.0 (beta) — correcciones posteriores (2026-12-26)
+- Corregido el texto crudo `CLS.DUMMY.NAME` en el modo entrenamiento (faltaban `cls.dummy.*` en los 6 idiomas); prueba nueva en `tests/i18n.test.ts`.
+- Nuevo `docs/INVENTARIO_RECURSOS_GRAFICOS.md`: inventario de recursos gráficos para producir con ChatGPT. Arte congelado hasta recibirlos.
+
+## v0.10.0 (beta) — Rediseño audiovisual — ver `docs/REDISENO_AUDIOVISUAL_V010.md`
+- **Sistema de diseño** (`TOK`, botón primario ámbar/secundario oscuro, panel, `header`, `wallet`) y fondo «coliseo al atardecer» generado por código (`src/game/hallArt.ts`; 3 texturas: patio, armería, desenfocado). Sin recursos externos.
+- **Lobby nuevo** (`menu.ts`): render grande del luchador, tarjeta de perfil/rango, navegación lateral (Luchadores, Colección, Competición, Misiones, Tienda), saldo, engranaje, selector de modo (Rápida/Clasificatoria/Entrenamiento/Online; se recuerda) y un único botón JUGAR. Se quitó la rotación de personajes y la tarjeta de desafíos del menú.
+- **Luchadores, Misiones, Competición, Configuración, Perfil, Tienda/Colección** con el nuevo marco; Misiones con pestañas HOY / DE LA SEMANA y acceso a Logros; Competición con la escalera de rangos real y etiqueta «Contra IA · local»; Tienda con «Cómo ganar monedas» y «Mi colección ↔ Tienda». Ninguna regla, precio, catálogo ni economía cambió.
+- **Renders de luchador en alta resolución** (`assets/heroes/*.webp`, `tools/sprites/extract_heroes.py`, +≈0,1 MB). No se regeneraron los atlas.
+- **Audio:** cuenta regresiva con tambores graves y gong (sin pitidos agudos), hechizos del Mago (arcano, fuego, hielo, parpadeo, nova, escudo, aturdimiento) y sonidos de interfaz/compra/resultado sin tonos de juguete; 21 muestras derivadas de Kenney CC0 + ruido filtrado (`tools/audio/derive_v010.py`, +≈1,1 MB). Ver `docs/AUDIO_V010.md`. **No fue escuchado.**
+- Pruebas adaptadas al lobby (los botones cambiaron de lugar, no los criterios): `keyboard.py`, `touch.py` (+7 comprobaciones: perfil, engranaje, Logros), `shop.py`, `webkit_shop.py`. +1 unitaria (320).
+- Versión visible `v0.10.0-beta+<commit>`; HTML único +3,7 %, PWA +4,2 %. Sin cambios en simulación, servidor, protocolo, SQL, predicción ni validaciones.
+
+## v0.9.0 — PWA instalable (Android/iPhone), uso sin conexión y base para Capacitor — ver `docs/PWA_V09.md`
+- **Compilación `npm run build:pwa` → `dist-pwa/`:** `index.html` (≈10 MB: código + audio) + `assets/sprites/**` como **archivos** con `?v=<hash>` + `manifest.webmanifest` + `sw.js` + `icons/` + `splash/`. El HTML de un solo archivo (`npm run build`) **no cambia de comportamiento** (`__PWA__ = false`: sin service worker ni avisos).
+- **Ícono propio** (`assets-pwa/icon.svg`, generador `tools/pwa/make_assets.py`): íconos 192/512, *maskable*, iOS 180, favicons, 34 pantallas de inicio de iOS (JPEG, 1,7 MB), íconos y pantallas de inicio de Android (Capacitor).
+- **Pantalla completa:** `display: fullscreen`, horizontal, `viewport-fit=cover`, área segura (`env(safe-area-inset-*)`), barra de estado translúcida en iOS, Wake Lock durante el combate, bloqueo horizontal al estar instalada.
+- **Service worker:** caché de aplicación por versión + caché de sprites por archivo (una actualización de código no vuelve a bajar los sprites); juego completo sin conexión (el online sigue necesitando internet); precarga en segundo plano (no con ahorro de datos/2G); no intercepta otros orígenes (WebSocket, Supabase).
+- **Actualizaciones:** versión nueva en espera → aviso «ACTUALIZAR / AHORA NO» (nunca durante un combate); se aplica sola al abrir la app si ya estaba descargada; comprobación cada 30 min / al volver / al reconectar.
+- **Instalación:** botón «INSTALAR» (Chrome/Android/PC, `beforeinstallprompt`) y pista «Compartir → Añadir a pantalla de inicio» (Safari de iPhone); «AHORA NO» silencia 7 días. Textos en 6 idiomas (`src/i18n/ui/pwa.ts`).
+- **Capacitor:** `scripts/android-prepare.cjs` reutiliza `dist-pwa` (sin `sw.js` ni splash de iOS) → `dist-web/` (27,8 MB); `cap sync android` ejecutado sin errores; íconos/splash/fondo adaptable de Android con la marca; APK **sin compilar** (no hay SDK).
+- `scripts/deploy-pages-beta.sh` publica `dist-pwa/` entero en `beta/` (la raíz no se toca).
+- **Publicada en la raíz de GitHub Pages (autorizado 2026-12-19)** con respaldo de la v0.7 en `v0.7/` (y rama de respaldo), service workers y cachés separados por ámbito (raíz / `beta/`), `beta/` instalable como «ARENA LEGENDS β (prueba)», `scripts/deploy-pages-root.sh` y reversa `scripts/rollback-pages-root.sh` (+ `sw-killswitch.js`). Verificado: progreso de la v0.7 intacto al abrir la v0.9.0 (`pwa_pages.py` 25), PWA en vivo (`pwa_live.py` 8) y multijugador real contra Render sobre la página pública (`online_real.py` 15). Sin nuevas funciones del juego.
+- Pruebas: +9 unitarias (319), nueva `tests/browser/pwa.py` (42 comprobaciones: manifiesto, SW, sin conexión, combate sin conexión, actualización, instalación, iPhone, idiomas, HTML de un solo archivo sin SW). Sin cambios de servidor, protocolo, simulación, validaciones, límites ni claves. Versión mostrada v0.9.0.
+
+## v0.8.8 — Decisión estructural del multijugador, estrategia D automática y guarda de clasificatorias — ver `docs/FLUIDEZ_V08_8.md`
+- **Evaluación estructural con datos** (`tests/netcombat.ts`: estrategias `I`/`J` de interpolación, `D` automática, `STALL=pct,ms`, contrafactual de compensación de latencia): ninguna alternativa mejora suavidad y precisión a la vez; no se reconstruye la sincronización. Barrido de RTT 50–300 ms, asimetría, jitter, «pérdida» emulada, clases a distancia y columnas.
+- **Estrategia D (`?suav=auto`), apagada por defecto:** constante del filtro según el RTT medido (0 hasta 90 ms, hasta 120 ms desde 200 ms; cambios ≤ 40 ms/s).
+- **Guarda de clasificatorias:** `effectiveSmooth()` fuerza A en partidas `ranked` aunque la URL pida otra estrategia (prueba unitaria; el panel `?netdebug=1` lo indica).
+- **`tools/latencia/latencia.html` v2:** WebSocket real al servidor del juego (ping/pong del protocolo) además de HTTP, y detección de dibujado por software.
+- 3 pruebas unitarias (310) y 3 comprobaciones de navegador nuevas (`suavizado.py` 19). Sin cambios de servidor, protocolo, simulación, validaciones, límites ni claves. Versión mostrada v0.8.8.
+
+## v0.8.7 — Filtro visual experimental del rival (A/B/C), banco corregido y combate real — ver `docs/FLUIDEZ_V08_7.md`
+- **Filtro de 2.º orden solo visual del rival (online), apagado por defecto:** `?suav=a|b|c` → A actual · B 120 ms · C 200 ms (`src/net/viewfilter.ts`, `PeerViewFilter`). Separado de `Match` y del `Predictor`; no toca controles, servidor, alcances, daño ni colisiones. Sombra, anillo, nombre, objetivo, polvo y efectos sobre el rival salen donde se lo ve; no atraviesa columnas ni paredes; se reinicia con teletransportes, reconexiones, muerte y fin de partida; en cargas/rodadas/saltos usa una constante corta (sin tirón). Offline: sin cambios.
+- **Banco corregido:** `Bot.detach()`; el `Predictor` procesaba cada estado dos veces en `tests/netaudit.ts` (Bot + OnlineRunner). Verificado 1 vez por estado; resultados equivalentes (≤ 1,1 pt). `Predictor.onSnapshot` NO descarta `k` igual a propósito (la pausa repite el tick).
+- **Nuevo `tests/netcombat.ts`** (clases, arenas, columnas, habilidades de desplazamiento, reconexión, cuadros irregulares; precisión de golpes visibles vs servidor) y `tests/browser/suavizado.py`; 10 pruebas unitarias (`tests/viewfilter.test.ts`).
+- **Medidor de latencia a São Paulo:** `tools/latencia/latencia.html` (se publica como `beta/latencia.html`) y `docs/MEDIR_LATENCIA_SAO_PAULO.md`.
+- Sin cambios de servidor, protocolo, validaciones, límites ni claves. Versión mostrada v0.8.7.
+
+## Auditoría del multijugador (2026-12-18) — sin cambios en el juego (sigue v0.8.6)
+- Nuevo banco `tests/netaudit.ts` (servidor y clientes reales con latencia/jitter simulados por jugador, estrategias de dibujo del rival, FPS regulares/irregulares) y datos en `docs/auditoria_datos/`.
+- Nuevo `AUDITORIA_MULTIJUGADOR.md`: diagnóstico (latencia geográfica + extrapolación del rival; infraestructura y FPS descartados como causa de la frecuencia de saltos), proveedores en São Paulo, evaluación de arquitectura y pruebas pendientes.
+- `online.config.example.json`: plantilla de la configuración pública para paquetes de auditoría.
+
+## v0.8.6 — Datos reales de la beta v0.8.5: el contador del panel mentía y el stick táctil tiembla — ver `docs/FLUIDEZ_V08_6.md`
+- **«5–7 estados/s» era un error del panel `?netdebug=1`:** las tasas se dividían por el tiempo desde que se abrió la conexión (la espera en la sala privada incluida). Ahora las métricas se reinician con cada partida y cuentan desde el primer estado (en el banco: 20 estados/s con RTT 350 ms). El log del servidor muestra `estados enviados X/s por jugador` y `omitidos por cola`; prueba nueva de que con red sana no se descartan estados.
+- **Panel:** «mayor paso» (continuo) separado de **«saltos secos»** (N, máx, míos) y «último salto seco» con causa probable (habilidad de desplazamiento o corrección grande).
+- **Stick táctil:** histéresis en la cuantización a 8 direcciones (se mantiene hasta bajar de 0,28; activación en 0,4 como siempre) y predicción del rival con la dirección promedio cuando cambia de rumbo ≥ 4 veces en 30 pasos. Mejora pequeña y dentro del ruido (error medio −8 %).
+- **Tope de corrección visible 12 → 8 px por paso:** velocidad visible p99 del rival 990 → 750 px/s (−24 %) a cambio de ≈ +3–4 px de error medio (compromiso medido en el banco con RTT 350 ms y jitter 80 ms).
+- Sin cambios de protocolo (8 direcciones), de validaciones, límites ni claves. Requiere redesplegar Render solo para el nuevo log; el resto es del cliente (beta/).
+
+## v0.8.5 — Fluidez online, segunda vuelta (medida) — ver `docs/FLUIDEZ_V08_5.md`
+- **Relé de la entrada del rival (`pin`, `hello.caps` bit 1):** el servidor reenvía al instante la entrada más nueva del rival cuando cambia de verdad; el predictor la aplica («la más nueva gana» frente al estado). Error de posición del rival (media/p95): 8,4/60 → 6,4/48,7 px (220 ms ±25), 11,1/68 → 9,2/56 (±60), 10,3/71 → 7,8/51 (cortes de 400 ms).
+- **Ventana de corrección adaptativa** según jitter vivo (25–70 ms) y tope de 12 px por paso; el jugador local ya se movía en el mismo paso y con las mismas 8 direcciones (ahora con prueba).
+- **Servidor:** bucle con calendario absoluto y reloj monótono (sin acumular atraso tras un pico; re-sincroniza si pasan > 250 ms), un solo envío de estado por pasada tras simular, partidas escalonadas, `resincronizaciones` en el log `reloj`. 30 Hz probado: mejora marginal y solo en un escenario (+50 % de ancho de banda) → por defecto sigue 20 Hz (`SNAPSHOT_EVERY=2` opcional).
+- **Cliente táctil:** el anillo de equipo pasa a textura y las partes fijas del HUD se dibujan una sola vez (mismo aspecto, verificado con capturas): −26 % de memoria asignada por cuadro y −28 % de comandos de Graphics (proxy Chromium con CPU ×4/×6; no es un iPhone).
+- **`?netdebug=1`:** panel de diagnóstico (FPS, tiempo de cuadro p95, RTT, jitter, edad del estado, correcciones/s…).
+- Sin cambios en validaciones, límites ni claves. Sin cambios de peso: la división del HTML se evaluó y **no** se aplicó (ver el informe). Requiere redesplegar Render para el relé y el bucle nuevo; los clientes y servidores anteriores siguen siendo compatibles.
+
+## v0.8.4 — Fluidez del modo online (medida) — ver `docs/FLUIDEZ_V08_4.md`
+- **Medición:** `src/net/metrics.ts` (estados/s, intervalo, bytes, edad al dibujar, error de predicción propio/rival, correcciones, FPS/cuadro), `tests/netperf.ts` + proxy de latencia `tests/helpers/latproxy.ts`, `tests/browser/netperf.py`, `?netdebug=1` (línea de diagnóstico en pantalla) y `__netReport()` con `?debug=1`.
+- **Suavizado continuo de correcciones:** el error visible del rival se absorbe en cada paso (tau 50 ms, tope 10 px/paso) en vez de una fracción por estado recibido. Saltos visibles por paso: p99 ≈ 50–60 px → 10 px (máx 125–234 → 10, salvo cortes de red > 400 ms). Costo medido: el rival se dibuja más rezagado tras un cambio de dirección (error medio 5,4 → 8,4 px; p95 37 → 60 px).
+- **Estado compacto negociado** (`hello.caps`, `src/net/snapshot.ts`): solo viaja lo que cambió respecto del luchador recién creado; 1570 → ≈ 605 B por estado. Los clientes viejos reciben el completo. **Estados cada 3 pasos (20/s)** en vez de 4 (`SNAPSHOT_EVERY`): bajada 23,6 → 12,1 KB/s por jugador y edad del estado −15…35 %.
+- **Servidor:** deriva del reloj (`/metrics.clock` y línea `reloj …` cada 30 s con partidas), `setNoDelay`/`setKeepAlive` explícitos.
+- Sin cambios en validaciones, límites ni claves. Requiere redesplegar Render y republicar `beta/` para el efecto completo.
+
+## v0.8.3 — El bucle 1008 real: el joystick táctil enviaba movimiento fraccionario (`bad_message`)
+Con el log nuevo de v0.8.2 se vio que el 1008 era `bad_message`, no `rate_limited`.
+- **Causa (reproducida con prueba):** el stick analógico del celular da `mx`/`my` fraccionarios (p. ej. 0,71 / −0,38) y `packInput` los enviaba tal cual; el protocolo exige enteros −1/0/1, así que **cada mensaje de entrada con el stick movido era inválido**. A ~30 mensajes/s son 8 strikes en ~0,25 s → cierre 1008 → reconexión → otra vez. Las entradas se descartaban, por eso el rival veía al iPhone quieto. (Con teclado, siempre enteros: no pasaba en la PC.) Un `ax`/`ay` NaN se serializaba como `null` y también era inválido.
+- **Cliente:** `packInput` cuantiza el movimiento a 8 direcciones (umbral 0,4; `quant`) y sanea `ax`/`ay`; la predicción usa la misma trama, así que coincide con el servidor. `NetClient.send` no envía nada hasta recibir `welcome` (nada se envía antes de que el servidor sepa quién es).
+- **Servidor:** un `hello` repetido en una conexión ya autenticada se responde con `welcome` sin strike. El **validador no se aflojó** (sigue rechazando fracciones) ni cambiaron límites ni strikes.
+- **Log:** `violación … motivo: t=in largo 123: trama 0 campo mx inválido (valor 0.71)` (`whyBad`: tipo, largo y primer campo inválido; nunca el contenido).
+- Pruebas (fallan sin el arreglo): cuantización, `whyBad`, `hello` repetido y «iPhone»: stick analógico + corte de 6 s + reanudación con dos `OnlineRunner` (el rival ve moverse al jugador).
+
+## v0.8.2 — Bucle de cierres 1008 tras un corte de red (segunda prueba real, iPhone + Chrome)
+Síntoma en Render: `conexión cerrada … código 1008 tras 1 s` cada ~2 s, y el personaje del iPhone quieto en la PC del rival.
+- **Causa (reproducida con prueba):** tras un corte (o al reanudar) el cliente acumulaba hasta 600 tramas de entrada y las enviaba a ~360 tramas/s; el servidor admite 80/s sostenidas, las rechaza (`rate_limited`) y a los 8 rechazos cierra con 1008 «abuse». El cliente reconectaba, reenviaba el mismo historial y volvía a ser expulsado. Las tramas rechazadas se descartaban, por eso el rival lo veía quieto. Un cuelgue de red de ≥3 s en el móvil (el navegador entrega de golpe lo retenido) producía el mismo cierre.
+- **Cliente:** `Predictor.takeOutbox` conserva sólo las **24 tramas más recientes** (lo que el servidor puede encolar) y funde en la primera conservada las pulsaciones/banderas de las descartadas (no se pierde un golpe o habilidad); `resendFrom` reenvía como mucho 24; tope del buzón de envíos fallidos 600 → 96.
+- **Servidor:** con la cola de entradas llena se descarta lo **más viejo** (antes lo más nuevo, que dejaba al jugador clavado en el pasado). La **capacidad de ráfaga** de los cubos de límite sube (mensajes 180→450, tramas 160→640 ≈ 8 s); las **tasas sostenidas no cambian** (90 msg/s, 80 tramas/s) ni los 8 strikes ni el resto de límites.
+- **Diagnóstico:** el log de Render registra cada violación (código, strike n/8, cupo restante de mensajes/tramas, segundos conectado) y la causa real de todo cierre 1008 (`abuse`, `ip`, `version`).
+- Pruebas: 3 nuevas en `tests/robustez.test.ts` (recorte de buzón, ráfaga de 480 tramas, 15 s sin red + reanudación con `OnlineRunner`); fallan con el código anterior (cierre 1008) y pasan con el nuevo.
+- **Requiere redesplegar Render** (servidor) **y republicar `beta/`** (cliente) para el efecto completo; sólo el servidor ya evita la expulsión.
+
+## v0.8.1 — Robustez de la conexión online (tras la primera prueba real con un iPhone)
+- **Aviso «Tu rival se desconectó» pegado:** el cliente ignoraba de quién era el aviso (el «volví» propio borraba el del rival) y lo que el servidor difunde mientras uno está desconectado se perdía. Ahora el cliente sólo atiende el estado del **rival**, al reanudar la sesión el servidor reenvía el estado real del rival (con el tiempo de gracia restante) y un aviso más viejo que la gracia se descarta.
+- **Latidos más tolerantes:** cualquier mensaje (entradas, ping de la aplicación) cuenta como prueba de vida, no sólo el `pong`; y se corta recién tras **3 latidos seguidos sin ningún tráfico** (15–20 s; antes 1 pong perdido). Se registra en el log de Render cada corte (código, duración).
+- **Safari iOS / segundo plano:** el cliente detecta una conexión «abierta pero muda» (4 s al volver a primer plano o recuperar red; 12 s en uso) y reanuda la **misma** sesión en seguida, sin esperar al cierre tardío del sistema.
+- Servidor: cada difusión se serializa una vez (sin cambio medible de CPU). `perMessageDeflate` ya estaba desactivado desde v0.8.
+- Pruebas: `tests/robustez.test.ts` (6) y medición con CPU limitada (`THROTTLE_PCT` en `tests/load.ts`, `docs/LOAD_TEST_v0.8.txt`).
+
+## v0.8 — 2026-12-16 · Multijugador online y competición real
+- **JUGAR ONLINE** en el menú (JUGAR OFFLINE intacto, con el foco inicial de teclado en JUGAR): salas privadas con código de 6 caracteres y enlace `?room=CÓDIGO`, cola casual, clasificatoria online (sólo con cuenta) y revancha. Nunca se reemplaza a un humano por un bot; sólo se muestran los modos que el servidor ofrece de verdad.
+- **Servidor autoritativo** (`server/`, Node + `ws`) que ejecuta la misma simulación `src/sim` a 60 Hz; el cliente predice y se reconcilia (`src/net/predict.ts`). Reconexión con gracia de 25 s, sesión reanudable al recargar la pestaña, apagado ordenado, límites y antiabuso (conexiones, IP, mensajes, intentos de código).
+- **Cuentas con Supabase Auth** (correo + contraseña; offline no las exige): perfil online, regalo de bienvenida, tienda y equipamiento online **separados** de la economía local de v0.7 (lo local no se importa), ranking Elo (mundial, país, amigos, personaje), historial y amigos (buscar, solicitar, aceptar, rechazar, quitar, invitar a sala, presencia con privacidad).
+- **Base de datos**: 3 migraciones SQL versionadas (`supabase/migrations/`), RLS en todas las tablas, escrituras sólo por funciones `security definer` accesibles sólo al servidor; recompensas y precios decididos por el servidor, idempotentes y con topes.
+- **Despliegue**: `render.yaml`, `.env.example` (valores falsos), `/health`, validación de variables, guía para no programadores `docs/DESPLIEGUE_RENDER_SUPABASE.md`. Mensaje «Preparando el servidor online…» con cancelar (arranque en frío del plan gratuito), sin pings artificiales.
+- **6 idiomas** para toda la interfaz nueva (cientos de claves nuevas; códigos de error estables traducidos en el cliente).
+- **Correcciones**: carrera de texturas del retrato en partidas espejo; los diálogos HTML ya no dejan pasar clics al lienzo.
+- Pruebas nuevas: unitarias de instantáneas, protocolo/salas, autenticación y seguridad; `tests/db/` (políticas RLS en PostgreSQL local, e2e de cuentas con un doble del protocolo de Supabase); navegador `online.py` (dos clientes), `accounts.py`, `webkit_online.py`; carga y latencia `tests/load.ts` (`docs/LOAD_TEST_v0.8.txt`). Ver `docs/TEST_RESULTS_v0.8.txt`.
+- **No se probó contra Render ni Supabase reales ni en celulares físicos** (ver `docs/ONLINE_V08.md`).
+
 ## v0.7 — 2026-12-16 · Economía, tienda, equipamiento y personalización
 - **Monedas y Gemas de Arena** integradas con la progresión de v0.6 (sin un segundo sistema): monedas por partidas, desafíos, logros, niveles, rangos y maestría; gemas sólo por hitos. Regalo inicial de 500 monedas (también, una vez, para quien viene de v0.6, con lo ya ganado). Sin monedas en entrenamiento, abandono ni partidas inválidas; recompensas idempotentes. Sin pagos reales ni cajas de botín. `docs/ECONOMIA_V07.md`.
 - **Tienda de la Arena** (menú → TIENDA): 9 categorías, tarjetas con la imagen real del luchador vestido, rareza (color + rombos + borde), precio, estado (en posesión / equipado / bloqueado / nuevo), vista previa animada de 8 direcciones antes de comprar, confirmación, animación de adquisición, oferta de equipar, aviso de cuánto falta y cómo conseguirlo. 92 objetos definidos por datos.

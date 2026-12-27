@@ -1,0 +1,29 @@
+# Blueprint de Render para el servidor online de ARENA LEGENDS (opcional: también se puede crear a mano, ver docs/DESPLIEGUE_RENDER_SUPABASE.md).
+# Sólo plan GRATUITO. Las claves NO van aquí: se cargan en el panel de Render (sync: false).
+services:
+  - type: web
+    name: arena-legends-server
+    runtime: node
+    plan: free
+    region: ohio
+    branch: claude/arena-legends-v0.8-online   # cambiar a la rama consolidada cuando se fusione
+    rootDir: .
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm run start:server
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://pregely46.github.io
+      - key: MAX_CONCURRENT_MATCHES
+        value: "6"
+      - key: SUPABASE_URL
+        value: https://feievnfgdjwrtalmoyms.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
