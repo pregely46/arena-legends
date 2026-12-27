@@ -55,7 +55,7 @@ with sync_playwright() as p:
     for (a, b) in pairs:
         mirror = a == b
         tag = f"{a} vs {b}" + (" (espejo)" if mirror else "")
-        pg.goto(URL + f"?profile=t&scene=fight&p={a}&r={b}&d=easy&debug=1")
+        pg.goto(URL + f"?profile=t&scene=fight&p={a}&r={b}&d=easy&arena=ruins&debug=1")
         ok = until(pg, FIGHT + ".match && " + FIGHT + ".match.state==='fighting'", 40000)
         if not ok: check(f"{tag}: la partida empieza", False); continue
         pg.evaluate("(()=>{const f=" + FIGHT + ";f.runner.ais[1]=null;const m=f.match.fighters;m[0].x=m[0].px=420;m[0].y=m[0].py=420;m[1].x=m[1].px=860;m[1].y=m[1].py=420;m[0].locked=true;m[1].locked=true;})()")
