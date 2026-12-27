@@ -32,8 +32,12 @@ class AudioEngine {
   private wantTheme = 'coliseum';
   private pauseTimers: Partial<Record<MusicTrack, number>> = {};
   private samplesStarted = false;
+  private ambBus!: GainNode;
+  private ambNoise: AudioBuffer | null = null;
+  private ambCrackle: AudioBuffer | null = null;
+  private amb: { id: string; srcs: AudioScheduledSourceNode[]; out: GainNode } | null = null;
   /** Contadores para pruebas/diagnóstico (se exponen con ?debug=1). */
-  readonly stats = { samplePlays: 0, sampleKeys: 0, tracksCreated: [] as string[], ducks: 0 };
+  readonly stats = { samplePlays: 0, sampleKeys: 0, tracksCreated: [] as string[], ducks: 0, ambStarts: 0, ambLive: 0 };
   private step = 0;
   private nextTime = 0;
   musicOn = false;
@@ -52,6 +56,7 @@ class AudioEngine {
       this.master.connect(comp); comp.connect(this.ctx.destination);
       this.sfxBus = this.ctx.createGain(); this.sfxBus.connect(this.master);
       this.musicBus = this.ctx.createGain(); this.musicBus.connect(this.master);
+      this.ambBus = this.ctx.createGain(); this.ambBus.connect(this.master);   // ambiente de la arena (v0.10.1): sigue el volumen de efectos
       this.curBus = this.sfxBus;
       // pistas: compuerta de ducking -> ecualizador suave (libera 2–4 kHz para los efectos) -> bus de música
       this.duckGain = this.ctx.createGain();
@@ -87,6 +92,7 @@ class AudioEngine {
     this.master.gain.value = settings.master;
     this.sfxBus.gain.value = settings.sfx;
     this.musicBus.gain.value = settings.music * 0.5;
+    this.ambBus.gain.value = settings.sfx;
   }
   suspend(): void { if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend(); }
   resume(): void { if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume(); }
@@ -283,6 +289,72 @@ class AudioEngine {
     g.cancelScheduledValues(now); g.setTargetAtTime(1 - depth, now, 0.02); g.setTargetAtTime(1, now + 0.2, 0.25);
   }
 
+  // ---------------------------------------------------------------- ambiente de la arena (v0.10.1)
+  /**
+   * Cama sonora baja y continua por arena, SINTETIZADA con ruido filtrado y modulación lenta (sin tonos puros ni melodías):
+   * Coliseo = público lejano + brasas, Ruinas = viento y hojas, Santuario = aire frío. Vive mientras se pide la música de combate
+   * de esa arena y se corta con el resto de salidas (`music(null)`), con la pestaña oculta o con los efectos en 0. Sólo hay una cama a la vez.
+   */
+  ambiencePlaying(): string | null { return this.amb?.id ?? null; }
+  private applyAmbience(): void {
+    const id = this.want === 'combat' && !document.hidden ? this.wantTheme : null;
+    if (!id || !this.ctx) { this.stopAmb(); return; }
+    if (this.amb?.id === id) return;
+    this.startAmb(id);
+  }
+  private makeAmbBuffers(): void {
+    const c = this.ctx!; const sr = c.sampleRate;
+    if (!this.ambNoise) {
+      this.ambNoise = c.createBuffer(1, sr * 8, sr); const d = this.ambNoise.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;                                            // ruido rosado (Paul Kellet, 3 polos): menos «siseo» que el blanco
+      for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+    }
+    if (!this.ambCrackle) {
+      this.ambCrackle = c.createBuffer(1, sr * 6, sr); const d = this.ambCrackle.getChannelData(0);
+      for (let n = 0; n < 34; n++) {                                         // ≈6 chasquidos por segundo, cada uno una ráfaga corta con caída exponencial
+        const at = Math.floor(Math.random() * (d.length - sr * 0.05)); const len = Math.floor(sr * (0.002 + Math.random() * 0.006)); const a = 0.3 + Math.random() * 0.7;
+        for (let i = 0; i < len; i++) d[at + i] += (Math.random() * 2 - 1) * a * Math.exp(-i / (len * 0.35));
+      }
+    }
+  }
+  private startAmb(id: string): void {
+    const c = this.ctx!; this.stopAmb(); this.makeAmbBuffers();
+    const srcs: AudioScheduledSourceNode[] = []; const out = c.createGain(); out.gain.value = 0; out.connect(this.ambBus);
+    const loop = (buf: AudioBuffer): AudioBufferSourceNode => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; srcs.push(s); s.start(0, Math.random() * (buf.duration - 0.5)); return s; };
+    const filt = (type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
+    const lfo = (rate: number, depth: number, target: AudioParam): void => { const o = c.createOscillator(); o.frequency.value = rate; const g = c.createGain(); g.gain.value = depth; o.connect(g); g.connect(target); o.start(); srcs.push(o); };
+    /** una capa de ruido: fuente -> filtros -> ganancia (con modulación lenta opcional del nivel y de la frecuencia del primer filtro) */
+    const layer = (buf: AudioBuffer, fs: BiquadFilterNode[], level: number, mod?: { rate: number; depth: number }, sweep?: { rate: number; hz: number }): void => {
+      const g = c.createGain(); g.gain.value = level; let n: AudioNode = loop(buf);
+      for (const f of fs) { n.connect(f); n = f; }
+      n.connect(g); g.connect(out);
+      if (mod) lfo(mod.rate, mod.depth, g.gain);
+      if (sweep) lfo(sweep.rate, sweep.hz, fs[0].frequency);
+    };
+    const N = this.ambNoise!, K = this.ambCrackle!;
+    if (id === 'ruins') {
+      layer(N, [filt('bandpass', 520, 1.1)], 0.075, { rate: 0.11, depth: 0.03 }, { rate: 0.07, hz: 240 });          // viento
+      layer(N, [filt('highpass', 3200, 0.6), filt('lowpass', 7000, 0.6)], 0.016, { rate: 0.23, depth: 0.011 });       // hojas
+      layer(N, [filt('lowpass', 160, 0.7)], 0.05, { rate: 0.05, depth: 0.02 });                                       // aire abierto
+    } else if (id === 'sanctuary') {
+      layer(N, [filt('lowpass', 520, 0.5)], 0.085, { rate: 0.06, depth: 0.03 });                                      // aire frío
+      layer(N, [filt('bandpass', 2900, 2.2)], 0.012, { rate: 0.09, depth: 0.011 });                                   // soplo fino, casi siempre muy bajo
+      layer(N, [filt('lowpass', 110, 0.7)], 0.05);                                                                    // grave de cámara amplia
+    } else {
+      layer(N, [filt('bandpass', 640, 0.6)], 0.075, { rate: 0.13, depth: 0.025 });                                    // público lejano
+      layer(N, [filt('bandpass', 1500, 0.8)], 0.03, { rate: 0.21, depth: 0.014 });                                    // murmullo
+      layer(N, [filt('lowpass', 140, 0.7)], 0.05);                                                                    // resonancia del recinto
+      layer(K, [filt('highpass', 1800, 0.7)], 0.03);                                                                  // brasas
+    }
+    out.gain.setTargetAtTime(1, c.currentTime, 0.8);
+    this.amb = { id, srcs, out }; this.stats.ambStarts++; this.stats.ambLive++;
+  }
+  private stopAmb(): void {
+    const a = this.amb; if (!a) return; this.amb = null;
+    const c = this.ctx; if (c) { a.out.gain.cancelScheduledValues(c.currentTime); a.out.gain.setTargetAtTime(0, c.currentTime, 0.2); }
+    window.setTimeout(() => { for (const s of a.srcs) { try { s.stop(); } catch { /* ya detenida */ } s.disconnect(); } a.out.disconnect(); this.stats.ambLive--; }, 1400);
+  }
+
   // ---------------------------------------------------------------- pistas de música (v0.5.2)
   /**
    * Pide la música de una escena: 'menu' (menú, selección, ajustes, estadísticas, resultados), 'combat' (partida) o null (silencio).
@@ -325,6 +397,7 @@ class AudioEngine {
     }
     // sin pista real: la música de combate sigue siendo la sintetizada de v0.5; el menú, silencio
     if (want === 'combat' && !real) this.startMusic(this.wantTheme); else this.stopMusic();
+    this.applyAmbience();
   }
 
   private fadeIn(t: MusicTrack): void {
@@ -348,7 +421,7 @@ class AudioEngine {
   /** Al volver a la pestaña/app (iOS suspende el audio en segundo plano) se reanuda lo que corresponda. */
   onVisibility(): void {
     if (!this.ctx) return;
-    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); return; }
+    if (document.hidden) { for (const t of ['menu', 'combat'] as MusicTrack[]) this.tracks[t]?.el.pause(); this.applyAmbience(); return; }
     if (this.ctx.state !== 'running') void this.ctx.resume();
     this.applyMusic();
   }
