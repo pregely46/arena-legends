@@ -13,9 +13,15 @@ const BAR_W = 380, BAR_H = 24;
 const SLOT_ORDER: SlotId[] = ['basic', 'a1', 'a2', 'a3', 'a4', 'ult', 'dodge'];
 const SLOT = 62, GAP = 10;
 
+/** Lado fijo (px) del ícono de una ranura: el cuadro mide SLOT y el ícono SLOT-6. */
+export const ICON_PX = SLOT - 6;
+const POP_T = 0.26;
+/** Factor de tamaño del «pop» de disponibilidad: 1,25→1 en POP_T segundos (siempre 1 cuando no hay pulso). */
+export function popFactor(left: number): number { const k = Math.min(1, Math.max(0, left / POP_T)); return 1 + 0.25 * k * k; }
+
 interface SlotView {
   slot: SlotId; icon: Phaser.GameObjects.Image; frame: Phaser.GameObjects.Graphics; cd: Phaser.GameObjects.Graphics;
-  num: Phaser.GameObjects.Text; key: Phaser.GameObjects.Text; glow: Phaser.GameObjects.Image; x: number; y: number; wasReady: boolean; shake: number;
+  num: Phaser.GameObjects.Text; key: Phaser.GameObjects.Text; glow: Phaser.GameObjects.Image; x: number; y: number; wasReady: boolean; shake: number; pop: number;
 }
 
 /** Interfaz de combate: retratos, barras de vida, cronómetro, barra de habilidades con cuenta atrás y descripciones. */
@@ -99,7 +105,7 @@ export class Hud {
       hit.on('pointerover', () => { this.overUi = true; this.showTip(slot, x); });
       hit.on('pointerout', () => { this.overUi = false; this.tip.setVisible(false); });
       hit.on('pointerdown', () => { this.overUi = true; this.onPress(slot); });
-      this.slots.push({ slot, icon, frame, cd, num, key, glow, x, y, wasReady: true, shake: 0 });
+      this.slots.push({ slot, icon, frame, cd, num, key, glow, x, y, wasReady: true, shake: 0, pop: 0 });
       this.objs.push(frame, icon, cd, num, key, glow, hit);
       this.slotObjs.push(frame, icon, cd, num, key, glow, hit);
     });
@@ -253,7 +259,13 @@ export class Hud {
         s.num.setText(cd >= 10 ? String(Math.ceil(cd)) : cd.toFixed(1));
       } else s.num.setText('');
       s.icon.setTint(ready ? 0xffffff : 0x8a8a8a);
-      if (ready && !s.wasReady) { s.glow.setAlpha(1).setScale(0.6); this.scene.tweens.add({ targets: s.glow, alpha: 0, scale: 1.5, duration: 420, ease: 'Quad.easeOut' }); this.scene.tweens.add({ targets: s.icon, scale: { from: 1.25, to: 1 }, duration: 260, ease: 'Back.easeOut' }); }
+      // Aviso de «habilidad lista»: el destello es un tween del brillo (que termina en alpha 0); el «pop» del ícono NO es un tween de escala
+      // (antes animaba scale→1 = tamaño nativo del PNG, 128 px, y el ícono quedaba enorme y tapaba a los vecinos). Ahora el tamaño se
+      // fija SIEMPRE por setDisplaySize en cada cuadro: base × factor de pulso (que vuelve a 1 por sí solo).
+      if (ready && !s.wasReady) { s.glow.setAlpha(1).setScale(0.6); this.scene.tweens.add({ targets: s.glow, alpha: 0, scale: 1.5, duration: 420, ease: 'Quad.easeOut', onComplete: () => s.glow.setScale(0.9) }); s.pop = POP_T; }
+      if (s.pop > 0) s.pop = Math.max(0, s.pop - dt);
+      const px = ICON_PX * popFactor(s.pop);
+      s.icon.setDisplaySize(px, px);
       s.wasReady = ready;
       s.shake = Math.max(0, s.shake - dt);
       const sx = s.shake > 0 ? Math.sin(s.shake * 90) * 4 : 0;
