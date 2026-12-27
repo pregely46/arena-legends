@@ -1,0 +1,115 @@
+{
+ "ciclos": 10,
+ "snaps": [
+  {
+   "heap": 137.99398231506348,
+   "tex": 190,
+   "objs": 284,
+   "ambLive": 1,
+   "scenes": "fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 1,
+   "arena": "coliseum"
+  },
+  {
+   "heap": 138.9627923965454,
+   "tex": 229,
+   "objs": 322,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 2,
+   "arena": "ruins"
+  },
+  {
+   "heap": 150.11907291412354,
+   "tex": 230,
+   "objs": 303,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 3,
+   "arena": "sanctuary"
+  },
+  {
+   "heap": 138.70173168182373,
+   "tex": 230,
+   "objs": 335,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 4,
+   "arena": "coliseum"
+  },
+  {
+   "heap": 140.7051649093628,
+   "tex": 230,
+   "objs": 322,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 5,
+   "arena": "ruins"
+  },
+  {
+   "heap": 140.22949314117432,
+   "tex": 230,
+   "objs": 303,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 6,
+   "arena": "sanctuary"
+  },
+  {
+   "heap": 139.8412847518921,
+   "tex": 230,
+   "objs": 335,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 7,
+   "arena": "coliseum"
+  },
+  {
+   "heap": 156.02064418792725,
+   "tex": 230,
+   "objs": 322,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 8,
+   "arena": "ruins"
+  },
+  {
+   "heap": 150.5851182937622,
+   "tex": 230,
+   "objs": 303,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 9,
+   "arena": "sanctuary"
+  },
+  {
+   "heap": 156.291579246521,
+   "tex": 230,
+   "objs": 335,
+   "ambLive": 1,
+   "scenes": "menu,fight",
+   "ticker": 0,
+   "dom": 17,
+   "i": 10,
+   "arena": "coliseum"
+  }
+ ]
+}
