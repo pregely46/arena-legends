@@ -8,6 +8,11 @@
 - Tienda: se conservó la columna de 9 categorías (no las 4 pestañas del mockup); Configuración y Perfil conservan su composición anterior con el nuevo marco; el precombate no tiene emblema «VS».
 - Perfil/ajustes no usan los renders grandes; el lobby y «Luchadores» usan el render sin capas salvo que haya una apariencia equipada (entonces el sprite animado en vivo).
 
+## Personajes (v0.10, paquetes 08 y 09)
+- La renovación del paquete 08 es de **materiales**: la silueta de los luchadores no cambia y la mejora sólo es clara en el Guerrero. El Bárbaro conserva el atlas anterior (el material nuevo lo desteñía y el tinte de equipo lo manchaba).
+- No hay mallas nuevas al nivel de las hojas de diseño del paquete 09: requieren modelado y rig profesionales (ver `docs/PERSONAJES_V010.md`).
+- Sin verificar en teléfono/GPU reales.
+
 ## Combate renovado (v0.10, paquetes 06 y 07, 2026-12-27)
 - El marco claro alrededor del suelo viene **pintado en las bases** de las arenas del pack; no es un dibujo del código ni cambia la física.
 - Capas frontales, azulejos, emblemas, tira de público y marcos `hud_*` del pack **no se usan** (razones en `docs/COMBATE_V010.md`).

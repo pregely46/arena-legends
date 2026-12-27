@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## v0.10.0 (beta) — personajes y muñeco con los materiales del paquete 08 (2026-12-27) — ver `docs/PERSONAJES_V010.md`
+- **Atlas rehorneados** de Guerrero, Mago, Asesino, Arquero y Pícaro con mapas de rugosidad/metal y normales (`ARENA_AL8=1` en `tools/sprites/bake_char.py`; sólo el horneador usa reflejos, el juego sigue con WebP). Mejora clara en el Guerrero, leve en Pícaro/Arquero/Asesino, casi nula en el Mago. **El Bárbaro conserva el atlas anterior** (con el material nuevo el shader de equipo lo manchaba de azul). Manifiestos: 31 cotejados, 0 discrepancias.
+- **Muñeco de entrenamiento** con las 8 vistas del pack (17 KB, carga diferida), manteniendo vida, hitbox, destello y barras.
+- **Paquete 09:** son hojas de referencia, no modelos. Experimento con `bpy` sobre el Guerrero (piezas blindadas esqueletizadas) documentado y **descartado** por no ser perceptible en combate; ver el documento.
+- Sin cambios en simulación, servidor, protocolo, SQL, predicción, economía, controles ni cuentas.
+
 ## v0.10.0 (beta) — renovación gráfica del combate: arenas, VFX y HUD (paquetes 06 y 07, 2026-12-27) — ver `docs/COMBATE_V010.md`
 - **Error corregido: los íconos de habilidad crecían al terminar la recarga.** Causa real: el «pop» de disponibilidad animaba `scale` hasta 1,0 mientras el tamaño de la ranura se fijaba con `setDisplaySize(56)` (escala ≈0,44 sobre un PNG de 128 px); al terminar quedaban a tamaño nativo. Ahora el tamaño se fija por cuadro (`ICON_PX × popFactor`, 1,25→1 en 0,26 s) y vuelve exactamente a 56 px; en táctil el ícono mide siempre `r×1,55`. Prueba `tests/browser/hud_icons.py` (55 comprobaciones, 6 luchadores, PC y móvil emulado, varias recargas a la vez); reproduce el error en la compilación anterior.
 - **Arenas con arte nuevo** (Coliseo, Ruinas, Santuario): base 1720×720, emblema, obstáculos dibujados con el radio físico, sombras, braseros/antorchas con llama animada, estandartes, capa de luz y partículas ambientales propias (polvo dorado / niebla y luciérnagas / nieve y destellos). Carga sólo la arena jugada; con calidad baja o «reducir efectos» se apaga la ambientación. Respaldo al escenario procedural. Geometría de la simulación intacta (prueba unitaria que cruza `ARENAS` con las piezas).

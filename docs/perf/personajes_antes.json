@@ -1,0 +1,74 @@
+{
+ "coliseum/high": {
+  "fps": 18.84,
+  "updMean": 0.94,
+  "updP95": 2.2,
+  "renderMean": 2.66,
+  "renderP95": 3.6,
+  "heapMB": 154.47,
+  "texN": 190,
+  "texMB": 107.47,
+  "objects": 284,
+  "loadSec": 9.87
+ },
+ "coliseum/low": {
+  "fps": 20.03,
+  "updMean": 0.92,
+  "updP95": 1.8,
+  "renderMean": 2.79,
+  "renderP95": 3.9,
+  "heapMB": 148.15,
+  "texN": 190,
+  "texMB": 107.47,
+  "objects": 282,
+  "loadSec": 9.31
+ },
+ "ruins/high": {
+  "fps": 17.95,
+  "updMean": 1.07,
+  "updP95": 2.1,
+  "renderMean": 3.18,
+  "renderP95": 4,
+  "heapMB": 155.33,
+  "texN": 192,
+  "texMB": 109.83,
+  "objects": 271,
+  "loadSec": 9.84
+ },
+ "ruins/low": {
+  "fps": 19.54,
+  "updMean": 1.05,
+  "updP95": 2.3,
+  "renderMean": 3.12,
+  "renderP95": 4,
+  "heapMB": 158.98,
+  "texN": 192,
+  "texMB": 109.83,
+  "objects": 268,
+  "loadSec": 9.87
+ },
+ "sanctuary/high": {
+  "fps": 17.91,
+  "updMean": 0.98,
+  "updP95": 2,
+  "renderMean": 2.95,
+  "renderP95": 3.9,
+  "heapMB": 152.7,
+  "texN": 188,
+  "texMB": 107.5,
+  "objects": 252,
+  "loadSec": 10.33
+ },
+ "sanctuary/low": {
+  "fps": 19.79,
+  "updMean": 0.88,
+  "updP95": 2,
+  "renderMean": 2.76,
+  "renderP95": 3.9,
+  "heapMB": 152.42,
+  "texN": 188,
+  "texMB": 107.5,
+  "objects": 249,
+  "loadSec": 10.13
+ }
+}

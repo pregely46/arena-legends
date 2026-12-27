@@ -4,6 +4,9 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-25 · Versión del juego: **v0.10.0-beta** (rediseño audiovisual; rama `claude/arena-legends-v0.8-online`, commits SIN subir hasta el cierre de la tarea y **sin fusionar**) · la raíz de Pages sigue en v0.9.0 (no se toca sin autorización expresa).
 
+## 🧑‍🎤 Personajes y muñeco (paquetes 08 y 09, 2026-12-27) — lo MÁS reciente
+Detalle y veredicto honesto en **`docs/PERSONAJES_V010.md`**. Atlas de 5 luchadores rehorneados con materiales PBR (`ARENA_AL8=1`, `assets-src/kaykit-al8`), Bárbaro sin cambios, muñeco con arte (`assets/dummy`, `prepare_dummy.py`). Restauración: `git checkout 0f624ec -- assets/sprites`. Paquete 09 = referencias: experimento con `bpy` descartado (`tools/assets/p9_experimento_guerrero.py`). Próximo paso posible: encargar mallas rigueadas (GLB con el rig KayKit) a un artista 3D. **Publicado SOLO en `beta/`.**
+
 ## ⚔ Renovación gráfica del combate (2026-12-27) — lo MÁS reciente
 Paquetes 06 (arenas) y 07 (VFX + HUD) integrados. Detalle técnico, puntos de extensión para renovar modelos/armas/animaciones y arte no usado: **`docs/COMBATE_V010.md`**. Resumen: error de íconos que crecían corregido (`hud.ts`, `touch.ts`, prueba `hud_icons.py`); arenas por capas (`arenaLayers.ts`, `combatArt.ts`, `arenaPieces.ts`) sobre la física intacta; atlas de VFX en `vfx.ts` (`blast`, `trail`); placa bajo la barra de habilidades. Pipeline `tools/assets/prepare_combat_art.py`. Rendimiento antes/después: `docs/perf/RESUMEN.md`. Capturas comparativas: `docs/screenshots_v0.10c/`.
 - Respaldo previo a la tarea: commit `5b48a67` (la etiqueta `respaldo-antes-combate-v010` es sólo local) y beta anterior publicada. **Publicado SOLO en `beta/`**; la raíz sigue en v0.9.0.
