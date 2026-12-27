@@ -77,7 +77,7 @@ export class Hud {
         this.fxIcons[i].push(ic); this.fxTexts[i].push(tx); this.objs.push(ic, tx);
       }
     }
-    for (let i = 0; i < 2; i++) { const ct = text(scene, 0, 0, '', 13, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(D - 80); this.castTxt.push(ct); this.objs.push(ct); }
+    for (let i = 0; i < 2; i++) { const ct = text(scene, 0, 0, '', 13, '#fff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0, 0.5).setDepth(D - 80); this.castTxt.push(ct); this.objs.push(ct); }
     this.timer = text(scene, 640, 24, '3:00', 40, '#fff0c8', { fontFamily: 'Georgia, serif', fontStyle: 'bold', stroke: '#2a1204', strokeThickness: 6 }).setOrigin(0.5, 0).setDepth(D + 2);
     this.roundTxt = text(scene, 640, 76, training ? t('mode.training') : t('fight.round'), 14, '#d9b45a', { fontStyle: 'bold', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(D + 2);
     this.objs.push(this.timer, this.roundTxt);
@@ -304,7 +304,9 @@ export class Hud {
         g.lineStyle(1.5, 0xffffff, 0.9); g.strokeRect(cxl, cy, cw, ch);
         if (cast) { const nm = abilityName((i === 0 ? this.player : this.rivalId) as never, cast.def.slot); this.lastCast[i] = nm; ct.setText(`${nm} ${Math.max(0, cast.total - cast.t).toFixed(1)}s`).setColor('#ffffff'); }
         else ct.setText(t('fx.interrupt')).setColor('#ff9a8a');
-        ct.setPosition(x, cy - 3).setVisible(true);
+        // v0.10.1: el texto va al costado de la barra (del lado con espacio) y no encima: arriba tapaba la etiqueta «TÚ»/«IA» que identifica al luchador
+        const side = x > 860 ? -1 : 1;
+        ct.setOrigin(side > 0 ? 0 : 1, 0.5).setPosition(x + side * (cw / 2 + 6), cy + ch / 2).setVisible(true);
       } else ct.setVisible(false);
       // iconos de estado
       const st: string[] = [];
