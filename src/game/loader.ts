@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { ensureLooks, chooseLooks } from './looksRuntime';
 import { ensurePacks } from './spritePacks';
 import { text } from './ui';
+import { ensureArena, ensureFx } from './combatArt';
+import type { ArenaId } from '../sim/config';
 import { BG_H, BG_W, artTex, ensureArt, hasArt } from './artpacks';
 
 /**
@@ -16,9 +18,10 @@ export function startWithPacks(scene: Phaser.Scene, key: string, data: object, i
   else if (hasArt('bg:bg_loading')) void ensureArt(scene, 'bg:bg_loading');
   const real = ids.filter(i => i !== 'dummy');
   // v0.7: en una pelea se eligen aquí los aspectos (jugador: lo equipado; rival IA: a veces una apariencia) y se cargan sus capas
-  const fd = data as { player?: string; rival?: string; looks?: unknown };
+  const fd = data as { player?: string; rival?: string; looks?: unknown; arena?: string };
   if (key === 'fight' && fd.player && fd.rival && !fd.looks) fd.looks = chooseLooks(fd.player as never, fd.rival as never);
   void ensurePacks(scene, real).catch(() => false)
     .then(() => (fd.looks ? ensureLooks(scene, fd.looks as never).catch(() => undefined) : undefined))
+    .then(() => (key === 'fight' ? Promise.all([ensureArena(scene, (fd.arena ?? 'coliseum') as ArenaId), ensureFx(scene)]).catch(() => undefined) : undefined))
     .then(() => { if (scene.scene.isActive()) scene.scene.start(key, data); }).finally(() => t.destroy());
 }

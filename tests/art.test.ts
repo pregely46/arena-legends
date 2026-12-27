@@ -70,6 +70,43 @@ test('tienda: arte para todo ítem salvo los títulos (que son sólo texto)', ()
 
 test('ningún PNG/JPG «master» viaja en el repositorio de arte', () => {
   const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
-  const bad = [...walk(A('ui')), ...walk(A('shop')), ...walk(A('heroes', 'art'))].filter(f => /\.(png|jpe?g)$/i.test(f));
+  const bad = [...walk(A('ui')), ...walk(A('shop')), ...walk(A('heroes', 'art')), ...walk(A('arenas')), ...walk(A('fx'))].filter(f => /\.(png|jpe?g)$/i.test(f));
   assert.deepEqual(bad, []);
+});
+
+// ---------------------------------------------------------------- combate (v0.10, paquetes 06 y 07)
+import { ARENAS, ARENA_IDS } from '../src/sim/config';
+import { PIECE_BY_RADIUS } from '../src/game/arenaPieces';
+test('arenas: cada obstáculo de la simulación tiene su pieza de arte y el suelo coincide con ARENAS', () => {
+  const m = JSON.parse(readFileSync(A('arenas', 'arenas.json'), 'utf8')) as { off: number; arenas: Record<string, { floor: number[]; pieces: Record<string, { w: number; h: number; ax: number; ay: number; foot: number }>; light?: { maxAlpha: number; scale: number }; decal?: { w: number; h: number } }> };
+  assert.equal(m.off, 220);
+  for (const id of ARENA_IDS) {
+    const A_ = ARENAS[id], e = m.arenas[id];
+    assert.deepEqual(e.floor, [A_.floor.x0, A_.floor.y0, A_.floor.x1, A_.floor.y1], id + ': el suelo del arte debe ser el de la simulación');
+    for (const c of A_.columns) {
+      const piece = PIECE_BY_RADIUS[id][c.r];
+      assert.ok(piece, `${id}: sin pieza para el radio ${c.r}`);
+      const p = e.pieces[piece]; assert.ok(p, `${id}: falta ${piece}`);
+      assert.ok(p.ax > 0 && p.ax < p.w && p.ay > 0 && p.ay <= p.h, `${id}/${piece}: ancla fuera de la pieza`);
+      assert.ok(Math.abs(p.foot / 2 - c.r) <= 8, `${id}/${piece}: la huella Ø${p.foot} no corresponde al radio físico ${c.r}`);
+    }
+    for (const piece of Object.values(PIECE_BY_RADIUS[id])) assert.ok(existsSync(A('arenas', id, piece + '.webp')), piece);
+    const b = webpSize(readFileSync(A('arenas', id, 'base.webp'))); assert.deepEqual([b.w, b.h], [1720, 720]);
+    assert.ok(kb(A('arenas', id, 'base.webp')) <= 320, id + ': base demasiado pesada');
+    assert.ok(e.light && e.light.maxAlpha <= 40, id + ': la luz debe ser muy tenue');
+  }
+});
+test('VFX: el atlas trae los 12 fotogramas esperados y respeta sus medidas', () => {
+  const j = JSON.parse(readFileSync(A('fx', 'fx.json'), 'utf8')) as { w: number; h: number; frames: Record<string, number[]> };
+  const want = ['fireball', 'arcane_orb', 'frost_nova', 'ring', 'crescent', 'smoke', 'glow', 'ember', 'spark', 'arrow', 'dagger', 'ice'];
+  assert.deepEqual(Object.keys(j.frames).sort(), [...want].sort());
+  const { w, h } = webpSize(readFileSync(A('fx', 'fx.webp'))); assert.deepEqual([w, h], [j.w, j.h]);
+  for (const [n, [x, y, fw, fh]] of Object.entries(j.frames)) assert.ok(x >= 0 && y >= 0 && x + fw <= w && y + fh <= h, n);
+  assert.deepEqual(j.frames.arrow.slice(2), [46, 12]); assert.deepEqual(j.frames.dagger.slice(2), [30, 12]); assert.deepEqual(j.frames.ice.slice(2), [20, 34]);
+  assert.ok(kb(A('fx', 'fx.webp')) <= 150);
+});
+test('HUD de combate: marcos con las medidas del pack', () => {
+  for (const [n, sz] of Object.entries({ hud_panel: [384, 384], hud_health_frame_gold: [320, 32], hud_health_frame_silver: [320, 32], hud_ability_frame: [88, 88] })) {
+    const s = webpSize(readFileSync(A('ui', 'combat', n + '.webp'))); assert.deepEqual([s.w, s.h], sz, n);
+  }
 });

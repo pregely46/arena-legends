@@ -3,6 +3,7 @@ import { ARENAS, ArenaId, Column } from '../sim/config';
 import { makeRng } from '../sim/geometry';
 import { Ctx, circle, ellipse, linear, make, radial } from './canvasUtil';
 import { settings } from './settings';
+import { buildArtScenery } from './arenaLayers';
 
 /**
  * Escenarios 1 contra 1 (v0.5): arte por código con Canvas 2D, un fondo de 1280×720 por arena y un sprite de obstáculo por radio.
@@ -170,6 +171,9 @@ export const arenaTexture = (id: ArenaId): string => (id === 'coliseum' ? 'arena
 
 /** Monta fondo, obstáculos, estandartes y antorchas de una arena en la escena de combate. */
 export function buildScenery(scene: Phaser.Scene, id: ArenaId): Scenery {
+  // v0.10: con el arte nuevo cargado se monta por capas (arenaLayers.ts); si falta algo, sigue el escenario procedural de siempre (respaldo)
+  const art = buildArtScenery(scene, id);
+  if (art) return art;
   ensureArenaArt(scene, id);
   const A = ARENAS[id];
   scene.add.image(640, 360, arenaTexture(id)).setDepth(-1000);

@@ -81,6 +81,20 @@ function artPacks() {
   if (hj) for (const [id, m] of Object.entries(hj)) add('hero:' + id, A('heroes/art', id + '.webp'), m, id.startsWith('hero_'));
   const sj = readJ(A('shop/shop.json'));
   if (sj) for (const [id, m] of Object.entries(sj)) add('item:' + id, A('shop', id + '.webp'), m, false);
+  // combate (v0.10, paquetes 06/07): capas de arena por arena y piezas compartidas, atlas de VFX y marcos del HUD; todo por demanda, nada en el núcleo
+  const aj = readJ(A('arenas/arenas.json'));
+  if (aj) {
+    for (const [a, m] of Object.entries(aj.arenas)) {
+      add(`arena:${a}:base`, A('arenas', a, 'base.webp'), { w: 1720, h: 720, floor: m.floor }, false);
+      if (m.light) add(`arena:${a}:light`, A('arenas', a, 'light.webp'), m.light, false);
+      if (m.decal) add(`arena:${a}:decal`, A('arenas', a, 'decal.webp'), m.decal, false);
+      for (const [n, pm] of Object.entries(m.pieces)) add(`arena:${a}:${n}`, A('arenas', a, n + '.webp'), pm, false);
+    }
+    for (const [n, pm] of Object.entries(aj.shared)) add(`arena:shared:${n}`, A('arenas/shared', n + '.webp'), pm, false);
+  }
+  const fj = readJ(A('fx/fx.json')); if (fj) add('fx', A('fx/fx.webp'), fj, false);
+  const hd = A('ui/combat');
+  if (fs.existsSync(hd)) for (const f of fs.readdirSync(hd).sort()) if (f.endsWith('.webp')) add('hud:' + f.slice(0, -5), path.join(hd, f), {}, false);
   return out;
 }
 // audio (v0.5.2): efectos WAV (Kenney CC0 en assets/audio/sfx + impacto de armadura en assets-src/audio-private) y música MP3 (Pixabay, sólo en audio-private,
