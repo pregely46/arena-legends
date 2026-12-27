@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v0.10.1 (beta) — pulido del combate con evidencia (2026-12-27) — ver `docs/MATRIZ_V0101.md`
+- **Ambiente sonoro por arena** (sintetizado, sin archivos): Coliseo (público lejano y brasas), Ruinas (viento y hojas), Santuario (aire frío). Bus propio que sigue el volumen de «efectos»; se corta al salir, con la pestaña oculta y con efectos en 0. Verificación instrumental (`tests/browser/ambience.py`, 23); **sin escucha humana**. `docs/AUDIO_V0101.md`.
+- **HUD:** el texto de la barra de lanzamiento («Bola de fuego 0.5s») va al costado de la barra y ya no tapa la etiqueta TÚ/IA (`tests/browser/cast_label.py`, 25; falla con el HUD anterior).
+- **Pruebas/herramientas nuevas:** `memoria.py` (memoria tras N partidas), `stuck_columns.ts` (diagnóstico de la simulación, sólo lectura), `tools/capture/baseline_combate.py` y `hoja_habilidades.py`, `tools/docs/fichas_habilidades.ts`, `tools/audio/capturar_ambiente.py`.
+- **Prueba cambiada:** `pwa.py` espera 15 s (antes 6 s) la pista de iPhone: fallaba también en `937c266` (2 de 3 corridas) porque el aviso de «sin conexión» ocupa los primeros ~8 s. Mismas comprobaciones.
+- **Arenas y efectos:** revisión con capturas (base y hoja de contacto 6×6 por arena): sin defecto concreto, **no se tocó arte ni `vfx.ts`**.
+- Rendimiento: sin diferencia medible (`docs/perf/COMPARACION_V0101.md`). Hallazgos abiertos (no corregidos a propósito): `docs/HALLAZGOS_V0101.md`.
+- Sin cambios en simulación, servidor, protocolo, SQL, predicción, economía, controles ni cuentas (`git diff 66dbbfc HEAD -- src/sim server src/net supabase src/shop src/meta` vacío).
+
 ## v0.10.0 (beta) — personajes y muñeco con los materiales del paquete 08 (2026-12-27) — ver `docs/PERSONAJES_V010.md`
 - **Atlas rehorneados** de Guerrero, Mago, Asesino, Arquero y Pícaro con mapas de rugosidad/metal y normales (`ARENA_AL8=1` en `tools/sprites/bake_char.py`; sólo el horneador usa reflejos, el juego sigue con WebP). Mejora clara en el Guerrero, leve en Pícaro/Arquero/Asesino, casi nula en el Mago. **El Bárbaro conserva el atlas anterior** (con el material nuevo el shader de equipo lo manchaba de azul). Manifiestos: 31 cotejados, 0 discrepancias.
 - **Muñeco de entrenamiento** con las 8 vistas del pack (17 KB, carga diferida), manteniendo vida, hitbox, destello y barras.

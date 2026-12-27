@@ -8,6 +8,13 @@
 - Tienda: se conservó la columna de 9 categorías (no las 4 pestañas del mockup); Configuración y Perfil conservan su composición anterior con el nuevo marco; el precombate no tiene emblema «VS».
 - Perfil/ajustes no usan los renders grandes; el lobby y «Luchadores» usan el render sin capas salvo que haya una apariencia equipada (entonces el sprite animado en vivo).
 
+## Pulido del combate (v0.10.1)
+- ⚠ **El ambiente sonoro nuevo no fue escuchado por ninguna persona**: sólo hay mediciones (nivel −33…−39 dBFS RMS, timbre distinto por arena). Si molesta o no gusta, se apaga quitando `applyAmbience()` de `applyMusic()`.
+- ⚠ Sigue sin haber pruebas en teléfono, iPhone ni GPU reales; los FPS son de render por software (≈16) y sólo comparan versiones.
+- Abierto: ventanas aisladas de ~1,2 s en las que la IA ordena moverse y el luchador casi no avanza (simulación, las 3 arenas); causa no determinada; no se corrigió (`docs/HALLAZGOS_V0101.md`).
+- Sobre el hielo del Santuario, los efectos fríos del Mago tienen menos contraste que sobre piedra; siguen visibles. No se cambió sin una persona que lo juzgue.
+- `pwa.py` tenía una espera de 6 s frágil (ahora 15 s); la raíz de Pages sigue en v0.9.0.
+
 ## Personajes (v0.10, paquetes 08 y 09)
 - La renovación del paquete 08 es de **materiales**: la silueta de los luchadores no cambia y la mejora sólo es clara en el Guerrero. El Bárbaro conserva el atlas anterior (el material nuevo lo desteñía y el tinte de equipo lo manchaba).
 - No hay mallas nuevas al nivel de las hojas de diseño del paquete 09: requieren modelado y rig profesionales (ver `docs/PERSONAJES_V010.md`).

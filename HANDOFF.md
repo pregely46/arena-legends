@@ -4,6 +4,13 @@ Documento de traspaso: permite retomar desde una conversación nueva sin context
 
 Última actualización: 2026-12-25 · Versión del juego: **v0.10.0-beta** (rediseño audiovisual; rama `claude/arena-legends-v0.8-online`, commits SIN subir hasta el cierre de la tarea y **sin fusionar**) · la raíz de Pages sigue en v0.9.0 (no se toca sin autorización expresa).
 
+## ✨ Pulido del combate v0.10.1 (2026-12-27) — lo MÁS reciente
+Detalle: **`docs/MATRIZ_V0101.md`** (requisitos, estado y límites), `docs/HALLAZGOS_V0101.md`, `docs/AUDIO_V0101.md`, `docs/perf/COMPARACION_V0101.md`, `docs/GUIA_REVISION_V0101.md` (qué mirar y escuchar), `docs/INVENTARIO_ARTE_V0101.md`, `docs/ARQUITECTURA_FUTURA_V011.md` (sólo documento).
+- Hecho: ambiente sonoro por arena, texto de lanzamiento junto a la barra, pruebas/herramientas nuevas, versión visible v0.10.1. Arenas/VFX/personajes: revisados, sin cambios.
+- **Pendiente de una persona:** escuchar el ambiente (muestras con `tools/audio/capturar_ambiente.py`), probar en teléfono real/GPU, aprobar la publicación en `beta/` (la raíz de Pages sigue v0.9.0 y no se toca sin autorización expresa).
+- Abierto (no se corrigió a propósito, fuera de alcance): ventanas casi quietas de la IA fuera de columnas (`HALLAZGOS_V0101.md` H-01) — requiere permiso para tocar la simulación.
+- Respaldo: commits empujados a `claude/arena-legends-v0.8-online`; la etiqueta local `respaldo-antes-personajes-v010` NO es respaldo remoto.
+
 ## 🧑‍🎤 Personajes y muñeco (paquetes 08 y 09, 2026-12-27) — lo MÁS reciente
 Detalle y veredicto honesto en **`docs/PERSONAJES_V010.md`**. Atlas de 5 luchadores rehorneados con materiales PBR (`ARENA_AL8=1`, `assets-src/kaykit-al8`), Bárbaro sin cambios, muñeco con arte (`assets/dummy`, `prepare_dummy.py`). Restauración: `git checkout 0f624ec -- assets/sprites`. Paquete 09 = referencias: experimento con `bpy` descartado (`tools/assets/p9_experimento_guerrero.py`). Próximo paso posible: encargar mallas rigueadas (GLB con el rig KayKit) a un artista 3D. **Publicado SOLO en `beta/`.**
 
