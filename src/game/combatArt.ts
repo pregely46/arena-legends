@@ -48,6 +48,9 @@ export async function ensureFx(scene: Phaser.Scene): Promise<boolean> {
 }
 export const fxReady = (scene: Phaser.Scene): boolean => scene.textures.exists(artTex('fx')) && scene.textures.get(artTex('fx')).has('glow');
 /** Fotograma del atlas de VFX o, si no hay, la textura procedural de respaldo con ese nombre. */
+const FX_FALLBACK: Record<string, string> = { ember: 'spark', fireball: 'glow', arcane_orb: 'glow', frost_nova: 'ring' };
 export function fxTex(scene: Phaser.Scene, name: string): { key: string; frame?: string } {
-  return fxReady(scene) ? { key: artTex('fx'), frame: name } : { key: name };
+  return fxReady(scene) ? { key: artTex('fx'), frame: name } : { key: FX_FALLBACK[name] ?? name };
 }
+/** ¿Falta cargar el atlas de VFX (y no se sabe que falle)? */
+export const fxNeedsLoad = (scene: Phaser.Scene): boolean => hasArt('fx') && !fxFailed && !fxReady(scene);

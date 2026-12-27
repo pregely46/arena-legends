@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Match } from '../sim/match';
 import { settings } from './settings';
 import { t } from '../i18n';
+import { fxReady, fxTex } from './combatArt';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 const BLEND_ADD = Phaser.BlendModes.ADD;
@@ -14,10 +15,11 @@ interface Pooled<T> { obj: T; busy: boolean }
  * Todo se crea una vez y se reutiliza (pool) para no generar basura ni saturar de partículas.
  */
 export class Vfx {
-  private sparks: Emitter; private fire: Emitter; private smoke: Emitter; private arcane: Emitter; private iceE: Emitter; private dust: Emitter; private embers: Emitter;
+  private sparks: Emitter; private fire: Emitter; private smoke: Emitter; private arcane: Emitter; private iceE: Emitter; private trail: Emitter; private dust: Emitter; private embers: Emitter;
   private rings: Pooled<Phaser.GameObjects.Image>[] = [];
   private slashes: Pooled<Phaser.GameObjects.Image>[] = [];
   private glows: Pooled<Phaser.GameObjects.Image>[] = [];
+  private blasts: Pooled<Phaser.GameObjects.Image>[] = [];
   private texts: Pooled<Phaser.GameObjects.Text>[] = [];
   private ground: Phaser.GameObjects.Graphics;
   private overlay: Phaser.GameObjects.Rectangle;
@@ -28,23 +30,29 @@ export class Vfx {
   animScale = 1;
 
   constructor(private scene: Phaser.Scene) {
+    // v0.10: texturas del atlas de VFX del paquete 07 (con respaldo a las procedurales). El humo nuevo mide 128 px (el anterior 96): se compensa la escala.
+    const A = fxReady(scene), SK = A ? 0.75 : 1;
     const mk = (tex: string, cfg: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig, depth = 9000): Emitter => {
-      const e = scene.add.particles(0, 0, tex, { emitting: false, ...cfg });
+      const f = fxTex(scene, tex);
+      const e = scene.add.particles(0, 0, f.key, { emitting: false, ...(f.frame ? { frame: f.frame } : {}), ...cfg });
       e.setDepth(depth);
       return e;
     };
     this.sparks = mk('spark', { speed: { min: 140, max: 420 }, lifespan: { min: 220, max: 480 }, scale: { start: 0.9, end: 0 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 }, tint: [0xfff2a0, 0xffc040, 0xff8a2a], blendMode: 'ADD', maxAliveParticles: 260 });
     this.fire = mk('glow', { speed: { min: 20, max: 110 }, lifespan: { min: 380, max: 800 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.55, end: 0 }, gravityY: -90, tint: [0xfff0a0, 0xffa030, 0xff5a14], blendMode: 'ADD', maxAliveParticles: 260 });
-    this.smoke = mk('smoke', { speed: { min: 10, max: 60 }, lifespan: { min: 700, max: 1300 }, scale: { start: 0.5, end: 1.5 }, alpha: { start: 0.4, end: 0 }, rotate: { min: 0, max: 360 }, tint: 0x4a4038, maxAliveParticles: 90 }, 8900);
+    this.smoke = mk('smoke', { speed: { min: 10, max: 60 }, lifespan: { min: 700, max: 1300 }, scale: { start: 0.5 * SK, end: 1.5 * SK }, alpha: { start: 0.4, end: 0 }, rotate: { min: 0, max: 360 }, tint: 0x4a4038, maxAliveParticles: 90 }, 8900);
     this.arcane = mk('glow', { speed: { min: 60, max: 240 }, lifespan: { min: 260, max: 600 }, scale: { start: 0.32, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0x8fd6ff, 0xa99cff], blendMode: 'ADD', maxAliveParticles: 260 });
     this.iceE = mk('ice', { speed: { min: 120, max: 320 }, lifespan: { min: 450, max: 800 }, scale: { start: 0.9, end: 0.2 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 }, gravityY: 240, maxAliveParticles: 90 });
-    this.dust = mk('smoke', { speed: { min: 20, max: 90 }, lifespan: { min: 320, max: 620 }, scale: { start: 0.22, end: 0.65 }, alpha: { start: 0.36, end: 0 }, tint: 0x9c8056, maxAliveParticles: 90 }, 40);
-    this.embers = mk('spark', { speed: { min: 6, max: 26 }, lifespan: { min: 1400, max: 2600 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.9, end: 0 }, gravityY: -26, tint: [0xffd070, 0xff8a2a], blendMode: 'ADD', frequency: 140, emitting: true, maxAliveParticles: 40 }, 9100);
+    this.dust = mk('smoke', { speed: { min: 20, max: 90 }, lifespan: { min: 320, max: 620 }, scale: { start: 0.22 * SK, end: 0.65 * SK }, alpha: { start: 0.36, end: 0 }, tint: 0x9c8056, maxAliveParticles: 90 }, 40);
+    // estela de flechas y dagas: chispas pequeñas, cortas y casi quietas (no manchas de brillo)
+    this.trail = mk('spark', { speed: { min: 8, max: 40 }, lifespan: { min: 160, max: 320 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.9, end: 0 }, rotate: { min: 0, max: 360 }, tint: [0xfff0c0, 0xffffff], blendMode: 'ADD', maxAliveParticles: 60 }, 9280);
+    this.embers = mk('ember', { speed: { min: 6, max: 26 }, lifespan: { min: 1400, max: 2600 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.9, end: 0 }, gravityY: -26, tint: [0xffd070, 0xff8a2a], blendMode: 'ADD', frequency: 140, emitting: true, maxAliveParticles: 40 }, 9100);
     this.ground = scene.add.graphics().setDepth(60);
     this.overlay = scene.add.rectangle(640, 360, 2400, 720, 0xffffff, 0).setDepth(20000);
-    for (let i = 0; i < 24; i++) this.rings.push({ obj: scene.add.image(0, 0, 'ring').setVisible(false).setBlendMode(BLEND_ADD).setDepth(55), busy: false });
-    for (let i = 0; i < 12; i++) this.slashes.push({ obj: scene.add.image(0, 0, 'crescent').setVisible(false).setBlendMode(BLEND_ADD).setDepth(9500), busy: false });
-    for (let i = 0; i < 14; i++) this.glows.push({ obj: scene.add.image(0, 0, 'glow').setVisible(false).setBlendMode(BLEND_ADD).setDepth(9400), busy: false });
+    for (let i = 0; i < 24; i++) this.rings.push({ obj: scene.add.image(0, 0, fxTex(scene, 'ring').key, fxTex(scene, 'ring').frame).setVisible(false).setBlendMode(BLEND_ADD).setDepth(55), busy: false });
+    for (let i = 0; i < 12; i++) this.slashes.push({ obj: scene.add.image(0, 0, fxTex(scene, 'crescent').key, fxTex(scene, 'crescent').frame).setVisible(false).setBlendMode(BLEND_ADD).setDepth(9500), busy: false });
+    for (let i = 0; i < 14; i++) this.glows.push({ obj: scene.add.image(0, 0, fxTex(scene, 'glow').key, fxTex(scene, 'glow').frame).setVisible(false).setBlendMode(BLEND_ADD).setDepth(9400), busy: false });
+    for (let i = 0; i < 10; i++) this.blasts.push({ obj: scene.add.image(0, 0, fxTex(scene, 'glow').key, fxTex(scene, 'glow').frame).setVisible(false).setBlendMode(BLEND_ADD).setDepth(9450), busy: false });
     for (let i = 0; i < 28; i++) {
       const t = scene.add.text(0, 0, '', { fontFamily: 'Trebuchet MS, Verdana, sans-serif', fontSize: '24px', fontStyle: 'bold', color: '#fff', stroke: '#1a0c04', strokeThickness: 5, resolution: 2 }).setOrigin(0.5).setVisible(false).setDepth(15000);
       this.texts.push({ obj: t, busy: false });
@@ -66,8 +74,8 @@ export class Vfx {
   // ------------------------------------------------------------------ primitivas
 
   /** Ráfaga de partículas. `n` ya está limitado por el tope de cada emisor. */
-  burst(kind: 'sparks' | 'fire' | 'smoke' | 'arcane' | 'ice' | 'dust', x: number, y: number, n: number, angleDeg?: number, spread = 360, tint?: number | number[]): void {
-    const e = { sparks: this.sparks, fire: this.fire, smoke: this.smoke, arcane: this.arcane, ice: this.iceE, dust: this.dust }[kind];
+  burst(kind: 'sparks' | 'fire' | 'smoke' | 'arcane' | 'ice' | 'dust' | 'trail', x: number, y: number, n: number, angleDeg?: number, spread = 360, tint?: number | number[]): void {
+    const e = { sparks: this.sparks, fire: this.fire, smoke: this.smoke, arcane: this.arcane, ice: this.iceE, dust: this.dust, trail: this.trail }[kind];
     e.setEmitterAngle(angleDeg === undefined ? { min: 0, max: 360 } : { min: angleDeg - spread / 2, max: angleDeg + spread / 2 });
     if (tint !== undefined) e.setParticleTint(tint as number);
     const k = settings.particles * (settings.quality === 'low' ? 0.5 : settings.quality === 'medium' ? 0.8 : 1) * (settings.reduceEffects ? 0.4 : 1);
@@ -83,6 +91,18 @@ export class Vfx {
     const p = this.take(this.slashes); if (!p) return;
     const im = p.obj.setVisible(true).setPosition(x, y).setRotation(angle).setTint(color).setAlpha(0.95).setScale(radius / 100 * 0.7);
     this.scene.tweens.add({ targets: im, scale: radius / 100 * 1.05, alpha: 0, duration: dur * 1000, ease: 'Quad.easeOut', onComplete: () => { im.setVisible(false); p.busy = false; } });
+  }
+  /**
+   * Explosión de sprite (v0.10): fireball / arcane_orb / frost_nova / ring del atlas de VFX, de `size` px de diámetro; crece y se desvanece (ADD).
+   * Es sólo presentación: no afecta a la simulación. Si el atlas no está cargado no hace nada (los efectos de partículas ya cubren el impacto).
+   */
+  blast(frame: 'fireball' | 'arcane_orb' | 'frost_nova' | 'ring', x: number, y: number, size: number, dur = 0.38, tint?: number, spin = 40): void {
+    if (!fxReady(this.scene) || settings.reduceEffects) return;
+    const p = this.take(this.blasts); if (!p) return;
+    const base = frame === 'frost_nova' || frame === 'ring' ? 256 : 128;
+    const im = p.obj.setTexture(fxTex(this.scene, frame).key, frame).setVisible(true).setPosition(x, y).setAlpha(0.95).setScale(size / base * 0.35).setAngle(Math.random() * 360);
+    if (tint === undefined) im.clearTint(); else im.setTint(tint);
+    this.scene.tweens.add({ targets: im, scale: size / base, alpha: 0, angle: im.angle + spin, duration: dur * 1000, ease: 'Cubic.easeOut', onComplete: () => { im.setVisible(false); p.busy = false; } });
   }
   flare(x: number, y: number, size: number, color: number, dur = 0.25, alpha = 0.55): void {
     const p = this.take(this.glows); if (!p) return;
@@ -122,7 +142,7 @@ export class Vfx {
     this.time += dt;
     this.hitStop = Math.max(0, this.hitStop - dt);
     this.animScale = this.hitStop > 0 ? 0.12 : 1;
-    for (const e of [this.sparks, this.fire, this.smoke, this.arcane, this.iceE, this.dust]) e.timeScale = this.animScale;
+    for (const e of [this.sparks, this.fire, this.smoke, this.arcane, this.iceE, this.trail, this.dust]) e.timeScale = this.animScale;
     return dt * this.animScale;
   }
 
@@ -240,9 +260,12 @@ export class Vfx {
       let v = this.projViews.get(p.id);
       const arrow = p.fx.startsWith('arrow'), dagger = p.fx === 'dagger';
       if (!v) {
-        const core = this.scene.add.image(p.x, p.y, 'glow').setBlendMode(BLEND_ADD).setDepth(9300);
-        const halo = this.scene.add.image(p.x, p.y, 'glow').setBlendMode(BLEND_ADD).setDepth(9290);
-        const body = arrow || dagger ? this.scene.add.image(p.x, p.y, arrow ? 'arrow' : 'dagger').setDepth(9310) : undefined;
+        const G = fxTex(this.scene, 'glow'), BODY = fxTex(this.scene, arrow ? 'arrow' : 'dagger');
+        // bola de fuego y proyectil arcano usan su sprite propio (el núcleo ya no es sólo un brillo); flechas y dagas, su imagen
+        const CORE = p.fx === 'fire' ? fxTex(this.scene, 'fireball') : arrow || dagger ? G : fxTex(this.scene, 'arcane_orb');
+        const core = this.scene.add.image(p.x, p.y, CORE.key, CORE.frame).setBlendMode(BLEND_ADD).setDepth(9300);
+        const halo = this.scene.add.image(p.x, p.y, G.key, G.frame).setBlendMode(BLEND_ADD).setDepth(9290);
+        const body = arrow || dagger ? this.scene.add.image(p.x, p.y, BODY.key, BODY.frame).setDepth(9310) : undefined;
         v = { core, halo, body, fx: p.fx, t: 0 };
         this.projViews.set(p.id, v);
       }
@@ -253,11 +276,15 @@ export class Vfx {
         v.body.setPosition(x, y).setRotation(dagger ? v.t * 22 : Math.atan2(p.vy, p.vx)).setScale(p.fx === 'arrowPierce' ? 1.25 : 1);
         v.core.setPosition(x, y).setTint(0xffffff).setScale(0.12);
         v.halo.setPosition(x, y).setTint(col).setScale(p.fx === 'arrowPierce' ? 0.7 : 0.45).setAlpha(0.5);
-        if (p.fx !== 'arrow' && Math.random() < 0.6) this.burst('arcane', x - Math.cos(Math.atan2(p.vy, p.vx)) * 14, y - Math.sin(Math.atan2(p.vy, p.vx)) * 14, 1, undefined, 360, col);
+        if (p.fx !== 'arrow' && Math.random() < 0.7) this.burst('trail', x - Math.cos(Math.atan2(p.vy, p.vx)) * 14, y - Math.sin(Math.atan2(p.vy, p.vx)) * 14, 1, undefined, 360, col);
         continue;
       }
-      const fire = p.fx === 'fire';
-      v.core.setPosition(x, y).setTint(fire ? 0xfff2b0 : 0xffffff).setScale((fire ? 0.34 : 0.22) * (1 + Math.sin(v.t * 30) * 0.08));
+      const fire = p.fx === 'fire', spr = fxReady(this.scene);
+      if (spr) {
+        // sprite animado: gira y «respira»; tamaño ligado al radio físico del proyectil (la bola de fuego mide ≈ 2,6 r; el orbe arcano ≈ 3 r)
+        const px = p.r * (fire ? 2.7 : 3.2), k = px / 128 * (1 + Math.sin(v.t * 30) * 0.07);
+        v.core.setPosition(x, y).clearTint(); v.core.setScale(k).setAngle(v.t * (fire ? 260 : 340));
+      } else v.core.setPosition(x, y).setTint(fire ? 0xfff2b0 : 0xffffff).setScale((fire ? 0.34 : 0.22) * (1 + Math.sin(v.t * 30) * 0.08));
       v.halo.setPosition(x, y).setTint(fire ? 0xff6a14 : 0x7fb4ff).setScale(fire ? 0.95 : 0.6).setAlpha(fire ? 0.42 : 0.55);
       if (fire) { this.burst('fire', x, y, 1); if (Math.random() < 0.5) this.burst('smoke', x, y, 1); } else this.burst('arcane', x, y, 1);
     }

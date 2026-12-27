@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ArenaId, ClassId, Difficulty, SlotId, useArena } from '../../sim/config';
 import { buildScenery } from '../arenaScene';
-import { arenaNeedsLoad } from '../combatArt';
+import { arenaNeedsLoad, fxNeedsLoad } from '../combatArt';
 import { startWithPacks } from '../loader';
 import { bundledIds, packFor } from '../spritePacks';
 import { AiController } from '../../sim/ai';
@@ -96,7 +96,7 @@ export class FightScene extends Phaser.Scene {
     const training = d.mode === 'training';
     // cualquier camino que llegue aquí sin los atlas cargados (p. ej. un reinicio tras descargarlos) pasa antes por la carga a demanda
     if (!d.looks) d.looks = chooseLooks(d.player as never, training ? 'dummy' : d.rival as never);
-    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id)) || !looksReady(d.looks) || arenaNeedsLoad(this, d.arena ?? 'coliseum')) {
+    if ([d.player, d.rival].some(id => id !== 'dummy' && bundledIds().includes(id) && !packFor(id)) || !looksReady(d.looks) || arenaNeedsLoad(this, d.arena ?? 'coliseum') || fxNeedsLoad(this)) {
       startWithPacks(this, 'fight', this.data0, [d.player, d.rival]);
       return;
     }
@@ -514,12 +514,12 @@ export class FightScene extends Phaser.Scene {
           const fx = e.fx ?? '';
           if (fx === 'fire') {
             V.burst('fire', e.x!, e.y!, 18); V.burst('sparks', e.x!, e.y!, 14); V.burst('smoke', e.x!, e.y!, 5);
-            V.shockwave(e.x!, e.y!, 80, 0xff8a2a, 0.4); V.flare(e.x!, e.y!, 150, 0xffb050, 0.3); audio.play('explosion');
-          } else if (fx === 'arrowSnare') { V.burst('ice', e.x!, e.y!, 12); V.shockwave(e.x!, e.y!, 56, 0x9ce4ff, 0.35); V.flare(e.x!, e.y!, 90, 0x9ce4ff, 0.25); audio.play('snare'); }
+            V.shockwave(e.x!, e.y!, 80, 0xff8a2a, 0.4); V.flare(e.x!, e.y!, 150, 0xffb050, 0.3); V.blast('fireball', e.x!, e.y!, 170, 0.42); audio.play('explosion');
+          } else if (fx === 'arrowSnare') { V.blast('frost_nova', e.x!, e.y!, 96, 0.35); V.burst('ice', e.x!, e.y!, 12); V.shockwave(e.x!, e.y!, 56, 0x9ce4ff, 0.35); V.flare(e.x!, e.y!, 90, 0x9ce4ff, 0.25); audio.play('snare'); }
           else if (fx === 'arrowPierce') { V.burst('sparks', e.x!, e.y!, 16, undefined, 360, [0xffe080, 0xffffff]); V.shockwave(e.x!, e.y!, 60, 0xffd040, 0.3); V.flare(e.x!, e.y!, 110, 0xffd040, 0.25); }
           else if (fx.startsWith('arrow')) V.burst('sparks', e.x!, e.y!, 6, undefined, 360, [0xfff0c0, 0xffffff]);
           else if (fx === 'dagger') { V.burst('arcane', e.x!, e.y!, 10, undefined, 360, [0x9aff6a, 0x4aff2a]); V.flare(e.x!, e.y!, 70, 0x7aff3a, 0.2); }
-          else { V.burst('arcane', e.x!, e.y!, 9); V.flare(e.x!, e.y!, 70, 0xa99cff, 0.2); }
+          else { V.burst('arcane', e.x!, e.y!, 9); V.flare(e.x!, e.y!, 70, 0xa99cff, 0.2); V.blast('arcane_orb', e.x!, e.y!, 78, 0.3); }
           break;
         }
         case 'projBlock': {
@@ -529,7 +529,7 @@ export class FightScene extends Phaser.Scene {
           if (e.text === 'expired') { V.burst(fx === 'fire' ? 'fire' : 'arcane', e.x!, e.y!, 6); break; }
           V.burst('sparks', e.x!, e.y!, 8, undefined, 360, fx === 'fire' ? [0xffb040, 0xff6a14] : fx.startsWith('arrow') || fx === 'dagger' ? [0xfff0c0, 0xd8c8a0] : [0xbfe0ff, 0xa99cff]);
           V.burst('dust', e.x!, e.y!, 3);
-          if (fx === 'fire') { V.burst('fire', e.x!, e.y!, 10); V.shockwave(e.x!, e.y!, 60, 0xff8a2a, 0.3); audio.play('explosion', 0.4); V.shake(0.002, 90); } else audio.play(fx.startsWith('arrow') || fx === 'dagger' ? 'arrowStick' : 'hit', 0.3);
+          if (fx === 'fire') { V.burst('fire', e.x!, e.y!, 10); V.blast('fireball', e.x!, e.y!, 110, 0.32); V.shockwave(e.x!, e.y!, 60, 0xff8a2a, 0.3); audio.play('explosion', 0.4); V.shake(0.002, 90); } else audio.play(fx.startsWith('arrow') || fx === 'dagger' ? 'arrowStick' : 'hit', 0.3);
           break;
         }
         case 'dash':
@@ -552,7 +552,7 @@ export class FightScene extends Phaser.Scene {
           this.views[e.who!].triggerBlink();
           e.y = e.y! - 28; e.y2 = e.y2! - 28;
           const sh = e.fx === 'shadow', c1 = sh ? 0x7a3aff : 0xa070ff, c2 = sh ? 0xd9c4ff : 0x9fd8ff;
-          V.burst(sh ? 'smoke' : 'arcane', e.x!, e.y!, sh ? 8 : 16); V.flare(e.x!, e.y!, 130, c1, 0.3); V.shockwave(e.x!, e.y!, 50, c1, 0.3);
+          if (!sh) { V.blast('arcane_orb', e.x!, e.y!, 90, 0.3); V.blast('arcane_orb', e.x2!, e.y2!, 110, 0.34); } V.burst(sh ? 'smoke' : 'arcane', e.x!, e.y!, sh ? 8 : 16); V.flare(e.x!, e.y!, 130, c1, 0.3); V.shockwave(e.x!, e.y!, 50, c1, 0.3);
           V.burst('arcane', e.x2!, e.y2!, 16, undefined, 360, sh ? [0xd9c4ff, 0x9a5aff] : undefined); V.flare(e.x2!, e.y2!, 130, c2, 0.3); V.shockwave(e.x2!, e.y2!, 60, c2, 0.35);
           for (let i = 1; i < 6; i++) V.burst(sh ? 'smoke' : 'arcane', e.x! + (e.x2! - e.x!) * (i / 6), e.y! + (e.y2! - e.y!) * (i / 6), sh ? 1 : 2);
           audio.play(sh ? 'shadow' : 'blink');
@@ -569,6 +569,7 @@ export class FightScene extends Phaser.Scene {
             V.shake(0.005, 180); audio.play('roar'); break;
           }
           this.views[e.who!].triggerAction('a3', 0.42);
+          V.blast('frost_nova', e.x!, e.y!, e.radius! * 2.15, 0.55, undefined, 14);
           V.shockwave(e.x!, e.y!, e.radius!, 0x9ce4ff, 0.5); V.shockwave(e.x!, e.y!, e.radius! * 0.7, 0xffffff, 0.4, 0.7);
           V.burst('ice', e.x!, e.y!, 22); V.burst('arcane', e.x!, e.y!, 18, undefined, 360, [0xffffff, 0x9ce4ff]); V.flare(e.x!, e.y!, e.radius! * 1.6, 0x9ce4ff, 0.4);
           V.shake(0.003, 110); audio.play('nova'); V.flashScreen(0x9ce4ff, 0.1, 200);
@@ -587,6 +588,7 @@ export class FightScene extends Phaser.Scene {
           V.shockwave(e.x!, e.y!, e.radius! * 0.95, 0xffd860, 0.3, 0.6); V.burst('sparks', e.x!, e.y!, 10, undefined, 360, [0xfff0b0, 0xffd040]); V.burst('dust', e.x!, e.y!, 6); V.shake(0.0025, 90); audio.play('rainHit');
           break;
         case 'zoneBlast':
+          V.blast('fireball', e.x!, e.y!, e.radius! * 1.7, 0.6); V.blast('arcane_orb', e.x!, e.y!, e.radius! * 1.2, 0.5, undefined, -60);
           V.burst('fire', e.x!, e.y!, 30); V.burst('arcane', e.x!, e.y!, 26); V.burst('sparks', e.x!, e.y!, 30); V.burst('smoke', e.x!, e.y!, 8);
           V.shockwave(e.x!, e.y!, e.radius! * 1.2, 0xc080ff, 0.55); V.shockwave(e.x!, e.y!, e.radius!, 0xff8a2a, 0.45); V.flare(e.x!, e.y!, 260, 0xffc060, 0.4);
           V.shake(0.008, 260); V.flashScreen(0xffc080, 0.2, 280); audio.play('explosion');
@@ -646,7 +648,7 @@ export class FightScene extends Phaser.Scene {
           break;
         }
         case 'rage': break;
-        case 'shield': if (who) { V.shockwave(who.x, who.y, 66, 0xa488ff, 0.45); V.burst('arcane', who.x, who.y, 10); } audio.play('shield'); break;
+        case 'shield': if (who) { V.blast('ring', who.x, who.y - 20, 150, 0.6, undefined, 30); V.shockwave(who.x, who.y, 66, 0xa488ff, 0.45); V.burst('arcane', who.x, who.y, 10); } audio.play('shield'); break;
         case 'shieldBreak': if (tgt || e.who !== undefined) { const f = m.fighters[e.who ?? 0]; if (e.text === 'broken') { V.burst('arcane', f.x, f.y, 16, undefined, 360, [0xd8ccff, 0xffffff]); V.shockwave(f.x, f.y, 70, 0xd8ccff, 0.3); V.floatText(f.x, f.y - 56, 'Barrera rota', '#d8ccff', 18); audio.play('shieldBreak'); } } break;
         case 'interrupted': this.hud.interrupted(e.target!); if (tgt) { V.floatText(tgt.x, tgt.y - 70, t('fx.interrupt'), '#ffa060', 22); V.flare(tgt.x, tgt.y, 100, 0xffa060, 0.25); } audio.play('interrupt'); break;
         case 'ccResist': V.floatText(e.x!, e.y! - 50, t('fx.resist'), '#aab0bb', 16); break;
